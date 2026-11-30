@@ -1,12 +1,12 @@
-# Test report — v0.23-b1 — ✅ passed
+# Test report — v0.24-b1 — ✅ passed
 
-Nov 28, 2026, 12:58 AM · commit baf959e · suites: unit, api, e2e
+Nov 29, 2026, 8:04 PM · commit fec87d8 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 22 | 0 | 3 s |
-| api | 15 | 0 | 14 s |
-| e2e | 15 | 0 | 76 s |
+| unit | 23 | 0 | 4 s |
+| api | 16 | 0 | 36 s |
+| e2e | 16 | 0 | 99 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -16,6 +16,8 @@ Nov 28, 2026, 12:58 AM · commit baf959e · suites: unit, api, e2e
 | copilot | 1 | 0 |
 | events | 2 | 0 |
 | library | 12 | 0 |
+| newsletter | 2 | 0 |
+| other | 1 | 0 |
 | release | 6 | 0 |
 | site | 5 | 0 |
 | srm | 7 | 0 |
@@ -41,6 +43,7 @@ Nov 28, 2026, 12:58 AM · commit baf959e · suites: unit, api, e2e
 - ✅ [library] book links, ISBNs and titles are recognised (unit)
 - ✅ [library] look-up results are turned into book details (unit)
 - ✅ [library] items are checked before they are saved or approved (unit)
+- ✅ library items carry a "For" audience; the v0.24 draft quizzes are complete (unit)
 - ✅ [release] no passwords, keys or secrets in tracked or new files (unit)
 - ✅ [srm] stages: Potential, New, Seeker, Satsangi, Initiate (unit)
 - ✅ [srm] status: Active, Drifted, Dropped, Passive, Declined (unit)
@@ -63,6 +66,7 @@ Nov 28, 2026, 12:58 AM · commit baf959e · suites: unit, api, e2e
 - ✅ [visitors] v0.23: several featured events, favourites, one note per check-in, visitor log and suggestions (api)
 - ✅ [visitors] v0.23: Initiate is one way; an admin confirms or revokes it (api)
 - ✅ [calendar] v0.24: the next and previous event around a window (for "Show more") (api)
+- ✅ [newsletter] v0.24: comms role, quotes, news with photo consent, weekly drafts in two versions, publish and archive (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
@@ -78,7 +82,8 @@ Nov 28, 2026, 12:58 AM · commit baf959e · suites: unit, api, e2e
 - ✅ [admin] visitor log, suggestions and settings tabs (e2e)
 - ✅ [site] after checking in: a private note for the center, and ☆ favourites (e2e)
 - ✅ [challenges] "Create your own" uses the same kind of sheet (Amrit Vela) (e2e)
+- ✅ [newsletter] comms team: make drafts, write a note, publish; readers see it on sosmn.org and in Copilot (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (20 files, kept on this computer).
+Screenshots: reports/artifacts/ (22 files, kept on this computer).

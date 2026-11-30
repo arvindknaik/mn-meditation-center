@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.24-b1 | 2026-11-29 | fec87d8 | 55/55 | The newsletter, quizzes and picture fixes are described in a new releases/v0.24 |
 | v0.23-b1 | 2026-11-28 | baf959e | 52/52 | V0.23 |
 | v0.22-b1 | 2026-11-27 | 11fa625 | 44/44 | v0.22 |
 | v0.21-b1 | 2026-11-26 | d890018 | 42/42 | The News page is fixed and copied into your folder. It was a mistake I introduced in v0.20. |
