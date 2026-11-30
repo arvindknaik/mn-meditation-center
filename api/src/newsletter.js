@@ -15,6 +15,7 @@ const VERSIONS = ['all', 'initiate'];
 const AUD = { all: ['all'], initiate: ['all', 'initiate'] };            // library, quotes, tips, challenges
 const LEVELS = { all: ['public'], initiate: ['public', 'satsang', 'initiates'] };  // event access levels
 
+export const DEFAULT_BANNER = { image: '/img/nl/banner.jpg', alt: 'Science of Spirituality Minneapolis Meditation Center. Meditate for Bliss in 2026, Sant Rajinder Singh Ji Maharaj' };
 export const DEFAULT_INTROS = [
   { key: 'sos', title: 'About Science of Spirituality', image: '/img/nl/imc-lisle-sunset.jpg', imageAlt: 'The Science of Spirituality International Meditation Center in Lisle, Illinois, with its lotus sculpture and reflecting pool',
     body: 'Science of Spirituality is a nonprofit organization that teaches meditation on the inner Light and Sound. Its programs are free and offered in more than 50 countries. The international headquarters is the Meditation Center in Lisle, Illinois.',
@@ -41,7 +42,7 @@ export function weekTitle(week) {
 const okWeek = (w) => /^\d{4}-\d{2}-\d{2}$/.test(w || '') && new Date(w + 'T12:00:00Z').getUTCDay() === 1;
 
 /* ---------- picking without repeats ---------- */
-const PICKS = ['quote', 'article', 'video', 'challenge', 'tipMain'];
+const PICKS = ['quote', 'article', 'video', 'challenge', 'tipMain', 'tipCopilot'];
 // id → most recent week it was featured, per kind, in published issues of this version in the 13 weeks before `week`
 export async function history(db, version, week) {
   const from = addDays(week, -7 * NO_REPEAT_WEEKS);
@@ -80,25 +81,27 @@ export async function buildPlan(db, week, version, h, base) {
   const news = (await db.prepare(`SELECT id FROM news WHERE status = 'published' AND audience IN ${inList(version === 'initiate' ? ['all', 'initiate'] : ['all'])}
     AND published_at >= ?1 ORDER BY published_at DESC LIMIT 3`).bind(ws - NEXT_DAYS * DAY).all()).results.map((r) => r.id);
   const isInit = (x) => x.audience === 'initiate';
+  const siteTips = c.tips.filter((x) => x.app === 'site'), copTips = c.tips.filter((x) => x.app === 'copilot');
   const plan = base ? JSON.parse(JSON.stringify(base)) : {
-    note: { title: '', body: '' }, events: null, saveDate: null, news,
+    banner: '', note: { title: '', body: '' }, events: null, saveDate: null, news,
     quote: pickFresh(c.quotes.filter((x) => /Rajinder/.test(x.author)), used.quote, week),
     article: pickFresh(c.articles, used.article, week),
     video: pickFresh(c.videos, used.video, week),
+    tipMain: pickFresh(siteTips.filter((x) => x.detail), used.tipMain, week),
+    copilot: true,   // the Meditation Copilot section (challenge + Copilot tips); the editor can leave it out
     challenge: pickFresh(c.challenges, used.challenge, week),
-    tipMain: pickFresh(c.tips.filter((x) => x.detail), used.tipMain, week),
+    tipCopilot: pickFresh(copTips.filter((x) => x.detail), used.tipCopilot, week),
     tips: [], extra: []
   };
   if (version === 'initiate') {   // the initiates' issue starts as a copy of the public one, with initiate-only picks where there are some
     plan.news = news;
     plan.challenge = pickFresh(c.challenges, used.challenge, week, isInit) || plan.challenge;
-    plan.tipMain = pickFresh(c.tips.filter((x) => x.detail), used.tipMain, week, isInit) || plan.tipMain;
+    plan.tipCopilot = pickFresh(copTips.filter((x) => x.detail), used.tipCopilot, week, isInit) || plan.tipCopilot;
     plan.extra = plan.extra || [];
   }
-  // Two short tips: the next ones after the featured tip, one about each app where possible
-  const rest = c.tips.filter((x) => x.id !== plan.tipMain), start = hashWeek(week + version) % Math.max(1, rest.length);
-  const rot = rest.slice(start).concat(rest.slice(0, start));
-  plan.tips = [rot.find((x) => x.app === 'site'), rot.find((x) => x.app === 'copilot')].filter(Boolean).map((x) => x.id);
+  // Short tips: one more about sosmn.org (Tips section) and one more about Copilot (Copilot section)
+  const next = (l, not) => { const r = l.filter((x) => x.id !== not); return r.length ? r[hashWeek(week + version) % r.length] : null; };
+  plan.tips = [next(siteTips, plan.tipMain), next(copTips, plan.tipCopilot)].filter(Boolean).map((x) => x.id);
   return plan;
 }
 
@@ -109,7 +112,10 @@ const txt = (v, max) => String(v == null ? '' : v).replace(/\r\n/g, '\n').trim()
 export function validatePlan(p) {
   p = p || {};
   const extra = (Array.isArray(p.extra) ? p.extra : []).slice(0, 6).map((x) => ({ title: txt(x && x.title, 120), body: txt(x && x.body, 4000) })).filter((x) => x.title || x.body);
+  const banner = txt(p.banner, 600);
+  if (banner && !/^(https:\/\/|\/)[^\s]*$/.test(banner)) throw Object.assign(new Error('The banner must be a picture link starting with https:// or /'), { status: 400 });
   return {
+    banner, copilot: p.copilot !== false, tipCopilot: idOf(p.tipCopilot),
     note: { title: txt(p.note && p.note.title, 120), body: txt(p.note && p.note.body, 4000) },
     events: ids(p.events, 60), saveDate: ids(p.saveDate, 20), news: ids(p.news, 6) || [],
     quote: idOf(p.quote), article: idOf(p.article), video: idOf(p.video), challenge: idOf(p.challenge), tipMain: idOf(p.tipMain),
@@ -122,10 +128,22 @@ function evOut(e) {
   return { id: e.id, title: e.title, startsAt: e.starts_at, endsAt: e.ends_at, venue: e.venue || '', format: e.format, kind: e.kind || '', access: e.access || 'public',
     flyerId: e.flyer_id || null, featured: !!e.is_hero, description: String(e.description || '').replace(/\s+/g, ' ').trim().slice(0, 240) };
 }
-function newsOut(r) {
-  let photos = []; try { photos = JSON.parse(r.photos || '[]'); } catch { /* none */ }
-  return { id: r.id, title: r.title, summary: r.summary, body: r.body, eventId: r.event_id || null, audience: r.audience, status: r.status, publishedAt: r.published_at,
+export const NEWS_CATS = ['Center News', 'Talks & Retreats', 'Youth & Family', 'Peace Fest', 'Interfaith', 'Celebrations', 'Press'];
+export function newsLink(r) { return r.kind === 'external' ? r.url : r.legacy ? '/news/' + r.slug + '/' : '/news/story/?s=' + encodeURIComponent(r.slug || r.id); }
+function newsOut(r, full = true) {
+  let photos = [], related = []; try { photos = JSON.parse(r.photos || '[]'); } catch { /* none */ } try { related = JSON.parse(r.related || '[]'); } catch { /* none */ }
+  const o = { id: r.id, slug: r.slug || r.id, title: r.title, summary: r.summary, category: r.category || 'Center News', kind: r.kind || 'story', url: r.url || '', source: r.source || '',
+    thumb: r.thumb || '', format: r.format || 'text', storyDate: r.story_date || null, legacy: !!r.legacy, review: r.review || 'reviewed', link: newsLink(r),
+    eventId: r.event_id || null, audience: r.audience, status: r.status, publishedAt: r.published_at,
     photos: r.photo_consent ? photos : [], photoConsent: !!r.photo_consent, updatedAt: r.updated_at };
+  if (full) { o.body = r.body; o.related = related; } else o.photoCount = o.photos.length;
+  return o;
+}
+const slugify = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'story';
+export async function banner(db) {
+  const r = await db.prepare("SELECT value FROM settings WHERE center_id = 'mpls' AND key = 'newsletterBanner'").first().catch(() => null);
+  try { const v = r && JSON.parse(r.value); if (v && v.image) return v; } catch { /* default */ }
+  return DEFAULT_BANNER;
 }
 export async function intros(db) {
   const r = await db.prepare("SELECT value FROM settings WHERE center_id = 'mpls' AND key = 'newsletterIntros'").first().catch(() => null);
@@ -141,12 +159,13 @@ export async function resolve(db, plan, version, week, h) {
     .bind(ws + NEXT_DAYS * DAY, ws + SAVE_DATE_DAYS * DAY).all()).results;
   const one = (sql, id) => (id ? db.prepare(sql).bind(id).first() : null);
   const a = inList(AUD[version]);
-  const [quote, article, video, challenge, tipMain] = await Promise.all([
+  const [quote, article, video, challenge, tipMain, tipCopilot] = await Promise.all([
     one(`SELECT text, author, source FROM quotes WHERE id = ?1 AND audience IN ${a}`, plan.quote),
     one(`SELECT id, title, author, url, summary, image, icon FROM library WHERE id = ?1 AND kind = 'article' AND audience IN ${a}`, plan.article),
     one(`SELECT id, title, author, url, summary, image FROM library WHERE id = ?1 AND kind = 'video' AND audience IN ${a}`, plan.video),
     one(`SELECT id, title, description, kind, days, minutes, target, audience FROM challenges WHERE id = ?1 AND audience IN ${a}`, plan.challenge),
-    one(`SELECT id, title, short, detail, app, link FROM tips WHERE id = ?1 AND audience IN ${a}`, plan.tipMain)
+    one(`SELECT id, title, short, detail, app, link FROM tips WHERE id = ?1 AND audience IN ${a}`, plan.tipMain),
+    one(`SELECT id, title, short, detail, app, link FROM tips WHERE id = ?1 AND audience IN ${a}`, plan.tipCopilot)
   ]);
   const tipRows = plan.tips && plan.tips.length ? (await db.prepare(`SELECT id, title, short, app, link FROM tips WHERE audience IN ${a} AND id IN ${inList(plan.tips.map((x) => x.replace(/'/g, '')))}`).all()).results : [];
   const newsRows = plan.news && plan.news.length ? (await db.prepare(`SELECT * FROM news WHERE status = 'published' AND audience IN ${inList(version === 'initiate' ? ['all', 'initiate'] : ['all'])}
@@ -156,13 +175,18 @@ export async function resolve(db, plan, version, week, h) {
   if (article) article.link = article.url || '/copilot/#learn?a=' + encodeURIComponent(article.id);
   if (video) video.link = video.url || '/copilot/#learn?v=' + encodeURIComponent(video.id);
   if (challenge) challenge.link = '/copilot/#roadmap';
+  const more = plan.tips.map((id) => tipRows.find((t) => t.id === id)).filter(Boolean);
+  const withCopilot = plan.copilot !== false;
+  const b = await banner(db);
   return {
     week, version, from: ws, to: ws + NEXT_DAYS * DAY,
+    banner: plan.banner ? { image: plan.banner, alt: b.alt } : b,
     note: plan.note && (plan.note.title || plan.note.body) ? plan.note : null,
     events: byIds(ev, plan.events).map(evOut), saveDate: byIds(sd, plan.saveDate).map(evOut),
-    news: newsRows.map(newsOut).map(({ status, audience, photoConsent, updatedAt, ...x }) => x),
-    quote: quote || null, article: article || null, video: video || null, challenge: challenge || null,
-    tips: { main: tipMain || null, more: plan.tips.map((id) => tipRows.find((t) => t.id === id)).filter(Boolean) },
+    news: newsRows.map((r) => newsOut(r)).map(({ status, audience, photoConsent, updatedAt, related, review, ...x }) => (x.format === 'html' ? { ...x, body: '' } : x)),
+    quote: quote || null, article: article || null, video: video || null,
+    tips: { main: tipMain && tipMain.app !== 'copilot' ? tipMain : null, more: more.filter((t) => t.app !== 'copilot') },
+    copilot: withCopilot ? { challenge: challenge || null, tip: tipCopilot || null, more: more.filter((t) => t.app === 'copilot') } : null,
     extra: version === 'initiate' ? plan.extra || [] : [],
     intros: await intros(db)
   };
@@ -245,11 +269,33 @@ export async function newsletterRoutes(request, env, path, url, J, h) {
     return J({ ok: true });
   }
 
+  /* ---- public: home page (sosmn.org) ---- */
+  if (path === '/api/testimonials' && method === 'GET') {   // notes visitors allowed us to share, that an admin made public: first name only
+    const rows = (await db.prepare(`SELECT n.body, n.updated_at, u.name, e.id AS eid, e.title, e.starts_at FROM event_notes n JOIN users u ON u.id = n.user_id JOIN events e ON e.id = n.event_id
+      WHERE n.is_public = 1 AND n.share_ok = 1 AND u.blocked_at IS NULL AND e.access = 'public' ORDER BY e.starts_at DESC, n.updated_at DESC LIMIT 6`).all()).results;
+    return J({ testimonials: rows.map((r) => ({ body: r.body, firstName: String(r.name || '').trim().split(/\s+/)[0] || 'A visitor', eventId: r.eid, eventTitle: r.title, eventAt: r.starts_at })) });
+  }
+  if (path === '/api/tips/today' && method === 'GET') {   // one sosmn.org tip a day, the same for everyone that day (center time)
+    const l = (await db.prepare("SELECT id, title, short, detail, link FROM tips WHERE active = 1 AND app = 'site' AND audience = 'all' ORDER BY priority, created_at").all()).results;
+    const day = Math.floor(Date.parse(h.centerDay(h.now()) + 'T12:00:00Z') / DAY);
+    return J({ tip: l.length ? l[day % l.length] : null });
+  }
+
   /* ---- public: news posts ---- */
-  if (path === '/api/news' && method === 'GET') {
+  if (path === '/api/news' && method === 'GET') {   // the News list (no story text)
     const aud = (await canInitiate()) ? ['all', 'initiate'] : ['all'];
-    const rows = (await db.prepare(`SELECT * FROM news WHERE status = 'published' AND audience IN ${inList(aud)} ORDER BY published_at DESC LIMIT 60`).all()).results;
-    return J({ news: rows.map(newsOut).map(({ photoConsent, status, ...x }) => x) });
+    const rows = (await db.prepare(`SELECT * FROM news WHERE status = 'published' AND audience IN ${inList(aud)} ORDER BY COALESCE(story_date, '') DESC, published_at DESC LIMIT 1000`).all()).results;
+    return J({ news: rows.map((r) => newsOut(r, false)).map(({ photoConsent, status, review, ...x }) => x), categories: NEWS_CATS });
+  }
+  if (path === '/api/news/item' && method === 'GET') {   // one story, by its address name (slug)
+    const slug = String(url.searchParams.get('s') || '').slice(0, 100);
+    const r = await db.prepare("SELECT * FROM news WHERE slug = ?1 AND status = 'published'").bind(slug).first();
+    if (!r || (r.audience === 'initiate' && !(await canInitiate()))) throw new h.HttpError(404, 'This story isn’t available.');
+    const near = async (op, dir) => db.prepare(`SELECT title, slug, kind, url, legacy FROM news WHERE status = 'published' AND audience = 'all' AND kind != 'external' AND (COALESCE(story_date, '') ${op} ?1 OR (COALESCE(story_date, '') = ?1 AND id ${op} ?2)) ORDER BY COALESCE(story_date, '') ${dir}, id ${dir} LIMIT 1`).bind(r.story_date || '', r.id).first();
+    const [newer, older] = await Promise.all([near('>', 'ASC'), near('<', 'DESC')]);
+    const nav = (x) => (x ? { title: x.title, link: newsLink(x) } : null);
+    const { photoConsent, status, review, ...item } = newsOut(r);
+    return J({ item, newer: nav(newer), older: nav(older) });
   }
 
   /* ---- admin: newsletters ---- */
@@ -276,10 +322,10 @@ export async function newsletterRoutes(request, env, path, url, J, h) {
     const ws = weekStart(r.week, h), lv = inList(LEVELS[r.version]);
     const evs = (await db.prepare(`SELECT * FROM events WHERE status != 'cancelled' AND access IN ${lv} AND starts_at >= ?1 AND starts_at < ?2 ORDER BY starts_at LIMIT 80`).bind(ws, ws + NEXT_DAYS * DAY).all()).results.map(evOut);
     const sd = (await db.prepare(`SELECT * FROM events WHERE status != 'cancelled' AND is_hero = 1 AND access IN ${lv} AND starts_at >= ?1 AND starts_at < ?2 ORDER BY starts_at LIMIT 20`).bind(ws + NEXT_DAYS * DAY, ws + SAVE_DATE_DAYS * DAY).all()).results.map(evOut);
-    const news = (await db.prepare(`SELECT * FROM news WHERE status = 'published' AND audience IN ${inList(r.version === 'initiate' ? ['all', 'initiate'] : ['all'])} ORDER BY published_at DESC LIMIT 30`).all()).results.map(newsOut);
+    const news = (await db.prepare(`SELECT * FROM news WHERE status = 'published' AND audience IN ${inList(r.version === 'initiate' ? ['all', 'initiate'] : ['all'])} ORDER BY published_at DESC LIMIT 30`).all()).results.map((r) => newsOut(r, false));
     const mark = (k, l) => l.map((x) => ({ ...x, lastFeatured: used[k][x.id] || null }));
     o.options = { quotes: mark('quote', c.quotes), articles: mark('article', c.articles), videos: mark('video', c.videos), challenges: mark('challenge', c.challenges),
-      tips: mark('tipMain', c.tips), events: evs, saveDate: sd, news };
+      tips: c.tips.map((x) => ({ ...x, lastFeatured: used[x.app === 'copilot' ? 'tipCopilot' : 'tipMain'][x.id] || null })), events: evs, saveDate: sd, news };
     o.repeats = Object.fromEntries(PICKS.filter((k) => o.plan[k] && used[k][o.plan[k]]).map((k) => [k, used[k][o.plan[k]]]));
     o.preview = r.status === 'published' && r.content ? JSON.parse(r.content) : await resolve(db, o.plan, r.version, r.week, h);
     return J({ newsletter: o });
@@ -324,6 +370,17 @@ export async function newsletterRoutes(request, env, path, url, J, h) {
     await h.logAdmin(env, s, 'newsletter_delete', r.id, r.week + ' ' + r.version);
     return J({ ok: true });
   }
+  if (path === '/api/admin/newsletter-banner' && (method === 'GET' || method === 'PUT')) {
+    const s = await requireComms();
+    if (method === 'PUT') {
+      const b = await h.body(request), o = { image: txt(b.image, 600), alt: txt(b.alt, 300) };
+      if (!o.image || !/^(https:\/\/|\/)[^\s]*$/.test(o.image)) throw bad('The banner must be a picture link starting with https:// or /');
+      await db.prepare("INSERT INTO settings (center_id, key, value, updated_at, updated_by) VALUES ('mpls', 'newsletterBanner', ?1, ?2, ?3) ON CONFLICT(center_id, key) DO UPDATE SET value = ?1, updated_at = ?2, updated_by = ?3")
+        .bind(JSON.stringify(o), h.now(), s.uid).run();
+      await h.logAdmin(env, s, 'settings', 'newsletterBanner');
+    }
+    return J({ banner: await banner(db), defaults: DEFAULT_BANNER });
+  }
   if (path === '/api/admin/newsletter-intros' && (method === 'GET' || method === 'PUT')) {
     const s = await requireComms();
     if (method === 'PUT') {
@@ -361,12 +418,21 @@ export async function newsletterRoutes(request, env, path, url, J, h) {
       if (b.priority !== undefined) o.priority = Math.max(0, Math.min(10000, Math.round(Number(b.priority)) || 0));
       return o;
     } },
-    news: { out: newsOut, order: "CASE status WHEN 'draft' THEN 0 ELSE 1 END, COALESCE(published_at, updated_at) DESC", fields: (b, p) => {
+    news: { out: newsOut, order: "CASE status WHEN 'draft' THEN 0 ELSE 1 END, COALESCE(story_date, '') DESC, COALESCE(published_at, updated_at) DESC", fields: (b, p) => {
       const o = {};
       if (!p || b.title !== undefined) { o.title = txt(b.title, 160); if (!o.title) throw bad('Give the story a title'); }
       if (b.summary !== undefined) o.summary = txt(b.summary, 400);
-      if (b.body !== undefined) o.body = txt(b.body, 12000);
+      if (b.body !== undefined) o.body = txt(b.body, 80000);
       if (b.eventId !== undefined) o.event_id = idOf(b.eventId);
+      if (b.slug !== undefined) { o.slug = String(b.slug || '').trim().toLowerCase(); if (!/^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$/.test(o.slug)) throw bad('The address name may use a–z, 0–9 and dashes (3 to 80 characters)'); }
+      if (b.category !== undefined) { if (!NEWS_CATS.includes(b.category)) throw bad('Choose a topic'); o.category = b.category; }
+      if (b.storyDate !== undefined) { if (!/^\d{4}-\d{2}-\d{2}$/.test(b.storyDate || '') || isNaN(Date.parse(b.storyDate))) throw bad('Choose the story’s date'); o.story_date = b.storyDate; }
+      if (b.kind !== undefined) { if (!['story', 'article', 'external'].includes(b.kind)) throw bad('Unknown kind'); o.kind = b.kind; }
+      if (b.url !== undefined) { o.url = txt(b.url, 600); if (o.url && !/^https:\/\/[^\s]+$/.test(o.url)) throw bad('The link must start with https://'); }
+      if (b.source !== undefined) o.source = txt(b.source, 120);
+      if (b.thumb !== undefined) { o.thumb = txt(b.thumb, 600); if (o.thumb && !/^(https:\/\/|\/)[^\s]*$/.test(o.thumb)) throw bad('The picture must start with https:// or /'); }
+      if (b.related !== undefined) o.related = JSON.stringify((Array.isArray(b.related) ? b.related : []).slice(0, 20).map((x, i) => ({ anchor: txt(x && x.anchor, 120) || 'related-' + (i + 1), title: txt(x && x.title, 200), body: txt(x && x.body, 40000) })).filter((x) => x.title || x.body));
+      if (b.review !== undefined) { if (!['needs_review', 'reviewed'].includes(b.review)) throw bad('Unknown review state'); o.review = b.review; }
       if (b.photos !== undefined) o.photos = JSON.stringify((Array.isArray(b.photos) ? b.photos : []).slice(0, 12).map((x) => ({ id: idOf(x && x.id), caption: txt(x && x.caption, 200) })).filter((x) => x.id));
       if (b.photoConsent !== undefined) o.photo_consent = b.photoConsent ? 1 : 0;
       return o;
@@ -374,7 +440,7 @@ export async function newsletterRoutes(request, env, path, url, J, h) {
   };
   if ((m = /^\/api\/admin\/(quotes|tips|news)(?:\/([\w-]+))?$/.exec(path))) {
     const s = await requireComms(), T = TABLES[m[1]], tb = m[1], t = h.now();
-    if (method === 'GET' && !m[2]) return J({ [tb]: (await db.prepare(`SELECT * FROM ${tb} ORDER BY ${T.order} LIMIT 1000`).all()).results.map(T.out) });
+    if (method === 'GET' && !m[2]) return J({ [tb]: (await db.prepare(`SELECT * FROM ${tb} ORDER BY ${T.order} LIMIT 1000`).all()).results.map((r) => T.out(r)) });
     if (method === 'DELETE' && m[2]) {
       await db.prepare(`DELETE FROM ${tb} WHERE id = ?1`).bind(m[2]).run();
       await h.logAdmin(env, s, tb + '_delete', m[2]); return J({ ok: true });
@@ -392,6 +458,17 @@ export async function newsletterRoutes(request, env, path, url, J, h) {
         if (b.status === 'published' && !(cur && cur.published_at)) o.published_at = t;
       }
       if (tb === 'news') {
+        if ((o.kind || (cur && cur.kind)) === 'external' && !(o.url || (cur && cur.url))) throw bad('A link to another site needs its address');
+        if (!patch) {   // a new story: its address name and date
+          o.kind = o.kind || 'story'; o.story_date = o.story_date || h.centerDay(t);
+          let base = o.slug || slugify(o.title + '-' + o.story_date.slice(0, 4)), slug = base, n = 2;
+          while (await db.prepare('SELECT 1 FROM news WHERE slug = ?1').bind(slug).first()) slug = base + '-' + n++;
+          o.slug = slug;
+        } else if (o.slug && o.slug !== cur.slug) {
+          if (cur.legacy) throw bad('Old-site articles keep their address, so existing links keep working.');
+          if (await db.prepare('SELECT 1 FROM news WHERE slug = ?1 AND id != ?2').bind(o.slug, cur.id).first()) throw bad('Another story already uses that address name');
+        }
+        if (patch && cur.legacy && o.kind && o.kind !== cur.kind) throw bad('Old-site articles keep their kind');
         const photos = JSON.parse(o.photos || (cur && cur.photos) || '[]'), consent = o.photo_consent !== undefined ? o.photo_consent : cur ? cur.photo_consent : 0;
         if ((o.status || (cur && cur.status)) === 'published' && photos.length && !consent) throw bad('Tick that the people in the photos agreed (and a parent for any child) before publishing photos.');
       }

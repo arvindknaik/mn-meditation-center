@@ -256,3 +256,37 @@ test('[newsletter] v0.24: comms role, quotes, news with photo consent, weekly dr
   const a2 = (await c.call('GET', '/api/admin/newsletters', comms)).newsletters.find((x) => x.week === w2 && x.version === 'all');
   assert.notEqual((await c.call('GET', '/api/admin/newsletters/' + a2.id, comms)).newsletter.plan.quote, d.plan.quote);
 });
+
+test('[newsletter] v0.24b: Copilot section, banner, tip of the day, testimonials, the news archive in the database', async () => {
+  const comms = await c.login('comms@example.com', 'Comms Test');
+  // Tip of the day: one sosmn.org tip
+  const td = (await c.call('GET', '/api/tips/today')).tip; assert.ok(td && td.title); 
+  assert.equal((await c.call('GET', '/api/admin/tips', comms)).tips.find((t) => t.id === td.id).app, 'site');
+  // Testimonials: only public notes the person allowed to share
+  assert.ok(Array.isArray((await c.call('GET', '/api/testimonials')).testimonials));
+  // News archive: 31 old-site articles, needing review; editing keeps the address
+  const all = (await c.call('GET', '/api/admin/news', comms)).news;
+  const old = all.filter((x) => x.legacy); assert.equal(old.length, 31); assert.ok(old.every((x) => x.review === 'needs_review'));
+  const ten = old.find((x) => x.slug === 'ten-year-anniversary-2025'); assert.equal(ten.link, '/news/ten-year-anniversary-2025/'); assert.equal(ten.format, 'html');
+  assert.equal((await c.call('PATCH', '/api/admin/news/' + ten.id, comms, { slug: 'new-address' })).status, 400, 'old addresses stay');
+  assert.equal((await c.call('PATCH', '/api/admin/news/' + ten.id, comms, { summary: 'Fixed summary.', review: 'reviewed' })).status, 200);
+  const item = (await c.call('GET', '/api/news/item?s=ten-year-anniversary-2025')).item; assert.equal(item.summary, 'Fixed summary.'); assert.ok(item.related.length);
+  // A historic story added now, with its original date
+  const hist = (await c.call('POST', '/api/admin/news', comms, { title: 'Made-up first satsang', storyDate: '2005-03-12', category: 'Center News', summary: 'Test.', status: 'published' })).item;
+  assert.equal(hist.slug, 'made-up-first-satsang-2005'); assert.equal(hist.link, '/news/story/?s=made-up-first-satsang-2005');
+  const list = (await c.call('GET', '/api/news')).news; assert.equal(list[list.length - 1].id, hist.id, 'oldest date last'); assert.equal(list[0].body, undefined, 'the list has no story text');
+  assert.equal((await c.call('PATCH', '/api/admin/news/' + hist.id, comms, { status: 'draft' })).status, 200);
+  assert.equal((await c.call('GET', '/api/news/item?s=made-up-first-satsang-2005')).status, 404);
+  // Newsletter: Copilot section on by default, can be left out; banner setting
+  const w = (await c.call('GET', '/api/admin/newsletters', comms)).nextWeek;
+  const w3 = new Date(Date.parse(w + 'T12:00:00Z') + 21 * 86400000).toISOString().slice(0, 10);
+  await c.call('POST', '/api/admin/newsletters', comms, { week: w3 });
+  const n3 = (await c.call('GET', '/api/admin/newsletters', comms)).newsletters.find((x) => x.week === w3 && x.version === 'all');
+  let d = (await c.call('GET', '/api/admin/newsletters/' + n3.id, comms)).newsletter;
+  assert.equal(d.plan.copilot, true); assert.ok(d.preview.copilot); assert.equal(d.preview.banner.image, '/img/nl/banner.jpg');
+  assert.ok(!d.preview.tips.main || d.preview.tips.main.app === 'site');
+  await c.call('PATCH', '/api/admin/newsletters/' + n3.id, comms, { plan: { ...d.plan, copilot: false } });
+  d = (await c.call('GET', '/api/admin/newsletters/' + n3.id, comms)).newsletter; assert.equal(d.preview.copilot, null);
+  assert.equal((await c.call('PUT', '/api/admin/newsletter-banner', comms, { image: 'javascript:alert(1)' })).status, 400);
+});
+

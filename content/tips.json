@@ -1,44 +1,190 @@
 {
   "_note": "Starter tips for the weekly newsletter (v0.24). Loaded into the tips table by api/migrations/0016_newsletter.sql; edit them in admin → Quotes & tips. 'short' is one line; 'detail' is used when a tip is the featured tip of the week (blank line = new paragraph, lines starting with '- ' become a list).",
   "tips": [
-    { "id": "tip-signin", "app": "site", "link": "/", "title": "Sign in once for sosmn.org and Copilot",
+    {
+      "id": "tip-signin",
+      "app": "site",
+      "link": "/",
+      "title": "Sign in once for sosmn.org and Copilot",
       "short": "One sign-in with Google or Microsoft works on both sosmn.org and Meditation Copilot.",
-      "detail": "You don't need two accounts. Sign in on sosmn.org or in Copilot with the same Google or Microsoft account, and you're signed in on both in that browser.\n\n- Your RSVPs, check-ins and favourites follow you.\n- We never see or store your password.\n- Sign out from the account button at the top right." },
-    { "id": "tip-calendar", "app": "site", "link": "/calendar/", "title": "Find events fast on the Calendar",
+      "detail": "You don't need two accounts. Sign in on sosmn.org or in Copilot with the same Google or Microsoft account, and you're signed in on both in that browser.\n\n- Your RSVPs, check-ins and favourites follow you.\n- We never see or store your password.\n- Sign out from the account button at the top right."
+    },
+    {
+      "id": "tip-calendar",
+      "app": "site",
+      "link": "/calendar/",
+      "title": "Find events fast on the Calendar",
       "short": "The Calendar has Upcoming, Recent and Month views, and remembers where you were.",
-      "detail": "Open Calendar on sosmn.org and choose a view:\n\n- **Upcoming**: everything from yesterday through the next 30 days. Tap Show more to look further ahead.\n- **Recent**: events from the past month, with Show earlier to go back.\n- **Month**: the classic month grid.\n\nThe address bar keeps your place, so you can share the link with a friend." },
-    { "id": "tip-favourites", "app": "site", "link": "/calendar/?fav=1", "title": "Star your favourite events",
+      "detail": "Open Calendar on sosmn.org and choose a view:\n\n- **Upcoming**: everything from yesterday through the next 30 days. Tap Show more to look further ahead.\n- **Recent**: events from the past month, with Show earlier to go back.\n- **Month**: the classic month grid.\n\nThe address bar keeps your place, so you can share the link with a friend."
+    },
+    {
+      "id": "tip-favourites",
+      "app": "site",
+      "link": "/calendar/?fav=1",
+      "title": "Star your favourite events",
       "short": "Tap ☆ on an event (or the whole series) to find it again under ★ Favourites.",
-      "detail": "On any event page, tap ☆ to save just that event, or the whole series if it repeats (for example a weekly satsang).\n\nOpen Calendar → ★ Favourites to see only your saved events. Favourites are private: nobody at the center can see them." },
-    { "id": "tip-rsvp", "app": "site", "link": "/", "title": "Tell us you're coming",
+      "detail": "On any event page, tap ☆ to save just that event, or the whole series if it repeats (for example a weekly satsang).\n\nOpen Calendar → ★ Favourites to see only your saved events. Favourites are private: nobody at the center can see them."
+    },
+    {
+      "id": "tip-rsvp",
+      "app": "site",
+      "link": "/",
+      "title": "Tell us you're coming",
       "short": "Tap Going on an event and add guests, so volunteers can plan seats and food.",
-      "detail": "On an event page, tap **Going**. If friends or family are coming with you, add them as guests.\n\nIt helps the volunteers plan seating, food and children's programs. Plans changed? Tap again to change your answer." },
-    { "id": "tip-checkin", "app": "site", "link": "/", "title": "Check in with the QR code",
+      "detail": "On an event page, tap **Going**. If friends or family are coming with you, add them as guests.\n\nIt helps the volunteers plan seating, food and children's programs. Plans changed? Tap again to change your answer."
+    },
+    {
+      "id": "tip-checkin",
+      "app": "site",
+      "link": "/",
+      "title": "Check in with the QR code",
       "short": "Scan the QR code at the welcome table to check in in seconds.",
-      "detail": "When you arrive, scan the QR code at the welcome table with your phone's camera and tap **Check in**.\n\nAfter checking in you can leave a short, private note for the center (a question, a suggestion or a thank-you). Notes stay private unless you tick that the center may share them." },
-    { "id": "tip-sitting-time", "app": "copilot", "link": "/copilot/#home", "title": "Set your daily sitting time",
+      "detail": "When you arrive, scan the QR code at the welcome table with your phone's camera and tap **Check in**.\n\nAfter checking in you can leave a short, private note for the center (a question, a suggestion or a thank-you). Notes stay private unless you tick that the center may share them."
+    },
+    {
+      "id": "tip-sitting-time",
+      "app": "copilot",
+      "link": "/copilot/#home",
+      "title": "Set your daily sitting time",
       "short": "Choose a time to meditate each day; Copilot shows it on Today with a ▶ Start timer button.",
-      "detail": "A regular time makes daily meditation much easier.\n\n- Open Meditation Copilot and go to **Today**.\n- Tap **Set your daily sitting time** and choose the time that suits you.\n- From then on, Today shows your next sitting. When it's time, tap **▶ Start timer**.\n\nIt's a simple commitment to yourself, with no challenge and no points needed." },
-    { "id": "tip-timer", "app": "copilot", "link": "/copilot/#timer", "title": "Meditate with the timer",
+      "detail": "A regular time makes daily meditation much easier.\n\n- Open Meditation Copilot and go to **Today**.\n- Tap **Set your daily sitting time** and choose the time that suits you.\n- From then on, Today shows your next sitting. When it's time, tap **▶ Start timer**.\n\nIt's a simple commitment to yourself, with no challenge and no points needed."
+    },
+    {
+      "id": "tip-timer",
+      "app": "copilot",
+      "link": "/copilot/#timer",
+      "title": "Meditate with the timer",
       "short": "The Copilot timer can ring a gentle bell at the start and the end of your sitting.",
-      "detail": "Open **Timer** in Copilot, choose your minutes and tap Start.\n\n- Turn the start and end bells on or off.\n- Each sitting is added to your record, and counts toward any challenge you've joined." },
-    { "id": "tip-challenges", "app": "copilot", "link": "/copilot/#roadmap", "title": "Join a challenge",
+      "detail": "Open **Timer** in Copilot, choose your minutes and tap Start.\n\n- Turn the start and end bells on or off.\n- Each sitting is added to your record, and counts toward any challenge you've joined."
+    },
+    {
+      "id": "tip-challenges",
+      "app": "copilot",
+      "link": "/copilot/#roadmap",
+      "title": "Join a challenge",
       "short": "Challenges help you build a habit: meditation, attending the center, or reading and learning.",
-      "detail": "In Copilot, open **Roadmap** to see every challenge in one list: meditation, attending the center, and reading and learning.\n\nTap a challenge to see what it asks, choose your minutes, and start. You can also **create your own**, for example early-morning (Amrit Vela) meditation." },
-    { "id": "tip-learn", "app": "copilot", "link": "/copilot/#learn", "title": "Read, watch and learn",
+      "detail": "In Copilot, open **Roadmap** to see every challenge in one list: meditation, attending the center, and reading and learning.\n\nTap a challenge to see what it asks, choose your minutes, and start. You can also **create your own**, for example early-morning (Amrit Vela) meditation."
+    },
+    {
+      "id": "tip-learn",
+      "app": "copilot",
+      "link": "/copilot/#learn",
+      "title": "Read, watch and learn",
       "short": "Learn in Copilot has articles, books, talks and short quizzes chosen by the center.",
-      "detail": "Open **Learn** in Copilot to find articles, recommended books, video talks and short quizzes.\n\n- Mark articles and chapters as read, and watch talks right in the app.\n- Take a quiz to check what you've learned. You can try again after a few minutes.\n- Your reading history stays private to you." },
-    { "id": "tip-quote", "app": "copilot", "link": "/copilot/#home", "title": "Quote of the day",
+      "detail": "Open **Learn** in Copilot to find articles, recommended books, video talks and short quizzes.\n\n- Mark articles and chapters as read, and watch talks right in the app.\n- Take a quiz to check what you've learned. You can try again after a few minutes.\n- Your reading history stays private to you."
+    },
+    {
+      "id": "tip-quote",
+      "app": "copilot",
+      "link": "/copilot/#home",
+      "title": "Quote of the day",
       "short": "Start each day with a short quote from Sant Rajinder Singh Ji Maharaj on Copilot's Today page.",
-      "detail": "Every day, **Today** in Copilot shows a new quote. Read it in the morning and carry one thought with you through the day.\n\nThe Daily Quote · 30 days challenge turns this into a habit, and you can catch up on a day you missed." },
-    { "id": "tip-install", "app": "copilot", "link": "/copilot/", "title": "Put Copilot on your home screen",
+      "detail": "Every day, **Today** in Copilot shows a new quote. Read it in the morning and carry one thought with you through the day.\n\nThe Daily Quote · 30 days challenge turns this into a habit, and you can catch up on a day you missed."
+    },
+    {
+      "id": "tip-install",
+      "app": "copilot",
+      "link": "/copilot/",
+      "title": "Put Copilot on your home screen",
       "short": "Add Meditation Copilot to your phone's home screen so it opens like an app.",
-      "detail": "Open sosmn.org/copilot on your phone.\n\n- **iPhone (Safari)**: tap Share, then **Add to Home Screen**.\n- **Android (Chrome)**: tap the ⋮ menu, then **Install app** or **Add to Home screen**.\n\nIt opens full-screen, like any other app." },
-    { "id": "tip-tour", "app": "copilot", "link": "/copilot/#home", "title": "Take the Copilot tour",
+      "detail": "Open sosmn.org/copilot on your phone.\n\n- **iPhone (Safari)**: tap Share, then **Add to Home Screen**.\n- **Android (Chrome)**: tap the ⋮ menu, then **Install app** or **Add to Home screen**.\n\nIt opens full-screen, like any other app."
+    },
+    {
+      "id": "tip-tour",
+      "app": "copilot",
+      "link": "/copilot/#home",
+      "title": "Take the Copilot tour",
       "short": "New to Copilot? Getting started and a short tour are on the Today page.",
-      "detail": "Open Copilot and look for **Getting started** on Today: seven small steps from setting your sitting time to joining your first challenge.\n\nYou can replay the short tour any time from your account (tap your name at the top)." },
-    { "id": "tip-journey", "app": "copilot", "link": "/copilot/#roadmap", "audience": "initiate", "title": "The 10,000-hour journey",
+      "detail": "Open Copilot and look for **Getting started** on Today: seven small steps from setting your sitting time to joining your first challenge.\n\nYou can replay the short tour any time from your account (tap your name at the top)."
+    },
+    {
+      "id": "tip-journey",
+      "app": "copilot",
+      "link": "/copilot/#roadmap",
+      "audience": "initiate",
+      "title": "The 10,000-hour journey",
       "short": "Initiates can plan their meditation toward 10,000 hours in Copilot.",
-      "detail": "Once you've told Copilot you're initiated, **Roadmap** offers the optional 10,000-hour journey.\n\nAnswer a few quick questions (such as your initiation date, daily minutes and a target year) and Copilot shows the daily time that gets you there, and your progress along the way." }
+      "detail": "Once you've told Copilot you're initiated, **Roadmap** offers the optional 10,000-hour journey.\n\nAnswer a few quick questions (such as your initiation date, daily minutes and a target year) and Copilot shows the daily time that gets you there, and your progress along the way."
+    },
+    {
+      "id": "tip-addcal",
+      "app": "site",
+      "link": "/calendar/",
+      "title": "Add events to your calendar",
+      "short": "Every event page has buttons to add it to Google, Outlook or Apple Calendar.",
+      "detail": "Open an event on sosmn.org and scroll to **Add to your calendar**.\n\n- **Google Calendar** or **Outlook.com** opens your calendar with the event filled in.\n- **Apple / Outlook (.ics)** downloads a file that your phone or computer calendar opens.\n\nYour calendar then reminds you before the event starts."
+    },
+    {
+      "id": "tip-share",
+      "app": "site",
+      "link": "/calendar/",
+      "title": "Invite a friend",
+      "short": "Tap ↗ Share on any event page to send it to a friend or family member.",
+      "detail": "Know someone who would enjoy a program? Open the event on sosmn.org and tap **↗ Share**.\n\nOn a phone you can send it by text, WhatsApp or email. On a computer the link is copied, ready to paste. Everyone is welcome, and every program is free."
+    },
+    {
+      "id": "tip-online",
+      "app": "site",
+      "link": "/calendar/",
+      "title": "Join online from home",
+      "short": "Some programs are online too: tap “Join online & check in” on the event page.",
+      "detail": "Many programs can be joined from home. On the event page, look for **💻 Join online & check in**.\n\n- Sign in, then tap the button at the start time.\n- It checks you in; the event page shows how to join.\n\nThe calendar shows which events are in person, online, or both."
+    },
+    {
+      "id": "tip-reminders",
+      "app": "site",
+      "link": "/",
+      "title": "Get event reminders by text",
+      "short": "Add your mobile number under 👤 → Your details to get reminders by text or WhatsApp.",
+      "detail": "Sign in on sosmn.org and open **👤 → Your details**.\n\n- Add your mobile number and keep **OK to send me event reminders** ticked.\n- Your ZIP code is optional and helps us know roughly where visitors come from.\n\nYou can change this, or stop all messages, at any time."
+    },
+    {
+      "id": "tip-privacy",
+      "app": "site",
+      "link": "/privacy/",
+      "title": "You're in control of messages",
+      "short": "Prefer no messages? Tick “Please don’t send me any messages” under 👤 → Your details.",
+      "detail": "We only use your details to share center programs and reminders.\n\n- Open **👤 → Your details** and tick **Please don’t send me any messages from the center**.\n- Your favourites and reading history stay private to you.\n\nRead more in our [privacy page](/privacy/)."
+    },
+    {
+      "id": "tip-newsletter",
+      "app": "site",
+      "link": "/newsletter/",
+      "title": "Read the weekly newsletter",
+      "short": "Every week: events, a quote, a talk and tips at sosmn.org/newsletter.",
+      "detail": "A new newsletter is posted every week at **sosmn.org/newsletter**: upcoming events, a quote from Sant Rajinder Singh Ji Maharaj, an article, a video talk and tips.\n\n- Tap **🖨 Print** for a paper copy to share.\n- **Past issues** are all kept in the archive."
+    },
+    {
+      "id": "tip-news",
+      "app": "site",
+      "link": "/news/",
+      "title": "Explore our history",
+      "short": "News & Archive has stories from two decades of the center, by topic and year.",
+      "detail": "Open **News** on sosmn.org to read stories from our center's history: Peace Fests, family camps, talks, retreats and celebrations.\n\n- Search by word, or tap a topic.\n- Jump straight to a year."
+    },
+    {
+      "id": "tip-guidelines",
+      "app": "site",
+      "link": "/guidelines/",
+      "title": "Visiting for the first time?",
+      "short": "Our visitor guidelines explain what to expect when you come to the center.",
+      "detail": "Coming to the center for the first time? Read our [visitor guidelines](/guidelines/) to know what to expect.\n\nArrive a few minutes early, and say hello at the welcome table. Every program is free, and no experience is needed."
+    },
+    {
+      "id": "tip-code",
+      "app": "site",
+      "link": "/",
+      "title": "Check in with the door code",
+      "short": "No camera? Type the 4-digit code shown at the door on the event page.",
+      "detail": "Checking in doesn't need a camera.\n\n- Open the event on sosmn.org (signed in).\n- Type the **4-digit code** shown at the door and tap **I'm here**.\n\nIf friends came with you, set the number of guests first."
+    },
+    {
+      "id": "tip-note",
+      "app": "site",
+      "link": "/",
+      "title": "Share your experience",
+      "short": "After you check in, leave a short note for the center on the event page.",
+      "detail": "After checking in to an event, the event page shows **Leave a note for the center** for a week.\n\n- Share a thank-you, a question or a suggestion.\n- Only the center team reads it.\n- If you tick that we may share it, it may appear (first name only) under **What visitors say** on sosmn.org."
+    }
   ]
 }

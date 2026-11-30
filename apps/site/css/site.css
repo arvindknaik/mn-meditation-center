@@ -315,3 +315,24 @@ html.mc-desktop .recent-grid { grid-template-columns: 1fr 1fr; }
   a { color: #000; text-decoration: none; }
   .btn { display: none; }
 }
+.nl-contact ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.nl-contact li { display: flex; gap: 10px; align-items: flex-start; background: var(--card-2); border-radius: 12px; padding: 10px 12px; }
+.nl-contact li > span:first-child { font-size: 1.3rem; }
+.nl-contact li > span:last-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+@media print { .nl-contact a { text-decoration: none; } .nl-contact small.print-only { display: block !important; width: auto; font-size: 8pt; } }
+/* v0.24 newsletter: banner, Copilot section, Maharaj Ji's photo whole */
+.nl-banner { margin: 6px 0 12px; }
+.nl-banner img { display: block; width: 100%; height: auto; border-radius: var(--radius); box-shadow: var(--shadow); }
+.nl-copilot { border-left: 4px solid var(--navy); }
+.nl-copilot .nl-box + .nl-box { margin-top: 10px; }
+.nl-intro.nl-intro-full img { aspect-ratio: auto; height: auto; max-height: 340px; width: auto; max-width: 100%; margin: 0 auto 8px; object-fit: contain; }
+@media print { .nl-banner img { box-shadow: none; border-radius: 0; } .nl-intro.nl-intro-full img { max-height: 160px; } }
+/* v0.24 home: What visitors say, Tip of the day */
+.testi-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.testi { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.testi blockquote { margin: 0; font-family: var(--serif); font-size: 1.08rem; color: var(--navy); line-height: 1.45; }
+.testi figcaption { font-size: .86rem; color: var(--muted); }
+.tip-day h3 { margin: 0 0 4px; }
+.tip-day p { margin: 0 0 6px; }
+.tip-day summary { cursor: pointer; color: var(--navy); font-weight: 600; margin: 4px 0; }
+.nowrap { white-space: nowrap; }

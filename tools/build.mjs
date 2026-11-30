@@ -132,15 +132,14 @@ function buildIndex() {
     <p class="lead">Stories, talks, retreats, family camps, Peace Fests and press coverage from the ${E(center.name)} community, newest first.</p>
     <div class="tools">
       <label class="search"><span class="sr">Search articles</span><input type="search" id="q" placeholder="Search articles…" autocomplete="off"></label>
-      <div class="chips" role="group" aria-label="Filter by topic">${chips}</div>
+      <div class="chips" id="chips" role="group" aria-label="Filter by topic">${chips}</div>
     </div>
-    <p class="jump" aria-label="Jump to year">${jump}</p>
+    <p class="jump" id="jump" aria-label="Jump to year">${jump}</p>
   </div>
 </section>
 <div class="wrap">
-  <div id="liveNews"></div>
   <p class="count" id="count" aria-live="polite">${items.length} articles</p>
-  ${groups}
+  <div id="newsList">${groups}</div>
   <p class="empty" id="empty" hidden>No articles match your search.</p>
 </div>
 <script src="/news/news.js?v=${cacheKey}" defer></script>`;
@@ -155,19 +154,34 @@ function buildArticle(i, x) {
   nav += '</nav>';
   const body = `<div class="wrap narrow">
   <p class="crumbs"><a href="/news/">News</a> › <a href="/news/#y${x.date.slice(0, 4)}">${x.date.slice(0, 4)}</a></p>
-  <article class="post">
+  <article class="post" id="post" data-slug="${E(x.slug)}">
     <header>
-      <p class="meta"><time datetime="${x.date}">${E(x.when)}</time> · <span class="tag">${E(x.cat)}</span></p>
-      <h1>${E(x.title)}</h1>
+      <p class="meta" id="postMeta"><time datetime="${x.date}">${E(x.when)}</time> · <span class="tag">${E(x.cat)}</span></p>
+      <h1 id="postTitle">${E(x.title)}</h1>
       <p class="note">From the sosmn.org archive. Dates, times and sign-up details are historical. For current programs, see <a href="https://www.sos.org/find-local-programs/" target="_blank" rel="noopener">sos.org</a>.</p>
     </header>
-    <div class="prose">${x.body}</div>
-    ${rel}
+    <div class="prose" id="postBody">${x.body}</div>
+    <div id="postRel">${rel}</div>
   </article>
-  ${nav}
+  <div id="postNav">${nav}</div>
 </div>
 <script src="/news/news.js?v=${cacheKey}" defer></script>`;
   return page(`${x.title} · ${center.name}`, x.excerpt, body, `/news/${x.slug}/`);
+}
+// One page for stories added in admin (/news/story/?s=<slug>); news.js fills it in
+function buildStory() {
+  const body = `<div class="wrap narrow">
+  <p class="crumbs"><a href="/news/">News</a></p>
+  <article class="post" id="post" data-story="1">
+    <header><p class="meta" id="postMeta"></p><h1 id="postTitle">Loading…</h1></header>
+    <div id="postPhotos"></div>
+    <div class="prose" id="postBody"></div>
+    <div id="postRel"></div>
+  </article>
+  <div id="postNav"></div>
+</div>
+<script src="/news/news.js?v=${cacheKey}" defer></script>`;
+  return page(`News · ${center.name}`, `News from the ${center.name}.`, body, '/news/story/');
 }
 function buildAbout() {
   const about = fs.readFileSync(path.join(ROOT, 'content/pages/about.html'), 'utf8');
@@ -207,6 +221,7 @@ const t0 = Date.now();
 clearDir(OUT);
 write(OUT, 'news/index.html', buildIndex());
 arts.forEach((x, i) => write(OUT, `news/${x.slug}/index.html`, buildArticle(i, x)));
+write(OUT, 'news/story/index.html', buildStory());
 write(OUT, 'about/index.html', buildAbout());
 write(OUT, 'guidelines/index.html', buildGuidelines());
 write(OUT, '404.html', build404());
@@ -227,7 +242,7 @@ P.head = render(part('head'), { layout_boot: P.layout_boot });
     if (f.isDirectory()) { if (f.name !== 'partials') walk(src); continue; }
     const dst = path.join(OUT, rel); fs.mkdirSync(path.dirname(dst), { recursive: true });
     if (f.name.endsWith('.html')) fs.writeFileSync(dst, render(render(fs.readFileSync(src, 'utf8'), { head: P.head, header: P.header, footer: P.footer })));
-    else if (f.name.endsWith('.js')) fs.writeFileSync(dst, applyEnv(fs.readFileSync(src, 'utf8')));
+    else if (f.name.endsWith('.js')) fs.writeFileSync(dst, applyEnv(f.name === 'newsletter.js' ? render(fs.readFileSync(src, 'utf8')) : fs.readFileSync(src, 'utf8')));   // newsletter: center contact details
     else fs.copyFileSync(src, dst);
   }
 })(SITE_SRC);
@@ -274,7 +289,7 @@ copyDir(path.join(ROOT, 'apps/admin'), OUT_ADMIN);
 fs.copyFileSync(path.join(SITE_SRC, 'css/site.css'), path.join(OUT_ADMIN, 'css/site.css'));
 write(OUT_ADMIN, 'js/auth.js', applyEnv(fs.readFileSync(path.join(SITE_SRC, 'js/auth.js'), 'utf8')));
 fs.copyFileSync(path.join(SITE_SRC, 'js/types.js'), path.join(OUT_ADMIN, 'js/types.js'));
-fs.copyFileSync(path.join(SITE_SRC, 'js/newsletter.js'), path.join(OUT_ADMIN, 'js/newsletter.js'));   // newsletter preview
+fs.copyFileSync(path.join(OUT, 'js/newsletter.js'), path.join(OUT_ADMIN, 'js/newsletter.js'));   // newsletter preview (with the center's contact details filled in)
 copyDir(path.join(SITE_SRC, 'img'), path.join(OUT_ADMIN, 'img'));
 for (const f of ['index.html']) { const p = path.join(OUT_ADMIN, f); fs.writeFileSync(p, render(fs.readFileSync(p, 'utf8'))); }
 write(OUT_ADMIN, 'js/admin.js', applyEnv(fs.readFileSync(path.join(OUT_ADMIN, 'js/admin.js'), 'utf8')));

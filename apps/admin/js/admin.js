@@ -1175,7 +1175,8 @@
       var u = inp.value.trim(), a = !u && auto ? auto() : '';
       msg.textContent = a ? 'No picture link: the video’s own thumbnail is used.' : '';
       if (!u && !a) { prev.innerHTML = ''; return; }
-      prev.innerHTML = '<img alt="Preview" src="' + esc(u || a) + '">';
+      var src = u || a; if (/^\//.test(src)) src = SITE + src;   // a picture on sosmn.org (e.g. /news/media/…)
+      prev.innerHTML = '<img alt="Preview" src="' + esc(src) + '">';
       prev.firstChild.onerror = function () {
         prev.innerHTML = '';
         msg.innerHTML = '⚠ This link doesn’t open a picture (it may be a web page). On Amazon or any page: right-click the picture → <b>Copy image address</b>, or use <b>Upload a picture</b>.';
@@ -1218,6 +1219,7 @@
         '<details style="margin-top:14px"><summary class="small">Make drafts for another week</summary><form id="nlWeekF" class="pic-row"><input class="input" type="date" id="nlWeek" style="max-width:200px"><button class="btn btn-soft btn-sm" type="submit">Make drafts</button></form><p class="small muted">Pick any day; the issue starts on that week’s Monday.</p><p class="error" id="nlErr"></p></details>' +
         '</div><div class="card"><h2>“Who we are” (in every issue)</h2><p class="small muted">Three short introductions with pictures: Science of Spirituality, Sant Rajinder Singh Ji Maharaj and our center.</p>' +
         '<div id="nlIntros" class="small muted">Loading…</div><button class="btn btn-soft btn-sm" id="nlIntroEdit" type="button">Edit</button>' +
+        '<h2 style="margin-top:18px">Banner (top of every issue)</h2><div id="nlBanner" class="small muted">Loading…</div>' +
         '<h2 style="margin-top:18px">How picks work</h2><ul class="small"><li><b>This week and next:</b> every event in the 14 days from Monday (uncheck any you want to leave out).</li>' +
         '<li><b>Save the date:</b> featured events 2 to 8 weeks ahead. Feature an event from Events → the event → ★ Feature.</li>' +
         '<li><b>Quote, article, video, challenge, tip:</b> chosen automatically so nothing repeats within 13 weeks. You can change any of them.</li>' +
@@ -1230,6 +1232,18 @@
         ev.preventDefault(); var v = $('nlWeek').value; if (!v) return;
         var d = new Date(v + 'T12:00:00Z'), back = (d.getUTCDay() + 6) % 7; make(new Date(d.getTime() - back * 86400000).toISOString().slice(0, 10));
       };
+      S.api('GET', '/api/admin/newsletter-banner').then(function (r) {
+        var src = function (u) { return /^\//.test(u) ? SITE + u : u; };
+        $('nlBanner').innerHTML = '<img src="' + esc(src(r.banner.image)) + '" alt="" style="width:100%;border-radius:10px;display:block;margin:6px 0">' +
+          '<form id="nlBanF"><input class="input" id="nbI" type="text" inputmode="url" value="' + esc(r.banner.image) + '" aria-label="Banner picture link"><div class="pic-row"><label class="btn btn-soft btn-sm">⬆ Upload a new banner<input type="file" accept="image/*" id="nbF" hidden></label>' +
+          '<button class="btn btn-ghost btn-sm" type="button" id="nbReset">Use the original</button><button class="btn btn-primary btn-sm" type="submit">Save</button><span class="small muted" id="nbM"></span></div>' +
+          '<label class="field" for="nbA">Description (for screen readers)</label><input class="input" id="nbA" maxlength="300" value="' + esc(r.banner.alt || '') + '"></form>';
+        var put = function (b) { S.api('PUT', '/api/admin/newsletter-banner', b).then(function () { toast('Banner saved. New and draft issues use it.'); drawNewsletters(); }).catch(function (e) { $('nbM').textContent = e.message; }); };
+        $('nbF').onchange = function () { var f = this.files && this.files[0]; if (!f) return; $('nbM').textContent = 'Uploading…';
+          uploadPicture(f, 1600).then(function (id) { $('nbI').value = picUrl(id); $('nbM').textContent = 'Uploaded. Press Save.'; }).catch(function (e) { $('nbM').textContent = e.message; }); };
+        $('nbReset').onclick = function () { put(r.defaults); };
+        $('nlBanF').onsubmit = function (ev) { ev.preventDefault(); put({ image: $('nbI').value.trim(), alt: $('nbA').value }); };
+      }).catch(function (x) { $('nlBanner').textContent = x.message; });
       S.api('GET', '/api/admin/newsletter-intros').then(function (r) {
         $('nlIntros').innerHTML = r.intros.map(function (x) { return '<div class="ad-row">' + (x.image ? '<img src="' + esc(/^\//.test(x.image) ? SITE + x.image : x.image) + '" alt="" width="56" height="56" style="object-fit:cover;border-radius:8px">' : '') + '<span class="ag-main"><b>' + esc(x.title) + '</b><small>' + esc(cut(x.body, 110)) + '</small></span></div>'; }).join('');
         $('nlIntroEdit').onclick = function () { editIntros(r.intros, r.defaults); };
@@ -1290,8 +1304,13 @@
         '<h3 class="h-sm">Featured</h3>' +
         pick('quote', 'Quote', o.quotes, function (y) { return y.text + ' (' + y.author.replace('Sant Rajinder Singh Ji Maharaj', 'Sant Rajinder Singh Ji') + ')'; }) +
         pick('article', 'Article', o.articles, function (y) { return y.title; }) + pick('video', 'Video talk', o.videos, function (y) { return y.title; }) +
-        pick('challenge', 'Challenge', o.challenges, function (y) { return y.title; }) + pick('tipMain', 'Tip of the week (explained in detail)', o.tips.filter(function (t) { return t.detail; }), function (y) { return y.title; }) +
-        '<label class="field">More tips (one line each)</label>' + checks('tips', o.tips, function (y) { return (p.tips || []).indexOf(y.id) >= 0; }, function (y) { return esc(y.title) + ' <span class="muted small">' + (y.app === 'copilot' ? 'Copilot' : 'sosmn.org') + '</span>'; }) +
+        pick('tipMain', 'sosmn.org tip of the week (explained in detail)', o.tips.filter(function (t) { return t.detail && t.app !== 'copilot'; }), function (y) { return y.title; }) +
+        '<h3 class="h-sm">Meditation Copilot section</h3><label class="check"><input type="checkbox" id="nlCop"' + (p.copilot === false ? '' : ' checked') + '> Include the Copilot section (challenge and Copilot tips)</label>' +
+        '<div id="nlCopBox"' + (p.copilot === false ? ' hidden' : '') + '>' + pick('challenge', 'Challenge of the week', o.challenges, function (y) { return y.title; }) +
+        pick('tipCopilot', 'Copilot tip of the week (explained in detail)', o.tips.filter(function (t) { return t.detail && t.app === 'copilot'; }), function (y) { return y.title; }) + '</div>' +
+        '<label class="field">More tips (one line each; Copilot tips appear in the Copilot section)</label>' + checks('tips', o.tips, function (y) { return (p.tips || []).indexOf(y.id) >= 0; }, function (y) { return esc(y.title) + ' <span class="muted small">' + (y.app === 'copilot' ? 'Copilot' : 'sosmn.org') + '</span>'; }) +
+        '<h3 class="h-sm">Banner</h3><input class="input" id="nlBan" type="text" inputmode="url" placeholder="Leave empty to use the usual banner" value="' + esc(p.banner || '') + '">' +
+        '<div class="pic-row"><label class="btn btn-soft btn-sm">⬆ Upload a banner for this issue<input type="file" accept="image/*" id="nlBanFile" hidden></label><span class="small muted" id="nlBanMsg"></span></div><div class="pic-prev" id="nlBanPrev"></div>' +
         (x.version === 'initiate' ? '<h3 class="h-sm">Extra for initiates</h3>' + extra.map(function (e, i) {
           return '<input class="input nl-xt" maxlength="120" placeholder="Section heading" value="' + esc(e.title) + '"><textarea class="input nl-xb" rows="3" maxlength="4000" placeholder="Text (blank line = new paragraph, - for a list)">' + esc(e.body) + '</textarea>'; }).join('') : '') +
         '<p class="small muted">Formatting: blank line = new paragraph, lines starting with “- ” make a list, **bold**, [link text](https://…).</p>' +
@@ -1305,12 +1324,15 @@
         var vals = function (k) { return [].map.call(app.querySelectorAll('input[name="nc_' + k + '"]:checked'), function (c) { return c.value; }); };
         var all = function (k, list) { var v = vals(k); return v.length === list.length ? null : v; };   // all ticked = automatic (new events are picked up until you publish)
         var plan = { note: { title: $('nlNoteT').value, body: $('nlNoteB').value }, events: all('events', o.events), saveDate: all('saveDate', o.saveDate), news: vals('news'),
-          quote: $('np_quote').value, article: $('np_article').value, video: $('np_video').value, challenge: $('np_challenge').value, tipMain: $('np_tipMain').value, tips: vals('tips').slice(0, 4), extra: [] };
+          quote: $('np_quote').value, article: $('np_article').value, video: $('np_video').value, challenge: $('np_challenge').value, tipMain: $('np_tipMain').value,
+          copilot: $('nlCop').checked, tipCopilot: $('np_tipCopilot').value, banner: $('nlBan').value.trim(), tips: vals('tips').slice(0, 4), extra: [] };
         if (x.version === 'initiate') { var t = app.querySelectorAll('.nl-xt'), b = app.querySelectorAll('.nl-xb'); for (var i = 0; i < t.length; i++) plan.extra.push({ title: t[i].value, body: b[i].value }); }
         return { title: $('nlTitle').value, plan: plan };
       }
       function save() { return S.api('PATCH', '/api/admin/newsletters/' + encodeURIComponent(x.id), collect()); }
       function act(a) { return S.api('POST', '/api/admin/newsletters/' + encodeURIComponent(x.id) + '/' + a).then(function () { toast(a === 'publish' ? 'Published. It’s on sosmn.org and in Copilot now.' : a === 'unpublish' ? 'Unpublished.' : 'Started over with fresh picks.'); drawNewsletter(x.id); }); }
+      $('nlCop').onchange = function () { $('nlCopBox').hidden = !this.checked; };
+      picField('nlBan', 'nlBanFile', 'nlBanPrev', 'nlBanMsg', null, 1600);
       $('nlF').onsubmit = function (ev) { ev.preventDefault(); save().then(function () { toast('Saved.'); drawNewsletter(x.id); }).catch(function (e) { $('nlErr').textContent = e.message; }); };
       $('nlPub').onclick = function () {
         if (!window.confirm('Publish “' + $('nlTitle').value + '”? ' + (x.version === 'initiate' ? 'Initiates will see it in Copilot and on sosmn.org.' : 'Everyone will see it on sosmn.org and in Copilot.'))) return;
@@ -1321,34 +1343,64 @@
     }).catch(fail);
   }
 
-  /* ---------- News stories ---------- */
+  /* ---------- News stories (new ones, and the old site's archive) ---------- */
+  var NEWS_CATS = ['Center News', 'Talks & Retreats', 'Youth & Family', 'Peace Fest', 'Interfaith', 'Celebrations', 'Press'];
+  var newsShow = 'all', newsQ = '';
   function drawNews() {
     loading();
     S.api('GET', '/api/admin/news').then(function (j) {
+      var all = j.news, need = all.filter(function (x) { return x.review === 'needs_review'; }).length;
+      var l = all.filter(function (x) {
+        return (newsShow === 'all' || (newsShow === 'review' ? x.review === 'needs_review' : newsShow === 'draft' ? x.status === 'draft' : true)) &&
+          (!newsQ || (x.title + ' ' + x.summary + ' ' + x.category).toLowerCase().indexOf(newsQ) >= 0);
+      });
+      var th = function (x) { return x.photos[0] ? picUrl(x.photos[0].id, true) : x.thumb ? (/^\//.test(x.thumb) ? SITE + x.thumb : x.thumb) : ''; };
       app.innerHTML = '<div class="sec-head page-head"><h1>News</h1><button class="btn btn-primary btn-sm" id="nwAdd" type="button">+ Add a story</button></div>' +
-        '<div class="card">' + (j.news.length ? j.news.map(function (x, i) {
-          return '<div class="ad-row"><span class="lib-pic">' + (x.photos[0] ? '<img src="' + esc(picUrl(x.photos[0].id, true)) + '" alt="">' : '<span aria-hidden="true">📰</span>') + '</span><span class="ag-main"><b>' + esc(x.title) + '</b><small>' +
-            (x.status === 'published' ? 'Published ' + esc(day(x.publishedAt)) : 'Draft') + (x.audience === 'initiate' ? ' · Initiates only' : '') + ' · ' + x.photos.length + ' photos' + '</small></span>' +
-            '<button class="btn btn-ghost btn-sm" data-nw="' + i + '" type="button">Edit</button></div>';
-        }).join('') : '<p class="muted">No stories yet. Add one after an event: a few lines and some photos.</p>') + '</div>' +
-        '<p class="small muted">Published stories appear at the top of sosmn.org/news and can be picked for the newsletter. Photos are published only after you confirm the people shown agreed, and a parent agreed for any child.</p>';
+        '<div class="pic-row"><div class="seg" role="group" aria-label="Show">' + [['all', 'All ' + all.length], ['review', 'Needs review ' + need], ['draft', 'Drafts']].map(function (o) {
+          return '<button type="button" data-ns="' + o[0] + '" class="' + (newsShow === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+        '<input class="input" id="nwQ" type="search" placeholder="Search…" value="' + esc(newsQ) + '" style="max-width:260px"></div>' +
+        '<div class="card">' + (l.length ? l.map(function (x) {
+          var t = th(x);
+          return '<div class="ad-row"><span class="lib-pic">' + (t ? '<img src="' + esc(t) + '" alt="" onerror="this.replaceWith(document.createTextNode(\u0027📰\u0027))">' : '<span aria-hidden="true">📰</span>') + '</span><span class="ag-main"><b>' + esc(x.title) + '</b><small>' +
+            esc(x.storyDate || '') + ' · ' + esc(x.category) + (x.status === 'published' ? '' : ' · Draft') + (x.audience === 'initiate' ? ' · Initiates only' : '') + (x.kind === 'external' ? ' · link to ' + esc(x.source || 'another site') : '') + (x.legacy ? ' · from the old site' : '') + '</small></span>' +
+            (x.review === 'needs_review' ? '<span class="tag gold">Needs review</span>' : '') + '<button class="btn btn-ghost btn-sm" data-nw="' + esc(x.id) + '" type="button">Edit</button></div>';
+        }).join('') : '<p class="muted">Nothing here.</p>') + '</div>' +
+        '<p class="small muted">Published stories appear on sosmn.org/news (newest date first) and can be picked for the newsletter. Articles from the old site keep their addresses; each starts as “Needs review” until you check it. Add historic stories with their original date. Photos are published only after you confirm the people shown agreed, and a parent agreed for any child.</p>';
       $('nwAdd').onclick = function () { editNews(null); };
-      app.querySelectorAll('[data-nw]').forEach(function (b) { b.onclick = function () { editNews(j.news[Number(b.dataset.nw)]); }; });
+      app.querySelectorAll('[data-ns]').forEach(function (b) { b.onclick = function () { newsShow = b.dataset.ns; drawNews(); }; });
+      $('nwQ').oninput = function () { clearTimeout(drawNews.t); var v = this.value; drawNews.t = setTimeout(function () { newsQ = v.trim().toLowerCase(); drawNews(); setTimeout(function () { var q = $('nwQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }, 0); }, 400); };
+      app.querySelectorAll('[data-nw]').forEach(function (b) { b.onclick = function () { editNews(all.filter(function (x) { return x.id === b.dataset.nw; })[0]); }; });
     }).catch(fail);
   }
   function editNews(x) {
-    var photos = x ? x.photos.slice() : [];
+    var photos = x ? x.photos.slice() : [], html = x && x.format === 'html', related = x && x.related ? x.related.slice() : [];
+    var today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
     function photoRows() {
       return photos.map(function (ph, i) { return '<div class="ad-row"><img src="' + esc(picUrl(ph.id, true)) + '" alt="" width="64" height="64" style="object-fit:cover;border-radius:8px"><input class="input nw-cap" data-i="' + i + '" maxlength="200" placeholder="Caption (optional)" value="' + esc(ph.caption || '') + '"><button class="btn btn-ghost btn-sm" data-prm="' + i + '" type="button">Remove</button></div>'; }).join('');
     }
-    sheet('<h2 class="sheet-title">' + (x ? 'Edit story' : 'New story') + '</h2><form id="nwF"><label class="field" for="nwT">Title</label><input class="input" id="nwT" maxlength="160" required value="' + esc(x ? x.title : '') + '">' +
-      '<label class="field" for="nwS">Short summary (one or two sentences)</label><textarea class="input" id="nwS" rows="2" maxlength="400">' + esc(x ? x.summary : '') + '</textarea>' +
-      '<label class="field" for="nwB">The story (optional)</label><textarea class="input" id="nwB" rows="6" maxlength="12000">' + esc(x ? x.body : '') + '</textarea>' +
+    var ext = x && x.kind === 'external';
+    sheet('<h2 class="sheet-title">' + (x ? 'Edit story' : 'New story') + '</h2>' + (x && x.legacy ? '<p class="small muted">From the old website. Its address stays the same: <a href="' + SITE + esc(x.link) + '" target="_blank" rel="noopener">' + esc(x.link) + ' ↗</a></p>' : x && x.status === 'published' && !ext ? '<p class="small"><a href="' + SITE + esc(x.link) + '" target="_blank" rel="noopener">View on sosmn.org ↗</a></p>' : '') +
+      '<form id="nwF"><label class="field" for="nwT">Title</label><input class="input" id="nwT" maxlength="160" required value="' + esc(x ? x.title : '') + '">' +
+      '<div class="grid2"><div><label class="field" for="nwD">Date of the story</label><input class="input" id="nwD" type="date" required value="' + esc(x && x.storyDate || today) + '"></div>' +
+      '<div><label class="field" for="nwC">Topic</label><select class="input" id="nwC">' + NEWS_CATS.map(function (c) { return '<option' + ((x ? x.category : 'Center News') === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div></div>' +
+      (x && x.legacy ? '' : '<label class="check"><input type="checkbox" id="nwExt"' + (ext ? ' checked' : '') + '> This is a link to a story on another website (press coverage, a PDF…)</label>') +
+      '<div id="nwExtBox"' + (ext ? '' : ' hidden') + '><div class="grid2"><div><label class="field" for="nwU">Link</label><input class="input" id="nwU" type="url" placeholder="https://" value="' + esc(x ? x.url : '') + '"></div>' +
+      '<div><label class="field" for="nwSrc">Published by</label><input class="input" id="nwSrc" maxlength="120" placeholder="e.g. Star Tribune" value="' + esc(x ? x.source : '') + '"></div></div></div>' +
+      '<label class="field" for="nwS">Short summary (one or two sentences, shown on the News list)</label><textarea class="input" id="nwS" rows="2" maxlength="400">' + esc(x ? x.summary : '') + '</textarea>' +
+      '<div id="nwBodyBox"' + (ext ? ' hidden' : '') + '><label class="field" for="nwB">' + (html ? 'The article (HTML from the old site: edit the words between the &lt;tags&gt;)' : 'The story (optional)') + '</label><textarea class="input' + (html ? ' mono' : '') + '" id="nwB" rows="' + (html ? 16 : 8) + '" maxlength="80000">' + esc(x ? x.body : '') + '</textarea>' +
+      (html ? '' : '<p class="small muted">Blank line = new paragraph, “- ” = list, **bold**, [link text](https://…).</p>') +
+      (related.length ? '<h3 class="h-sm">Related pages (“More from this event”)</h3>' + related.map(function (r, i) { return '<fieldset class="nl-intro-edit"><legend>' + (i + 1) + '</legend><input class="input nw-rt" data-i="' + i + '" maxlength="200" value="' + esc(r.title) + '"><textarea class="input mono nw-rb" data-i="' + i + '" rows="6">' + esc(r.body) + '</textarea></fieldset>'; }).join('') : '') +
+      '</div>' +
+      '<label class="field" for="nwTh">Picture on the News list (optional)</label><input class="input" id="nwTh" type="text" inputmode="url" placeholder="https:// or /news/media/…" value="' + esc(x ? x.thumb : '') + '">' +
+      '<div class="pic-row"><label class="btn btn-soft btn-sm">⬆ Upload a picture<input type="file" accept="image/*" id="nwThF" hidden></label><span class="small muted" id="nwThM"></span></div><div class="pic-prev" id="nwThP"></div>' +
       '<label class="field">Photos (up to 12)</label><div id="nwPh">' + photoRows() + '</div><div class="pic-row"><label class="btn btn-soft btn-sm">⬆ Add photos<input type="file" accept="image/*" multiple id="nwFile" hidden></label><span class="small muted" id="nwMsg"></span></div>' +
       '<label class="check"><input type="checkbox" id="nwOk"' + (x && x.photoConsent ? ' checked' : '') + '> The people shown agreed to be photographed and shared, and a parent agreed for any child.</label>' +
       forSelect('nwFor', x && x.audience, ['all', 'initiate']) +
+      '<label class="check"><input type="checkbox" id="nwRev"' + (!x || x.review !== 'needs_review' ? ' checked' : '') + '> Reviewed: the facts, names, dates and wording are checked</label>' +
       '<label class="check"><input type="checkbox" id="nwPub"' + (x && x.status === 'published' ? ' checked' : '') + '> Published: show it on sosmn.org</label>' +
       '<p class="error" id="nwErr"></p><div class="actions">' + (x ? '<button class="btn btn-ghost danger" id="nwDel" type="button">Remove</button>' : '') + '<button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" type="submit">Save</button></div></form>');
+    picField('nwTh', 'nwThF', 'nwThP', 'nwThM', null);
+    if ($('nwExt')) $('nwExt').onchange = function () { $('nwExtBox').hidden = !this.checked; $('nwBodyBox').hidden = this.checked; };
     function bindPhotos() {
       $('nwPh').querySelectorAll('[data-prm]').forEach(function (b) { b.onclick = function () { readCaps(); photos.splice(Number(b.dataset.prm), 1); $('nwPh').innerHTML = photoRows(); bindPhotos(); }; });
     }
@@ -1361,10 +1413,14 @@
         .then(function () { $('nwMsg').textContent = 'Uploaded.'; }, function (e) { $('nwMsg').textContent = e.message; })
         .then(function () { $('nwPh').innerHTML = photoRows(); bindPhotos(); });
     };
-    if ($('nwDel')) $('nwDel').onclick = function () { if (window.confirm('Remove this story?')) S.api('DELETE', '/api/admin/news/' + x.id).then(function () { closeSheet(); drawNews(); }).catch(function (e) { $('nwErr').textContent = e.message; }); };
+    if ($('nwDel')) $('nwDel').onclick = function () { if (window.confirm(x.legacy ? 'Remove this old-site article? Its page will say it isn’t available. (To hide it for now, untick Published instead.)' : 'Remove this story?')) S.api('DELETE', '/api/admin/news/' + x.id).then(function () { closeSheet(); drawNews(); }).catch(function (e) { $('nwErr').textContent = e.message; }); };
     $('nwF').onsubmit = function (ev) {
       ev.preventDefault(); readCaps();
-      var b = { title: $('nwT').value, summary: $('nwS').value, body: $('nwB').value, photos: photos, photoConsent: $('nwOk').checked, audience: $('nwFor').value, status: $('nwPub').checked ? 'published' : 'draft' };
+      var isExt = $('nwExt') ? $('nwExt').checked : ext;
+      var b = { title: $('nwT').value, storyDate: $('nwD').value, category: $('nwC').value, summary: $('nwS').value, body: $('nwB').value, thumb: $('nwTh').value.trim(), photos: photos, photoConsent: $('nwOk').checked,
+        audience: $('nwFor').value, review: $('nwRev').checked ? 'reviewed' : 'needs_review', status: $('nwPub').checked ? 'published' : 'draft' };
+      if (!(x && x.legacy)) { b.kind = isExt ? 'external' : 'story'; b.url = $('nwU').value.trim(); b.source = $('nwSrc').value; }
+      if (related.length) b.related = related.map(function (r, i) { return { anchor: r.anchor, title: app.ownerDocument.querySelector('.nw-rt[data-i="' + i + '"]').value, body: app.ownerDocument.querySelector('.nw-rb[data-i="' + i + '"]').value }; });
       S.api(x ? 'PATCH' : 'POST', '/api/admin/news' + (x ? '/' + x.id : ''), b).then(function () { closeSheet(); toast('Saved.'); drawNews(); }).catch(function (e) { $('nwErr').textContent = e.message; });
     };
   }

@@ -348,6 +348,12 @@ test('[newsletter] comms team: make drafts, write a note, publish; readers see i
     await shot(p, 'admin-newsletter-editor-desktop');
     await p.click('#nlPub'); await p.waitForSelector('#nlUnpub', { timeout: 15000 });
     await p.goto(ADMIN + '/#quotes/tips'); await p.waitForFunction(() => /Set your daily sitting time/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    // News: edit an old-site article
+    await p.goto(ADMIN + '/#news'); await p.waitForSelector('[data-ns="review"]', { timeout: 15000 });
+    assert.match(await p.textContent('[data-ns="review"]'), /Needs review 3\d/);
+    await p.click('.ad-row:has-text("Celebrates 10 Years of Peace") [data-nw]'); await p.waitForSelector('#nwF');
+    await p.fill('#nwT', 'Meditation Center Celebrates 10 Years (Edited in admin)'); await p.check('#nwRev'); await p.click('#nwF button[type=submit]');
+    await p.waitForFunction(() => /Edited in admin/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-admin-newsletter').catch(() => {}); throw e; } finally { await ctx.close(); }
 
@@ -357,9 +363,21 @@ test('[newsletter] comms team: make drafts, write a note, publish; readers see i
     assert.match(await r.p.textContent('.nl-note'), /first newsletter/);
     assert.ok(await r.p.$('.nl-quote cite'), 'the quote shows its source');
     assert.equal(await r.p.$('.nl-tabs'), null, 'no initiates’ tab for visitors');
+    assert.equal(await r.p.$eval('.nl > section:last-child', (s) => s.classList.contains('nl-contact')), true, 'Contact us is the last card');
+    const contact = await r.p.textContent('.nl-contact');
+    assert.match(contact, /MinneapolisCenter@sos\.org/); assert.match(contact, /sosmn\.org/); assert.ok(await r.p.$('.nl-contact a[href^="https://wa.me/"]'), 'WhatsApp link');
+    assert.match(contact, /WhatsApp # 612-216-4444/, 'WhatsApp number shown (agreed 29 Nov 2026)'); assert.doesNotMatch(contact, /\{\{/, 'no unfilled placeholders');
+    assert.ok(await r.p.$('.nl-banner img[src*="banner"]'), 'banner on top'); assert.ok(await r.p.$('.nl-copilot'), 'Copilot section');
+    assert.doesNotMatch(await r.p.textContent('.nl-tipsec'), /sosmn\.org · tip/i, 'tip heading without sosmn.org');
     await shot(r.p, 'site-newsletter-phone');
     await r.p.goto(SITE + '/newsletter/archive/', { waitUntil: 'networkidle' }); await r.p.waitForSelector('.nl-arch', { timeout: 15000 });
-    await r.p.goto(SITE + '/news/', { waitUntil: 'networkidle' }); await r.p.waitForFunction(() => /Made-up family picnic/.test(document.getElementById('liveNews')?.textContent || ''), null, { timeout: 15000 });
+    // News: the list comes from the database (old-site articles + new stories); an old article shows its edited text
+    await r.p.goto(SITE + '/news/', { waitUntil: 'networkidle' }); await r.p.waitForFunction(() => /Made-up family picnic/.test(document.getElementById('newsList')?.textContent || ''), null, { timeout: 15000 });
+    assert.match(await r.p.textContent('#newsList'), /10 Years/, 'old-site articles are listed');
+    await r.p.click('#newsList a.card-link >> text=Made-up family picnic'); await r.p.waitForFunction(() => /Second paragraph/.test(document.getElementById('postBody')?.textContent || ''), null, { timeout: 15000 });
+    await r.p.goto(SITE + '/news/ten-year-anniversary-2025/', { waitUntil: 'networkidle' }); await r.p.waitForFunction(() => /Edited in admin/.test(document.getElementById('postTitle')?.textContent || ''), null, { timeout: 15000 });
+    // Home: tip of the day
+    await r.p.goto(SITE + '/', { waitUntil: 'networkidle' }); await r.p.waitForSelector('#tipDay h3', { timeout: 15000 });
     assert.deepEqual(r.errors, []);
   } catch (e) { await shot(r.p, 'FAILED-site-newsletter').catch(() => {}); throw e; } finally { await r.ctx.close(); }
 });

@@ -158,6 +158,35 @@
       $('recentSec').hidden = !past.length;
       $('recent').innerHTML = past.map(function (e) { return smallCard(e, true); }).join('');
     }).catch(function () { $('recentSec').hidden = true; });
+    loadTestimonials(); loadTipOfDay();
+  }
+  // What visitors say: notes people allowed us to share and an admin made public (first name only)
+  function loadTestimonials() {
+    if (!$('testi')) return;
+    S.api('GET', '/api/testimonials').then(function (j) {
+      var l = j.testimonials || []; $('testiSec').hidden = !l.length;
+      $('testi').innerHTML = l.map(function (x) {
+        return '<figure class="card testi"><blockquote>“' + esc(x.body) + '”</blockquote><figcaption><b>' + esc(x.firstName) + '</b> · <a href="/event/?id=' + encodeURIComponent(x.eventId) + '">' + esc(x.eventTitle) + '</a>, ' +
+          esc(fmt(x.eventAt, { month: 'short', day: 'numeric', year: 'numeric' })) + '</figcaption></figure>';
+      }).join('');
+    }).catch(function () { $('testiSec').hidden = true; });
+  }
+  // Simple formatting for tips: blank line = paragraph, "- " = list, **bold**, [text](link)
+  function mini(t) {
+    var inl = function (x) { return esc(x).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]\(((?:https:\/\/|\/)[^\s)]*)\)/g, '<a href="$2">$1</a>'); };
+    return String(t || '').split(/\n{2,}/).map(function (b) {
+      var ls = b.split('\n').filter(function (l) { return l.trim(); });
+      return ls.length && ls.every(function (l) { return /^\s*- /.test(l); }) ? '<ul>' + ls.map(function (l) { return '<li>' + inl(l.replace(/^\s*- /, '')) + '</li>'; }).join('') + '</ul>' : ls.map(function (l) { return '<p>' + inl(l) + '</p>'; }).join('');
+    }).join('');
+  }
+  // Tip of the day: one sosmn.org tip a day, the same for everyone
+  function loadTipOfDay() {
+    if (!$('tipDay')) return;
+    S.api('GET', '/api/tips/today').then(function (j) {
+      var x = j.tip; $('tipSec').hidden = !x; if (!x) return;
+      $('tipDay').innerHTML = '<h3>' + esc(x.title) + '</h3><p>' + esc(x.short) + '</p>' + (x.detail ? '<details><summary>Show me how</summary>' + mini(x.detail) + '</details>' : '') +
+        (x.link ? '<p><a class="link" href="' + esc(x.link) + '">Try it ›</a></p>' : '');
+    }).catch(function () { $('tipSec').hidden = true; });
   }
 
   /* ---------- calendar: month grid + list ---------- */
@@ -546,21 +575,6 @@
     };
   }
 
-  /* ---------- News: recent stories posted from admin (v0.24), above the archive ---------- */
-  function loadLiveNews() {
-    var box = $('liveNews'); if (!box) return;
-    S.api('GET', '/api/news').then(function (j) {
-      var list = (j.news || []).slice(0, 12); if (!list.length) { box.innerHTML = ''; return; }
-      var para = function (t) { return String(t || '').split(/\n{2,}/).map(function (p) { return '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join(''); };
-      box.innerHTML = '<section class="year live-news"><h2 class="year-h">Latest from the center</h2>' + list.map(function (n) {
-        var ph = (n.photos || []).slice(0, 8).map(function (p) { var u = S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(p.id);
-          return '<a href="' + u + '" target="_blank" rel="noopener"><img src="' + u + '?size=thumb" alt="' + esc(p.caption || n.title) + '" loading="lazy"></a>'; }).join('');
-        return '<article class="nl-story card" id="n-' + esc(n.id) + '"><p class="meta small muted">' + esc(fmt(n.publishedAt, { month: 'long', day: 'numeric', year: 'numeric' })) + '</p><h3>' + esc(n.title) + '</h3>' +
-          (n.summary ? '<p>' + esc(n.summary) + '</p>' : '') + (ph ? '<div class="nl-photos">' + ph + '</div>' : '') + (n.body ? '<details><summary>Read the story</summary>' + para(n.body) + '</details>' : '') + '</article>';
-      }).join('') + '</section>';
-    }).catch(function () { box.innerHTML = ''; });
-  }
-
   /* ---------- start ---------- */
   document.querySelectorAll('[data-this-year]').forEach(function (s) { s.textContent = new Date().getFullYear(); });
   document.querySelectorAll('[data-nav="' + page + '"]').forEach(function (a) { a.setAttribute('aria-current', 'page'); });
@@ -574,6 +588,5 @@
     else if (page === 'calendar') loadCalendar();
     else if (page === 'event') loadEvent();
     else if (page === 'checkin') loadCheckin();
-    else if (page === 'news') loadLiveNews();
   });
 })();
