@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "version": "0.25.0",
+      "date": "2026-11-30",
+      "summary": "Newsletter editing improvements for the communications team.",
+      "highlights": [
+        "The weekly newsletter can now feature any upcoming event, including this week’s."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Newsletter: \"Make this week's drafts\" is the first choice; next week and later weeks can be made too.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Newsletter: every upcoming event (up to 12 weeks ahead) can be added to \"This week and next\" or \"Save the date\"; the usual picks are ticked, the rest are under \"More upcoming events you can add\".",
+          "audience": "admin"
+        },
+        {
+          "type": "fixed",
+          "text": "Newsletter: event dates and titles in the editor's checklist line up on one line.",
+          "audience": "admin"
+        }
+      ]
+    },
+    {
       "version": "0.24.0",
       "date": "2026-11-30",
       "summary": "A weekly newsletter from the center, an editable News archive, what visitors say and a tip of the day on sosmn.org, and new quizzes for initiates.",
