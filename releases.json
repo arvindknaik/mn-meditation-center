@@ -1,6 +1,26 @@
 {
   "releases": [
     {
+      "version": "0.26.0",
+      "date": "2026-11-30",
+      "summary": "Send the newsletter by email through iContact, and download the people list.",
+      "highlights": [
+        "The weekly newsletter can now also be sent by email."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "Newsletter: ⬇ Download HTML: the issue as one email-ready file to import into iContact or any email service (pictures and links point to sosmn.org).",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "People: ⬇ Download all (CSV): name, email, ZIP code, phone, join date, last login, reward points, and whether they're OK to receive messages. Admins only; every download is recorded in Activity.",
+          "audience": "admin"
+        }
+      ]
+    },
+    {
       "version": "0.25.0",
       "date": "2026-11-30",
       "summary": "Newsletter editing improvements for the communications team.",
