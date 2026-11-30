@@ -1,12 +1,12 @@
-# Test report — v0.24-b1 — ✅ passed
+# Test report — v0.24-b2 — ✅ passed
 
-Nov 29, 2026, 8:04 PM · commit fec87d8 · suites: unit, api, e2e
+Nov 29, 2026, 11:18 PM · commit 6b079da · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 23 | 0 | 4 s |
-| api | 16 | 0 | 36 s |
-| e2e | 16 | 0 | 99 s |
+| unit | 23 | 0 | 3 s |
+| api | 17 | 0 | 17 s |
+| e2e | 16 | 0 | 77 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -16,7 +16,7 @@ Nov 29, 2026, 8:04 PM · commit fec87d8 · suites: unit, api, e2e
 | copilot | 1 | 0 |
 | events | 2 | 0 |
 | library | 12 | 0 |
-| newsletter | 2 | 0 |
+| newsletter | 3 | 0 |
 | other | 1 | 0 |
 | release | 6 | 0 |
 | site | 5 | 0 |
@@ -67,6 +67,7 @@ Nov 29, 2026, 8:04 PM · commit fec87d8 · suites: unit, api, e2e
 - ✅ [visitors] v0.23: Initiate is one way; an admin confirms or revokes it (api)
 - ✅ [calendar] v0.24: the next and previous event around a window (for "Show more") (api)
 - ✅ [newsletter] v0.24: comms role, quotes, news with photo consent, weekly drafts in two versions, publish and archive (api)
+- ✅ [newsletter] v0.24b: Copilot section, banner, tip of the day, testimonials, the news archive in the database (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
