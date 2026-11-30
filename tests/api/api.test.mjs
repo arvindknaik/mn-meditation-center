@@ -299,3 +299,19 @@ test('[newsletter] v0.24b: Copilot section, banner, tip of the day, testimonials
   assert.equal((await c.call('PUT', '/api/admin/newsletter-banner', comms, { image: 'javascript:alert(1)' })).status, 400);
 });
 
+test('[people] v0.25: admins can download everyone as CSV; others can’t', async () => {
+  const comms = await c.login('comms@example.com', 'Comms Test');
+  assert.equal((await c.call('GET', '/api/admin/people/export', comms)).status, 403);
+  assert.equal((await c.call('GET', '/api/admin/people/export', seeker)).status, 403);
+  await c.call('PUT', '/api/me/contact', seeker, { name: '=HYPERLINK("x")', zip: '55421' }).catch(() => {});
+  const r = await c.call('GET', '/api/admin/people/export', owner);
+  assert.match(r.filename, /^sosmn-people-\d{4}-\d{2}-\d{2}\.csv$/);
+  const lines = r.csv.replace(/^\ufeff/, '').trim().split('\r\n');
+  assert.equal(lines[0], '"Name","Email","Zip code","Phone number","Join date","Last login date","Reward points","OK to send messages"');
+  assert.equal(lines.length, r.rows + 1);
+  assert.ok(lines.slice(1).every((l) => /^"[^"]*(""[^"]*)*",/.test(l)), 'every value quoted');
+  assert.ok(!lines.some((l) => /^"=/.test(l)), 'no value starts a formula');
+  const act = await c.call('GET', '/api/admin/log', owner);
+  assert.ok(JSON.stringify(act).includes('people_export'), 'the download is recorded');
+});
+

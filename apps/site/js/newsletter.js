@@ -144,7 +144,114 @@
     return '<div class="nl">' + h + '</div>';
   }
 
-  window.NL = { render: render, md: md };
+  /* ---------- Email version: one self-contained HTML file for an email service (iContact, Mailchimp…) ----------
+   * Tables and inline styles only (what email programs understand), full links, pictures from sosmn.org.
+   * The email service adds its own unsubscribe link and address footer. */
+  function email(c, o) {
+    o = o || {};
+    var site = o.site || 'https://sosmn.org', api = o.api || site;
+    var NAVY = '#0f2a4a', GOLD = '#8a6a1c', MUTED = '#5e6b78', SOFT = '#f6f1e7', LINE = '#e6e1d6';
+    var F = "font-family:Arial,Helvetica,sans-serif;", SERIF = "font-family:Georgia,'Times New Roman',serif;";
+    var abs = function (u) { u = safeUrl(u); return u && u[0] === '/' ? site + u : u; };
+    var A = function (href, text, extra) { return '<a href="' + esc(href) + '" style="color:' + NAVY + ';' + (extra || '') + '">' + text + '</a>'; };
+    var P = function (t) { return '<p style="margin:0 0 10px;' + F + 'font-size:15px;line-height:1.55;color:#222;">' + t + '</p>'; };
+    var H2 = function (t) { return '<h2 style="margin:0 0 12px;' + SERIF + 'font-size:22px;font-weight:normal;color:' + NAVY + ';">' + t + '</h2>'; };
+    var H3 = function (t) { return '<h3 style="margin:0 0 4px;' + F + 'font-size:16px;color:#111;">' + t + '</h3>'; };
+    var KICK = function (t) { return '<div style="' + F + 'font-size:11px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;color:' + GOLD + ';margin:0 0 4px;">' + t + '</div>'; };
+    var SMALL = function (t) { return '<div style="' + F + 'font-size:13px;color:' + MUTED + ';line-height:1.45;">' + t + '</div>'; };
+    var BTN = function (href, t) { return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 4px;"><tr><td style="background:' + NAVY + ';border-radius:20px;"><a href="' + esc(href) + '" style="display:inline-block;padding:9px 18px;' + F + 'font-size:14px;font-weight:bold;color:#fff;text-decoration:none;">' + t + '</a></td></tr></table>'; };
+    // Simple formatting (paragraphs, lists, bold, links) with inline styles
+    var mdx = function (t) {
+      return md(t).replace(/<p>/g, '<p style="margin:0 0 10px;' + F + 'font-size:15px;line-height:1.55;color:#222;">').replace(/<ul>/g, '<ul style="margin:0 0 10px;padding-left:20px;' + F + 'font-size:15px;line-height:1.55;color:#222;">')
+        .replace(/<a href="(\/[^"]*)"/g, function (_, u) { return '<a href="' + site + u + '"'; }).replace(/<a href=/g, '<a style="color:' + NAVY + ';" href=');
+    };
+    var box = function (inner, bg) { return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px;"><tr><td style="background:' + (bg || SOFT) + ';border-radius:10px;padding:14px 16px;">' + inner + '</td></tr></table>'; };
+    var section = function (inner, bg) { return '<tr><td style="padding:0 0 14px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' + (bg || '#ffffff') + ';border:1px solid ' + LINE + ';border-radius:12px;"><tr><td style="padding:18px 20px;">' + inner + '</td></tr></table></td></tr>'; };
+    var when = function (e) { return fmt(e.startsAt, { hour: 'numeric', minute: '2-digit' }) + '–' + fmt(e.endsAt, { hour: 'numeric', minute: '2-digit' }); };
+    var evLink = function (e) { return site + '/event/?id=' + encodeURIComponent(e.id); };
+    var rows = '';
+
+    if (c.banner && safeUrl(c.banner.image)) rows += '<tr><td style="padding:0 0 14px;"><img src="' + esc(abs(c.banner.image)) + '" width="600" alt="' + esc(c.banner.alt || '') + '" style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:12px;"></td></tr>';
+    rows += '<tr><td style="padding:0 4px 14px;">' + KICK(c.version === 'initiate' ? 'Weekly newsletter · Initiates’ edition' : 'Weekly newsletter') +
+      '<h1 style="margin:0;' + SERIF + 'font-size:28px;font-weight:normal;color:' + NAVY + ';">' + esc(o.title || '') + '</h1>' +
+      SMALL('Science of Spirituality · Minneapolis Meditation Center' + (o.url ? ' · ' + A(o.url, 'Read online') : '')) + '</td></tr>';
+    if (c.note) rows += section((c.note.title ? H2(esc(c.note.title)) : '') + mdx(c.note.body), SOFT);
+
+    var days = [], byDay = {};
+    (c.events || []).forEach(function (e) { var k = fmt(e.startsAt, { weekday: 'long', month: 'long', day: 'numeric' }); if (!byDay[k]) { byDay[k] = []; days.push(k); } byDay[k].push(e); });
+    if (days.length) rows += section(H2('📅 This week and next') + days.map(function (d) {
+      return KICK(esc(d)) + byDay[d].map(function (e) {
+        return '<div style="margin:0 0 10px;">' + A(evLink(e), '<b>' + esc(e.title) + '</b>', 'text-decoration:none;' + F + 'font-size:15px;') +
+          SMALL(esc(when(e)) + (e.venue ? ' · ' + esc(e.venue) : '') + (e.access !== 'public' ? ' · ' + (e.access === 'initiates' ? 'Initiates' : 'Satsang') : '')) + '</div>';
+      }).join('');
+    }).join('') + SMALL(A(site + '/calendar/', 'See the full calendar') + ' · RSVP and check in on each event’s page.'));
+
+    if ((c.saveDate || []).length) rows += section(H2('⭐ Save the date') + c.saveDate.map(function (e) {
+      return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px;"><tr>' +
+        (e.flyerId ? '<td width="120" valign="top" style="padding:0 12px 0 0;"><img src="' + api + '/api/flyers/' + encodeURIComponent(e.flyerId) + '?size=thumb" width="120" alt="" style="display:block;border:0;border-radius:8px;"></td>' : '') +
+        '<td valign="top">' + KICK(esc(fmt(e.startsAt, { weekday: 'short', month: 'long', day: 'numeric' })) + ' · ' + esc(when(e))) + H3(esc(e.title)) + (e.description ? SMALL(esc(e.description)) : '') +
+        '<div style="margin-top:4px;">' + A(evLink(e), 'Details and RSVP →', F + 'font-size:14px;font-weight:bold;') + '</div></td></tr></table>';
+    }).join(''));
+
+    if ((c.news || []).length) rows += section(H2('📸 From recent events') + c.news.map(function (n) {
+      var ph = (n.photos || []).slice(0, 3).map(function (p) { return '<td width="33%" style="padding:0 4px 0 0;"><img src="' + api + '/api/flyers/' + encodeURIComponent(p.id) + '?size=thumb" width="180" alt="' + esc(p.caption || n.title) + '" style="display:block;width:100%;height:auto;border:0;border-radius:8px;"></td>'; }).join('');
+      return '<div style="margin:0 0 14px;">' + H3(esc(n.title)) + (n.summary ? P(esc(n.summary)) : '') + (ph ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0;"><tr>' + ph + '</tr></table>' : '') +
+        (n.link ? A(abs(n.link) || n.link, 'Read the story →', F + 'font-size:14px;font-weight:bold;') : '') + '</div>';
+    }).join(''));
+
+    if (c.quote) rows += section('<p style="margin:0 0 8px;' + SERIF + 'font-size:20px;line-height:1.45;color:' + NAVY + ';text-align:center;">“' + esc(c.quote.text) + '”</p>' +
+      '<p style="margin:0;' + F + 'font-size:14px;color:' + MUTED + ';text-align:center;">— ' + esc(c.quote.author) + (c.quote.source ? '<br><span style="font-size:13px;">' + esc(c.quote.source) + '</span>' : '') + '</p>');
+
+    var learn = '';
+    [['Featured article', c.article, 'Read →'], ['Video talk', c.video, 'Watch →']].forEach(function (x) {
+      var it = x[1]; if (!it) return;
+      learn += '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px;"><tr>' +
+        (it.image ? '<td width="140" valign="top" style="padding:0 12px 0 0;">' + '<a href="' + esc(abs(it.link)) + '"><img src="' + esc(safeUrl(it.image)) + '" width="140" alt="" style="display:block;border:0;border-radius:8px;"></a></td>' : '') +
+        '<td valign="top">' + KICK(x[0]) + H3(esc(it.title)) + (it.summary ? SMALL(esc(it.summary)) : '') + '<div style="margin-top:4px;">' + A(abs(it.link), x[2], F + 'font-size:14px;font-weight:bold;') + '</div></td></tr></table>';
+    });
+    if (learn) rows += section(H2('📚 Read and watch') + learn);
+
+    var tipBoxE = function (t) { return box(KICK('Tip of the week') + H3(esc(t.title)) + mdx(t.detail || t.short) + (t.link ? A(abs(t.link), 'Try it →', F + 'font-size:14px;font-weight:bold;') : '')); };
+    var tipListE = function (l) { return '<ul style="margin:0 0 6px;padding-left:20px;' + F + 'font-size:15px;line-height:1.55;color:#222;">' + l.map(function (x) { return '<li><b>' + esc(x.title) + ':</b> ' + esc(x.short) + (x.link ? ' ' + A(abs(x.link), 'Open') : '') + '</li>'; }).join('') + '</ul>'; };
+    var t = c.tips || {};
+    if (t.main || (t.more && t.more.length)) rows += section(H2('💡 Tips') + (t.main ? tipBoxE(t.main) : '') + (t.more && t.more.length ? tipListE(t.more) : ''));
+
+    var cp = c.copilot || (c.challenge ? { challenge: c.challenge } : null);
+    if (cp && (cp.challenge || cp.tip || (cp.more && cp.more.length))) {
+      var cb = P('Our free meditation app: a timer with bells, challenges, articles and talks, and the center’s events, on your phone or computer.');
+      if (cp.challenge) {
+        var ch = cp.challenge, how = ch.kind === 'checkins' ? 'Attend ' + ch.target + ' center events in ' + ch.days + ' days.' : ch.minutes ? 'Meditate ' + ch.minutes + ' minutes a day for ' + ch.days + ' days.' : ch.days ? 'Runs for ' + ch.days + ' days.' : '';
+        cb += box(KICK('Challenge of the week') + H3(esc(ch.title)) + (ch.description ? P(esc(ch.description)) : '') + (how ? P('<b>How it works:</b> ' + esc(how)) : '') +
+          P('Open <b>Roadmap</b> in Copilot, tap the challenge, choose your minutes and start.') + BTN(abs(ch.link || '/copilot/#roadmap'), 'Join in Copilot'));
+      }
+      if (cp.tip) cb += tipBoxE(cp.tip);
+      if (cp.more && cp.more.length) cb += tipListE(cp.more);
+      cb += P(A(site + '/copilot/', 'Open Meditation Copilot →', 'font-weight:bold;'));
+      rows += section(H2('📱 Meditation Copilot') + cb);
+    }
+
+    (c.extra || []).forEach(function (x) { rows += section((x.title ? H2(esc(x.title)) : '') + mdx(x.body)); });
+
+    if ((c.intros || []).length) rows += section(H2('🙏 Who we are') + c.intros.map(function (x) {
+      return '<div style="margin:0 0 16px;">' + (x.image ? '<img src="' + esc(abs(x.image)) + '" alt="' + esc(x.imageAlt || x.title) + '" width="' + (x.key === 'master' ? 280 : 560) + '" style="display:block;' + (x.key === 'master' ? 'width:280px;max-width:100%;margin:0 auto 8px;' : 'width:100%;max-width:560px;margin:0 0 8px;') + 'height:auto;border:0;border-radius:10px;">' : '') +
+        H3('<span style="' + SERIF + 'color:' + NAVY + ';">' + esc(x.title) + '</span>') + P(esc(x.body)) + (x.link ? A(abs(x.link) || x.link, esc(x.linkText || 'Learn more') + ' →', F + 'font-size:14px;') : '') + '</div>';
+    }).join('') + SMALL('All our programs are free of charge and open to everyone.'));
+
+    // Contact us: always last
+    var d = (ok(CONTACT.whatsapp) ? CONTACT.whatsapp : '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+    rows += section(H2('📬 Contact us') + P('Questions, or would you like to visit or volunteer? We’d love to hear from you.') +
+      (ok(CONTACT.email) ? P('✉️ <b>Email:</b> ' + A('mailto:' + CONTACT.email, esc(CONTACT.email))) : '') + P('🌐 <b>Website:</b> ' + A(site + '/', 'sosmn.org')) +
+      (d ? P('💬 <b>WhatsApp:</b> ' + A('https://wa.me/' + CONTACT.whatsapp, 'Message us on WhatsApp # ' + (d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : '+' + d))) : ''), SOFT);
+
+    return '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(o.title || 'Newsletter') + '</title></head>\n' +
+      '<body style="margin:0;padding:0;background:#f4f1ea;">\n<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1ea;"><tr><td align="center" style="padding:16px 8px;">\n' +
+      '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">\n' + rows +
+      '<tr><td style="padding:4px 4px 20px;text-align:center;">' + SMALL('Science of Spirituality · Minneapolis Meditation Center · ' + A(site + '/', 'sosmn.org') + (o.url ? ' · ' + A(o.url, 'Read this newsletter online') : '')) + '</td></tr>\n' +
+      '</table>\n</td></tr></table>\n</body></html>\n';
+  }
+  function ok(v) { return v && v.indexOf('{{') < 0; }
+
+  window.NL = { render: render, md: md, email: email };
 
   /* ---------- pages ---------- */
   var page = document.body.getAttribute('data-page');

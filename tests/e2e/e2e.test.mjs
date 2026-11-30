@@ -347,6 +347,12 @@ test('[newsletter] comms team: make drafts, write a note, publish; readers see i
     await p.click('#nlF button[type=submit]'); await p.waitForFunction(() => /first newsletter/.test(document.querySelector('.nl-preview .nl-note')?.textContent || ''), null, { timeout: 15000 });
     await shot(p, 'admin-newsletter-editor-desktop');
     await p.click('#nlPub'); await p.waitForSelector('#nlUnpub', { timeout: 15000 });
+    // The email version (for iContact): one HTML file with built-in styles and full links
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#nlHtml')]);
+    assert.match(dl.suggestedFilename(), /^sosmn-newsletter-\d{4}-\d{2}-\d{2}\.html$/);
+    const html = fs.readFileSync(await dl.path(), 'utf8');
+    assert.match(html, /^<!DOCTYPE html>/); assert.match(html, /first<\/b> newsletter/); assert.match(html, /Contact us/); assert.match(html, /img src="http[^"]+\/img\/nl\/banner\.jpg"/);
+    assert.doesNotMatch(html, /<link |<script|class="nl/, 'no outside styles or scripts');
     await p.goto(ADMIN + '/#quotes/tips'); await p.waitForFunction(() => /Set your daily sitting time/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
     // News: edit an old-site article
     await p.goto(ADMIN + '/#news'); await p.waitForSelector('[data-ns="review"]', { timeout: 15000 });

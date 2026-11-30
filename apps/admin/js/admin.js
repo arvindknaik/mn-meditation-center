@@ -35,7 +35,7 @@
     note_review: 'Reviewed a visitor note', suggestion_review: 'Reviewed a suggestion', library_create: 'Added to the library', library_edit: 'Changed the library', library_delete: 'Removed from the library',
     newsletter_draft: 'Made newsletter drafts', newsletter_edit: 'Changed a newsletter', newsletter_publish: 'Published a newsletter', newsletter_unpublish: 'Unpublished a newsletter',
     newsletter_rebuild: 'Started a newsletter over', newsletter_delete: 'Removed a newsletter draft', news_create: 'Added a news story', news_edit: 'Changed a news story', news_delete: 'Removed a news story',
-    quotes_create: 'Added a quote', quotes_edit: 'Changed a quote', quotes_delete: 'Removed a quote', tips_create: 'Added a tip', tips_edit: 'Changed a tip', tips_delete: 'Removed a tip'
+    people_export: 'Downloaded everyone (CSV)', quotes_create: 'Added a quote', quotes_edit: 'Changed a quote', quotes_delete: 'Removed a quote', tips_create: 'Added a tip', tips_edit: 'Changed a tip', tips_delete: 'Removed a tip'
   };
   var me = null, role = null;
 
@@ -550,10 +550,22 @@
    * ===================================================================== */
   var pq = '';
   function drawPeople() {
-    app.innerHTML = '<div class="sec-head page-head"><h1>People</h1></div><div class="card"><input type="search" class="input" id="pFind" placeholder="Search by name, email or phone" value="' + esc(pq) + '" autocomplete="off"><div id="pList" style="margin-top:10px"></div></div>';
+    app.innerHTML = '<div class="sec-head page-head"><h1>People</h1>' + (isAdmin() ? '<button class="btn btn-soft btn-sm" id="pCsv" type="button">⬇ Download all (CSV)</button>' : '') + '</div><div class="card"><input type="search" class="input" id="pFind" placeholder="Search by name, email or phone" value="' + esc(pq) + '" autocomplete="off"><div id="pList" style="margin-top:10px"></div></div>';
     var t = null;
     $('pFind').oninput = function () { clearTimeout(t); t = setTimeout(function () { pq = $('pFind').value.trim(); search(); }, 250); };
+    if ($('pCsv')) $('pCsv').onclick = function () {
+      if (!window.confirm('Download everyone’s name, email, ZIP code, phone, dates and points as a spreadsheet?\n\nThis is private information: keep the file safe, share it only with the center team, and delete it when you’re done. The download is recorded in Activity.')) return;
+      var b = this; b.disabled = true;
+      S.api('GET', '/api/admin/people/export').then(function (j) {
+        saveFile(j.filename, j.csv, 'text/csv;charset=utf-8'); toast(j.rows + ' people downloaded.');
+      }).catch(function (x) { toast(x.message); }).then(function () { b.disabled = false; });
+    };
     search(); $('pFind').focus();
+  }
+  // Save text as a file on this computer
+  function saveFile(name, text, type) {
+    var u = URL.createObjectURL(new Blob([text], { type: type })), a = document.createElement('a');
+    a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 2000);
   }
   function search() {
     S.api('GET', '/api/admin/users?q=' + encodeURIComponent(pq)).then(function (j) {
@@ -1303,7 +1315,7 @@
       var evText = function (e) { return esc(fmt(e.startsAt, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + ' · <b>' + esc(e.title) + '</b>' + (e.access !== 'public' ? ' <span class="tag">' + esc(e.access) + '</span>' : ''); };
       var extra = (p.extra || []).concat([{ title: '', body: '' }, { title: '', body: '' }]).slice(0, Math.max(2, (p.extra || []).length + 1));
       var editor = pub ? '<div class="card"><p><b>Published ' + esc(when(x.publishedAt)) + '.</b> This is the issue as readers see it. To change it, unpublish it first (it disappears from sosmn.org until you publish again).</p>' +
-          '<div class="actions" style="justify-content:flex-start"><button class="btn btn-ghost" id="nlUnpub" type="button">Unpublish</button><a class="btn btn-soft" href="' + SITE + '/newsletter/?id=' + encodeURIComponent(x.id) + '" target="_blank" rel="noopener">Open on sosmn.org ↗</a></div></div>' :
+          '<div class="actions" style="justify-content:flex-start"><button class="btn btn-ghost" id="nlUnpub" type="button">Unpublish</button><button class="btn btn-soft" id="nlHtml" type="button">⬇ Download HTML (for email)</button><a class="btn btn-soft" href="' + SITE + '/newsletter/?id=' + encodeURIComponent(x.id) + '" target="_blank" rel="noopener">Open on sosmn.org ↗</a></div></div>' :
         '<form class="card" id="nlF"><label class="field" for="nlTitle">Title</label><input class="input" id="nlTitle" maxlength="140" value="' + esc(x.title) + '">' +
         '<h3 class="h-sm">From the center (at the top)</h3><input class="input" id="nlNoteT" maxlength="120" placeholder="Heading (optional)" value="' + esc(p.note && p.note.title || '') + '">' +
         '<textarea class="input" id="nlNoteB" rows="4" maxlength="4000" placeholder="A short welcome, a thank-you, a seva need… (blank = no note)">' + esc(p.note && p.note.body || '') + '</textarea>' +
@@ -1324,10 +1336,17 @@
           return '<input class="input nl-xt" maxlength="120" placeholder="Section heading" value="' + esc(e.title) + '"><textarea class="input nl-xb" rows="3" maxlength="4000" placeholder="Text (blank line = new paragraph, - for a list)">' + esc(e.body) + '</textarea>'; }).join('') : '') +
         '<p class="small muted">Formatting: blank line = new paragraph, lines starting with “- ” make a list, **bold**, [link text](https://…).</p>' +
         '<p class="error" id="nlErr"></p><div class="actions"><button class="btn btn-ghost danger" id="nlDel" type="button">Remove draft</button><button class="btn btn-ghost" id="nlRebuild" type="button">Start over</button>' +
-        '<button class="btn btn-soft" type="submit">Save and preview</button><button class="btn btn-primary" id="nlPub" type="button">Publish</button></div></form>';
+        '<button class="btn btn-soft" type="submit">Save and preview</button><button class="btn btn-primary" id="nlPub" type="button">Publish</button></div>' +
+        '<p class="small muted" style="margin-top:10px">To send it by email (iContact or similar): save, then <button class="btn btn-ghost btn-sm" id="nlHtml" type="button">⬇ Download HTML</button> and import the file as a new message. Your email service adds the unsubscribe link.</p></form>';
       app.innerHTML = '<p class="crumbs"><a href="#newsletter">‹ Newsletter</a></p><div class="sec-head page-head"><h1>' + esc(x.title) + '</h1><span class="tag' + (pub ? ' gold' : '') + '">' + (pub ? 'Published' : 'Draft') + ' · ' + (x.version === 'initiate' ? 'Initiates’ edition' : 'Everyone') + '</span></div>' +
         '<div class="nl-edit">' + editor + '<div class="nl-preview"><div class="card" style="padding:10px 14px"><b>Preview</b> <span class="small muted">' + (pub ? 'as published' : 'with the events and items as they are now; saved changes show here') + '</span></div>' +
         window.NL.render(x.preview, { site: SITE, api: S.CFG.apiBase }) + '</div></div>';
+      // The email version: one HTML file with built-in styles, for iContact or any email service (what's saved now)
+      $('nlHtml').onclick = function () {
+        var html = window.NL.email(x.preview, { site: SITE, api: S.CFG.apiBase, title: x.title, url: SITE + '/newsletter/?id=' + encodeURIComponent(x.id) });
+        saveFile('sosmn-newsletter-' + x.week + (x.version === 'initiate' ? '-initiates' : '') + '.html', html, 'text/html;charset=utf-8');
+        toast(pub ? 'Downloaded.' : 'Downloaded the saved draft. The “Read online” link works once it’s published.');
+      };
       if (pub) { $('nlUnpub').onclick = function () { if (window.confirm('Unpublish this issue? It disappears from sosmn.org and the archive until you publish it again.')) act('unpublish'); }; return; }
       function collect() {
         var vals = function (k) { return [].map.call(app.querySelectorAll('input[name="nc_' + k + '"]:checked'), function (c) { return c.value; }); };

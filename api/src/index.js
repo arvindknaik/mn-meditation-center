@@ -1282,6 +1282,21 @@ async function handle(request, env) {
     return J({ users: rows.results });
   }
 
+  // People: download everyone as a spreadsheet (CSV), admins only. Every download is recorded in Activity.
+  if (path === '/api/admin/people/export' && request.method === 'GET') {
+    const s = await requireAdmin(request, env);
+    const rows = (await db.prepare(`SELECT name, email, zip, phone, provider, created_at, last_seen_at, points, declined_at, blocked_at FROM users ORDER BY name COLLATE NOCASE`).all()).results;
+    const dayOf = (ms) => (ms ? centerDay(ms) : '');
+    const phone = (p) => { const d = String(p || '').replace(/\D/g, ''); return /^1\d{10}$/.test(d) ? d.slice(1, 4) + '-' + d.slice(4, 7) + '-' + d.slice(7) : p || ''; };
+    // Quote every value; a value starting with = + - @ gets a leading ' so a spreadsheet never runs it as a formula
+    const cell = (v) => { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
+    const head = ['Name', 'Email', 'Zip code', 'Phone number', 'Join date', 'Last login date', 'Reward points', 'OK to send messages'];
+    const lines = [head.map(cell).join(',')].concat(rows.map((r) => [r.name, r.email, r.zip, phone(r.phone), dayOf(r.created_at),
+      r.provider === 'manual' ? '' : dayOf(r.last_seen_at), r.points ?? 0, r.declined_at || r.blocked_at ? 'No' : 'Yes'].map(cell).join(',')));
+    await logAdmin(env, s, 'people_export', String(rows.length));
+    return J({ filename: 'sosmn-people-' + centerDay(now()) + '.csv', rows: rows.length, csv: '\ufeff' + lines.join('\r\n') + '\r\n' });
+  }
+
   // People admin: set category (seeker ↔ friend; initiate is self-declared but can be corrected) and block / unblock
   if (path === '/api/admin/users' && request.method === 'PATCH') {
     const s = await requireAdmin(request, env);
