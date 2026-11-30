@@ -10,7 +10,7 @@
 export const COMMS_ROLES = ['owner', 'admin', 'comms'];
 const DAY = 86400000;
 const NO_REPEAT_WEEKS = 13;
-const NEXT_DAYS = 14, SAVE_DATE_DAYS = 56;   // "This week and next", then "Save the date" for featured events up to 8 weeks ahead
+const NEXT_DAYS = 14, SAVE_DATE_DAYS = 56, PICK_DAYS = 84;   // "This week and next", then "Save the date" for featured events up to 8 weeks ahead
 const VERSIONS = ['all', 'initiate'];
 const AUD = { all: ['all'], initiate: ['all', 'initiate'] };            // library, quotes, tips, challenges
 const LEVELS = { all: ['public'], initiate: ['public', 'satsang', 'initiates'] };  // event access levels
@@ -152,10 +152,12 @@ export async function intros(db) {
 }
 export async function resolve(db, plan, version, week, h) {
   const ws = weekStart(week, h), lv = inList(LEVELS[version]);
-  const byIds = (rows, list) => (list ? rows.filter((r) => list.includes(r.id)) : rows);
-  const ev = (await db.prepare(`SELECT * FROM events WHERE status != 'cancelled' AND access IN ${lv} AND starts_at >= ?1 AND starts_at < ?2 ORDER BY starts_at LIMIT 80`)
+  // null = automatic (the 14 days from Monday; featured events 2–8 weeks ahead); a list = the editor's own picks, any upcoming event
+  const picked = async (list) => (list.length ? (await db.prepare(`SELECT * FROM events WHERE status != 'cancelled' AND access IN ${lv} AND starts_at >= ?1
+    AND id IN ${inList(list.map((x) => x.replace(/'/g, '')))} ORDER BY starts_at LIMIT 80`).bind(ws).all()).results : []);
+  const ev = plan.events ? await picked(plan.events) : (await db.prepare(`SELECT * FROM events WHERE status != 'cancelled' AND access IN ${lv} AND starts_at >= ?1 AND starts_at < ?2 ORDER BY starts_at LIMIT 80`)
     .bind(ws, ws + NEXT_DAYS * DAY).all()).results;
-  const sd = (await db.prepare(`SELECT * FROM events WHERE status != 'cancelled' AND is_hero = 1 AND access IN ${lv} AND starts_at >= ?1 AND starts_at < ?2 ORDER BY starts_at LIMIT 20`)
+  const sd = plan.saveDate ? await picked(plan.saveDate) : (await db.prepare(`SELECT * FROM events WHERE status != 'cancelled' AND is_hero = 1 AND access IN ${lv} AND starts_at >= ?1 AND starts_at < ?2 ORDER BY starts_at LIMIT 20`)
     .bind(ws + NEXT_DAYS * DAY, ws + SAVE_DATE_DAYS * DAY).all()).results;
   const one = (sql, id) => (id ? db.prepare(sql).bind(id).first() : null);
   const a = inList(AUD[version]);
@@ -182,7 +184,7 @@ export async function resolve(db, plan, version, week, h) {
     week, version, from: ws, to: ws + NEXT_DAYS * DAY,
     banner: plan.banner ? { image: plan.banner, alt: b.alt } : b,
     note: plan.note && (plan.note.title || plan.note.body) ? plan.note : null,
-    events: byIds(ev, plan.events).map(evOut), saveDate: byIds(sd, plan.saveDate).map(evOut),
+    events: ev.map(evOut), saveDate: sd.map(evOut),
     news: newsRows.map((r) => newsOut(r)).map(({ status, audience, photoConsent, updatedAt, related, review, ...x }) => (x.format === 'html' ? { ...x, body: '' } : x)),
     quote: quote || null, article: article || null, video: video || null,
     tips: { main: tipMain && tipMain.app !== 'copilot' ? tipMain : null, more: more.filter((t) => t.app !== 'copilot') },
@@ -320,8 +322,11 @@ export async function newsletterRoutes(request, env, path, url, J, h) {
     if (!r) throw new h.HttpError(404, 'Newsletter not found');
     const o = nlOut(r, true), c = await candidates(db, r.version), used = await history(db, r.version, r.week);
     const ws = weekStart(r.week, h), lv = inList(LEVELS[r.version]);
-    const evs = (await db.prepare(`SELECT * FROM events WHERE status != 'cancelled' AND access IN ${lv} AND starts_at >= ?1 AND starts_at < ?2 ORDER BY starts_at LIMIT 80`).bind(ws, ws + NEXT_DAYS * DAY).all()).results.map(evOut);
-    const sd = (await db.prepare(`SELECT * FROM events WHERE status != 'cancelled' AND is_hero = 1 AND access IN ${lv} AND starts_at >= ?1 AND starts_at < ?2 ORDER BY starts_at LIMIT 20`).bind(ws + NEXT_DAYS * DAY, ws + SAVE_DATE_DAYS * DAY).all()).results.map(evOut);
+    // Every upcoming event can be picked: from Monday of the issue week up to 12 weeks ahead. "auto" marks what's ticked by default.
+    const up = (await db.prepare(`SELECT * FROM events WHERE status != 'cancelled' AND access IN ${lv} AND starts_at >= ?1 AND starts_at < ?2 ORDER BY starts_at LIMIT 300`)
+      .bind(ws, ws + PICK_DAYS * DAY).all()).results.map(evOut);
+    const evs = up.map((e) => ({ ...e, auto: e.startsAt < ws + NEXT_DAYS * DAY }));
+    const sd = up.filter((e) => e.startsAt >= ws + NEXT_DAYS * DAY).map((e) => ({ ...e, auto: e.featured && e.startsAt < ws + SAVE_DATE_DAYS * DAY }));
     const news = (await db.prepare(`SELECT * FROM news WHERE status = 'published' AND audience IN ${inList(r.version === 'initiate' ? ['all', 'initiate'] : ['all'])} ORDER BY published_at DESC LIMIT 30`).all()).results.map((r) => newsOut(r, false));
     const mark = (k, l) => l.map((x) => ({ ...x, lastFeatured: used[k][x.id] || null }));
     o.options = { quotes: mark('quote', c.quotes), articles: mark('article', c.articles), videos: mark('video', c.videos), challenges: mark('challenge', c.challenges),

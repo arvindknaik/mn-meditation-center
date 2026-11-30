@@ -169,3 +169,6 @@ html.mc-desktop .nl-preview { position: sticky; top: 12px; max-height: calc(100v
 .nl-intro-edit { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 0 0 12px; }
 .nl-intro-edit legend { font-weight: 700; padding: 0 6px; }
 .nw-cap { flex: 1; }
+.nl-edit .check > span { flex: 1; min-width: 0; }
+.ev-more { margin: 4px 0 8px; }
+.ev-more summary { cursor: pointer; color: var(--navy); }

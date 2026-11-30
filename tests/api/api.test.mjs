@@ -285,6 +285,15 @@ test('[newsletter] v0.24b: Copilot section, banner, tip of the day, testimonials
   let d = (await c.call('GET', '/api/admin/newsletters/' + n3.id, comms)).newsletter;
   assert.equal(d.plan.copilot, true); assert.ok(d.preview.copilot); assert.equal(d.preview.banner.image, '/img/nl/banner.jpg');
   assert.ok(!d.preview.tips.main || d.preview.tips.main.app === 'site');
+  // Any upcoming event can be added: options run 12 weeks ahead; the default ticks are the 14 days from Monday
+  const tw = (await c.call('GET', '/api/admin/newsletters', comms)).thisWeek;
+  await c.call('POST', '/api/admin/newsletters', comms, { week: tw });
+  const nt = (await c.call('GET', '/api/admin/newsletters', comms)).newsletters.find((x) => x.week === tw && x.version === 'all');
+  const dt = (await c.call('GET', '/api/admin/newsletters/' + nt.id, comms)).newsletter;
+  const later = dt.options.events.find((e) => !e.auto); assert.ok(later, 'events after the first two weeks can be picked');
+  assert.ok(dt.options.events.filter((e) => e.auto).every((e) => dt.preview.events.some((x) => x.id === e.id)));
+  await c.call('PATCH', '/api/admin/newsletters/' + nt.id, comms, { plan: { ...dt.plan, events: [later.id] } });
+  assert.deepEqual((await c.call('GET', '/api/admin/newsletters/' + nt.id, comms)).newsletter.preview.events.map((e) => e.id), [later.id]);
   await c.call('PATCH', '/api/admin/newsletters/' + n3.id, comms, { plan: { ...d.plan, copilot: false } });
   d = (await c.call('GET', '/api/admin/newsletters/' + n3.id, comms)).newsletter; assert.equal(d.preview.copilot, null);
   assert.equal((await c.call('PUT', '/api/admin/newsletter-banner', comms, { image: 'javascript:alert(1)' })).status, 400);

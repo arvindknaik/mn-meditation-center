@@ -1203,11 +1203,13 @@
     S.api('GET', '/api/admin/newsletters').then(function (j) {
       var weeks = [], by = {};
       j.newsletters.forEach(function (x) { if (!by[x.week]) { by[x.week] = []; weeks.push(x.week); } by[x.week].push(x); });
-      var hasNext = !!by[j.nextWeek];
+      var hasNext = !!by[j.nextWeek], hasThis = !!by[j.thisWeek];
+      var wk = function (w) { return new Date(w + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }); };
       app.innerHTML = '<div class="sec-head page-head"><h1>Newsletter</h1><a class="btn btn-ghost btn-sm" href="' + SITE + '/newsletter/" target="_blank" rel="noopener">Open on sosmn.org ↗</a></div>' +
         '<div class="grid2 top"><div class="card"><h2>Weekly issues</h2>' +
         '<p class="small muted">Drafts for next week are made every Thursday morning: one for everyone and one for initiates. Check them, add a note from the center, and publish.</p>' +
-        (hasNext ? '' : '<p><button class="btn btn-primary" id="nlNext" type="button">Make drafts for the week of ' + esc(day(Date.parse(j.nextWeek + 'T12:00:00Z'))) + '</button></p>') +
+        '<p class="pic-row">' + (hasThis ? '' : '<button class="btn btn-primary" id="nlThis" type="button">Make this week’s drafts (week of ' + esc(wk(j.thisWeek)) + ')</button>') +
+          (hasNext ? '' : '<button class="btn ' + (hasThis ? 'btn-primary' : 'btn-soft') + '" id="nlNext" type="button">Make next week’s drafts (week of ' + esc(wk(j.nextWeek)) + ')</button>') + '</p>' +
         (weeks.length ? weeks.map(function (w) {
           return '<h3 class="h-sm" style="margin-top:14px">Week of ' + esc(new Date(w + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })) + '</h3>' +
             by[w].map(function (x) {
@@ -1216,7 +1218,7 @@
                 (x.status === 'published' ? '<span class="tag gold">Published</span>' : '<span class="tag">Draft</span>') + '</a>';
             }).join('');
         }).join('') : '<p class="muted">No issues yet.</p>') +
-        '<details style="margin-top:14px"><summary class="small">Make drafts for another week</summary><form id="nlWeekF" class="pic-row"><input class="input" type="date" id="nlWeek" style="max-width:200px"><button class="btn btn-soft btn-sm" type="submit">Make drafts</button></form><p class="small muted">Pick any day; the issue starts on that week’s Monday.</p><p class="error" id="nlErr"></p></details>' +
+        '<details style="margin-top:14px"><summary class="small">Make drafts for a later week</summary><form id="nlWeekF" class="pic-row"><input class="input" type="date" id="nlWeek" style="max-width:200px"><button class="btn btn-soft btn-sm" type="submit">Make drafts</button></form><p class="small muted">Pick any day; the issue starts on that week’s Monday.</p><p class="error" id="nlErr"></p></details>' +
         '</div><div class="card"><h2>“Who we are” (in every issue)</h2><p class="small muted">Three short introductions with pictures: Science of Spirituality, Sant Rajinder Singh Ji Maharaj and our center.</p>' +
         '<div id="nlIntros" class="small muted">Loading…</div><button class="btn btn-soft btn-sm" id="nlIntroEdit" type="button">Edit</button>' +
         '<h2 style="margin-top:18px">Banner (top of every issue)</h2><div id="nlBanner" class="small muted">Loading…</div>' +
@@ -1227,6 +1229,7 @@
       var make = function (week) {
         return S.api('POST', '/api/admin/newsletters', { week: week }).then(function () { toast('Drafts are ready.'); drawNewsletters(); }).catch(function (x) { toast(x.message); if ($('nlErr')) $('nlErr').textContent = x.message; });
       };
+      if ($('nlThis')) $('nlThis').onclick = function () { make(j.thisWeek); };
       if ($('nlNext')) $('nlNext').onclick = function () { make(j.nextWeek); };
       $('nlWeekF').onsubmit = function (ev) {
         ev.preventDefault(); var v = $('nlWeek').value; if (!v) return;
@@ -1289,7 +1292,13 @@
           return '<option value="' + esc(y.id) + '"' + (p[key] === y.id ? ' selected' : '') + '>' + esc(cut(text(y), 90) + lastF(y)) + (y.audience === 'initiate' ? ' · initiates' : '') + '</option>'; }).join('') + '</select>' + warn(key);
       };
       var checks = function (key, list, on, text) {
-        return list.length ? list.map(function (y) { return '<label class="check"><input type="checkbox" name="nc_' + key + '" value="' + esc(y.id) + '"' + (on(y) ? ' checked' : '') + '> ' + text(y) + '</label>'; }).join('') : '<p class="small muted">None.</p>';
+        return list.length ? list.map(function (y) { return '<label class="check"><input type="checkbox" name="nc_' + key + '" value="' + esc(y.id) + '"' + (on(y) ? ' checked' : '') + '> <span>' + text(y) + '</span></label>'; }).join('') : '<p class="small muted">None.</p>';
+      };
+      // Events: every upcoming event can be added. Ticked by default: the 14 days from Monday / featured events 2–8 weeks ahead.
+      var evChecks = function (key, list) {
+        var on = function (e) { return p[key] ? p[key].indexOf(e.id) >= 0 : e.auto; };
+        var first = list.filter(function (e) { return e.auto || on(e); }), later = list.filter(function (e) { return !(e.auto || on(e)); });
+        return checks(key, first, on, evText) + (later.length ? '<details class="ev-more"><summary class="small">More upcoming events you can add (' + later.length + ')</summary>' + checks(key, later, on, evText) + '</details>' : '');
       };
       var evText = function (e) { return esc(fmt(e.startsAt, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + ' · <b>' + esc(e.title) + '</b>' + (e.access !== 'public' ? ' <span class="tag">' + esc(e.access) + '</span>' : ''); };
       var extra = (p.extra || []).concat([{ title: '', body: '' }, { title: '', body: '' }]).slice(0, Math.max(2, (p.extra || []).length + 1));
@@ -1298,8 +1307,8 @@
         '<form class="card" id="nlF"><label class="field" for="nlTitle">Title</label><input class="input" id="nlTitle" maxlength="140" value="' + esc(x.title) + '">' +
         '<h3 class="h-sm">From the center (at the top)</h3><input class="input" id="nlNoteT" maxlength="120" placeholder="Heading (optional)" value="' + esc(p.note && p.note.title || '') + '">' +
         '<textarea class="input" id="nlNoteB" rows="4" maxlength="4000" placeholder="A short welcome, a thank-you, a seva need… (blank = no note)">' + esc(p.note && p.note.body || '') + '</textarea>' +
-        '<h3 class="h-sm">This week and next</h3>' + checks('events', o.events, function (e) { return !p.events || p.events.indexOf(e.id) >= 0; }, evText) +
-        '<h3 class="h-sm">Save the date <span class="muted small">(featured, 2–8 weeks ahead)</span></h3>' + checks('saveDate', o.saveDate, function (e) { return !p.saveDate || p.saveDate.indexOf(e.id) >= 0; }, evText) +
+        '<h3 class="h-sm">This week and next</h3>' + evChecks('events', o.events) +
+        '<h3 class="h-sm">Save the date <span class="muted small">(featured events 2–8 weeks ahead are ticked; add any later event)</span></h3>' + evChecks('saveDate', o.saveDate) +
         '<h3 class="h-sm">From recent events <span class="muted small">(News)</span></h3>' + checks('news', o.news.slice(0, 12), function (y) { return (p.news || []).indexOf(y.id) >= 0; }, function (y) { return '<b>' + esc(y.title) + '</b> <span class="muted small">' + esc(day(y.publishedAt)) + (y.photos.length ? ' · ' + y.photos.length + ' photos' : '') + '</span>'; }) +
         '<h3 class="h-sm">Featured</h3>' +
         pick('quote', 'Quote', o.quotes, function (y) { return y.text + ' (' + y.author.replace('Sant Rajinder Singh Ji Maharaj', 'Sant Rajinder Singh Ji') + ')'; }) +
@@ -1322,7 +1331,9 @@
       if (pub) { $('nlUnpub').onclick = function () { if (window.confirm('Unpublish this issue? It disappears from sosmn.org and the archive until you publish it again.')) act('unpublish'); }; return; }
       function collect() {
         var vals = function (k) { return [].map.call(app.querySelectorAll('input[name="nc_' + k + '"]:checked'), function (c) { return c.value; }); };
-        var all = function (k, list) { var v = vals(k); return v.length === list.length ? null : v; };   // all ticked = automatic (new events are picked up until you publish)
+        // Exactly the default ticks = automatic (events added to the calendar later are picked up until you publish)
+        var all = function (k, list) { var v = vals(k), d = list.filter(function (e) { return e.auto; }).map(function (e) { return e.id; });
+          return v.length === d.length && d.every(function (id) { return v.indexOf(id) >= 0; }) ? null : v; };
         var plan = { note: { title: $('nlNoteT').value, body: $('nlNoteB').value }, events: all('events', o.events), saveDate: all('saveDate', o.saveDate), news: vals('news'),
           quote: $('np_quote').value, article: $('np_article').value, video: $('np_video').value, challenge: $('np_challenge').value, tipMain: $('np_tipMain').value,
           copilot: $('nlCop').checked, tipCopilot: $('np_tipCopilot').value, banner: $('nlBan').value.trim(), tips: vals('tips').slice(0, 4), extra: [] };
