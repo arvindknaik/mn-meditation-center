@@ -1,12 +1,12 @@
-# Test report — v0.25-b1 — ✅ passed
+# Test report — v0.26-b1 — ✅ passed
 
-Nov 30, 2026, 12:33 AM · commit ba69e80 · suites: unit, api, e2e
+Nov 30, 2026, 1:27 AM · commit 8ae3a3b · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 23 | 0 | 3 s |
-| api | 17 | 0 | 18 s |
-| e2e | 16 | 0 | 85 s |
+| unit | 23 | 0 | 4 s |
+| api | 18 | 0 | 62 s |
+| e2e | 16 | 0 | 204 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -18,6 +18,7 @@ Nov 30, 2026, 12:33 AM · commit ba69e80 · suites: unit, api, e2e
 | library | 12 | 0 |
 | newsletter | 3 | 0 |
 | other | 1 | 0 |
+| people | 1 | 0 |
 | release | 6 | 0 |
 | site | 5 | 0 |
 | srm | 7 | 0 |
@@ -68,6 +69,7 @@ Nov 30, 2026, 12:33 AM · commit ba69e80 · suites: unit, api, e2e
 - ✅ [calendar] v0.24: the next and previous event around a window (for "Show more") (api)
 - ✅ [newsletter] v0.24: comms role, quotes, news with photo consent, weekly drafts in two versions, publish and archive (api)
 - ✅ [newsletter] v0.24b: Copilot section, banner, tip of the day, testimonials, the news archive in the database (api)
+- ✅ [people] v0.25: admins can download everyone as CSV; others can’t (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)

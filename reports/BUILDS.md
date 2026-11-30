@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.26-b1 | 2026-11-30 | 8ae3a3b | 57/57 | Newsletter: download as email-ready HTML for iContact; People: download everyone as CSV (admins only, recorded in Activity) |
 | v0.25-b1 | 2026-11-30 | ba69e80 | 56/56 | Newsletter: start with this week's issue, add any upcoming event (up to 12 weeks ahead), tidy event checklist |
 | v0.24-b2 | 2026-11-29 | 6b079da | 56/56 | Newsletter banner, optional Copilot section and Contact us card; home page testimonials and tip of the day; old News articles editable in admin; 10 more tips |
 | v0.24-b1 | 2026-11-29 | fec87d8 | 55/55 | The newsletter, quizzes and picture fixes are described in a new releases/v0.24 |
