@@ -70,6 +70,8 @@ header.site .site-inner { display: grid; grid-template-columns: 1fr auto; grid-t
 .seg { display: inline-flex; background: var(--card-2); border-radius: 99px; padding: 3px; border: 1px solid var(--line); }
 .seg button { font: inherit; font-size: .86rem; font-weight: 600; border: 0; background: transparent; padding: 6px 14px; border-radius: 99px; cursor: pointer; color: var(--muted); }
 .seg button.on { background: var(--card); color: var(--navy); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.seg a { font-size: .86rem; font-weight: 600; padding: 6px 14px; border-radius: 99px; color: var(--muted); text-decoration: none; }
+.seg a.on { background: var(--card); color: var(--navy); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 
 /* Cards */
 .card { display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; margin: 0 0 14px; color: inherit; }
@@ -246,3 +248,70 @@ html.mc-desktop .recent-grid { grid-template-columns: 1fr 1fr; }
 .cal-dayh { grid-column: 1 / -1; font-size: .95rem; margin: 14px 0 8px; color: var(--muted, #5b6670); font-family: var(--sans, inherit); font-weight: 700; }
 .cal-dayh:first-child { margin-top: 0; }
 .cal-more { margin: 6px 0 24px; }
+
+/* ---------- Weekly newsletter (v0.24): /newsletter/, admin preview, printable ---------- */
+.nl-page { max-width: 860px; }
+.nl-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 8px 0 14px; }
+.nl-head h1 { font-family: var(--serif); font-weight: 400; color: var(--navy); margin: 2px 0 0; font-size: 2rem; }
+.nl-actions { display: flex; gap: 8px; }
+.nl-tabs { margin: 10px 0 4px; }
+.nl-tabs a { text-decoration: none; }
+.nl-sec { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; margin: 0 0 14px; }
+.nl-sec h2 { font-family: var(--serif); font-weight: 400; color: var(--navy); font-size: 1.4rem; margin: 0 0 10px; }
+.nl-sec h2 small { font-family: var(--sans); font-size: .85rem; color: var(--muted); margin-left: 6px; }
+.nl-sec h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.nl-sec p { margin: 0 0 8px; }
+.nl-note { background: var(--gold-soft); border-color: transparent; }
+.nl-day { margin: 0 0 12px; }
+.nl-day h3 { font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; color: var(--gold-ink); margin: 0 0 6px; }
+.nl-ev, .nl-card { display: flex; gap: 12px; align-items: flex-start; text-decoration: none; color: inherit; padding: 8px; border-radius: 12px; }
+.nl-ev:hover, .nl-card:hover { background: var(--card-2); }
+.nl-ev img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; flex: none; }
+.nl-ev span, .nl-card > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.nl-ev small, .nl-card small { color: var(--muted); }
+.nl-desc { display: block; margin-top: 2px; }
+.nl-card { border: 1px solid var(--line); margin: 0 0 10px; }
+.nl-card > img, .nl-thumb { width: 140px; flex: none; border-radius: 10px; overflow: hidden; position: relative; }
+.nl-card > img { height: 100px; object-fit: cover; }
+.nl-thumb img { display: block; width: 100%; height: 100px; object-fit: cover; }
+.nl-thumb i { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-style: normal; font-size: 1.6rem; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+.nl-icon { width: 64px; height: 64px; flex: none; display: grid; place-items: center; font-size: 2rem; background: var(--card-2); border-radius: 12px; }
+.nl-kicker { text-transform: uppercase; letter-spacing: .05em; font-size: .72rem; font-weight: 700; color: var(--gold-ink) !important; }
+.nl-link { color: var(--navy) !important; font-weight: 600; margin-top: 4px; }
+.nl-more { margin: 4px 0 0; font-size: .9rem; color: var(--muted); }
+.nl-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; margin: 8px 0; }
+.nl-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
+.nl-story + .nl-story { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.nl-quote blockquote { margin: 0; text-align: center; }
+.nl-quote blockquote p { font-family: var(--serif); font-size: 1.35rem; color: var(--navy); line-height: 1.4; }
+.nl-quote footer { color: var(--muted); }
+.nl-quote cite { display: block; font-size: .85rem; font-style: normal; }
+.nl-box { background: var(--card-2); border-radius: 14px; padding: 14px 16px; }
+.nl-tips { margin: 10px 0 0; padding-left: 20px; }
+.nl-tips li { margin: 0 0 6px; }
+.nl-intro-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.nl-intro img { width: 100%; aspect-ratio: 4 / 3; height: auto; object-fit: cover; border-radius: 12px; display: block; margin: 0 0 8px; }
+.nl-intro img[src*="sant-rajinder"] { object-position: 50% 18%; }
+.nl-intro p { font-size: .93rem; }
+.nl-free { margin: 12px 0 0; font-size: .9rem; color: var(--muted); }
+.nl-qr { display: none; }
+.nl-arch { display: flex; flex-direction: column; text-decoration: none; color: inherit; padding: 10px 6px; border-bottom: 1px solid var(--line); }
+.nl-arch:last-child { border-bottom: 0; }
+.nl-arch small { color: var(--muted); }
+.print-only { display: none; }
+@media (max-width: 560px) { .nl-card > img, .nl-thumb { width: 96px; } .nl-card > img, .nl-thumb img { height: 72px; } }
+@media print {
+  body { background: #fff; color: #000; font-size: 11pt; }
+  .nl-page { max-width: none; padding: 0; }
+  .nl-actions, .nl-tabs, .skip, .toast, dialog, .nl-sec details, .nl-ev img, .nl-photos { display: none !important; }
+  .print-only, .nl-qr { display: flex !important; flex-direction: column; align-items: center; width: 90px; font-size: 8pt; }
+  .nl-qr svg { width: 84px; height: 84px; }
+  .nl-sec { box-shadow: none; border: 1px solid #ccc; padding: 10px 14px; margin: 0 0 8px; break-inside: avoid; }
+  .nl-note, .nl-box { background: #f5f5f5 !important; }
+  .nl-card { border: 0; padding: 4px 0; }
+  .nl-card > img, .nl-thumb { width: 90px; } .nl-card > img, .nl-thumb img { height: 64px; }
+  .nl-intro img { aspect-ratio: auto; height: 120px; }
+  .nl-desc { display: none; }
+  a { color: #000; text-decoration: none; }
+  .btn { display: none; }
+}

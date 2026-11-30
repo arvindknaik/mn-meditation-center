@@ -22,7 +22,8 @@
   var MILESTONE = { challenge_done: 'Finished a challenge (told us in person)', questions_clear: 'No open questions on the teachings', met_master: 'Met Sant Rajinder Singh Ji in person' };
   function flyerThumb(e) { return e.flyerId ? S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(e.flyerId) + '?size=thumb' : null; }
   function stTag(st) { return st ? '<span class="tag st st-' + esc(st) + '" title="' + esc(STATUS[st][1]) + '">' + esc(STATUS[st][0]) + '</span>' : ''; }
-  var TABS = [['events', 'Events', 'host'], ['followups', 'Follow-ups', 'admin'], ['journey', 'Journey', 'admin'], ['people', 'People', 'admin'], ['invite', 'Invite', 'admin'], ['challenges', 'Challenges', 'admin'], ['library', 'Library', 'admin'],
+  var TABS = [['events', 'Events', 'host'], ['followups', 'Follow-ups', 'admin'], ['journey', 'Journey', 'admin'], ['people', 'People', 'admin'], ['invite', 'Invite', 'admin'], ['challenges', 'Challenges', 'admin'],
+    ['newsletter', 'Newsletter', 'comms'], ['news', 'News', 'comms'], ['quotes', 'Quotes & tips', 'comms'], ['library', 'Library', 'comms'],
     ['visitors', 'Visitor log', 'admin'], ['suggestions', 'Suggestions', 'admin'], ['settings', 'Settings', 'admin'], ['overview', 'Overview', 'admin'], ['team', 'Team', 'admin'], ['log', 'Activity', 'admin']];
   var ACTIONS = {
     sign_in: 'Signed in', checkin: 'Checked someone in', checkin_undo: 'Undid a check-in', event_create: 'Created an event', event_edit: 'Edited an event',
@@ -31,7 +32,10 @@
     export_csv: 'Downloaded attendee CSV', contact_list: 'Opened a contact list', email_rsvps: 'Opened reminder email', copy_emails: 'Copied email addresses', whatsapp_demo: 'Opened WhatsApp reminder',
     invite_email: 'Opened invitation email', invite_copy: 'Copied invitation', journey_edit: 'Changed a journey', note_add: 'Added a note', note_delete: 'Removed a note',
     followup_done: 'Did a follow-up', followup_skipped: 'Skipped a follow-up', challenge_create: 'Created a challenge', challenge_edit: 'Changed a challenge', challenge_delete: 'Removed a challenge',
-    note_review: 'Reviewed a visitor note', suggestion_review: 'Reviewed a suggestion', library_create: 'Added to the library', library_edit: 'Changed the library', library_delete: 'Removed from the library'
+    note_review: 'Reviewed a visitor note', suggestion_review: 'Reviewed a suggestion', library_create: 'Added to the library', library_edit: 'Changed the library', library_delete: 'Removed from the library',
+    newsletter_draft: 'Made newsletter drafts', newsletter_edit: 'Changed a newsletter', newsletter_publish: 'Published a newsletter', newsletter_unpublish: 'Unpublished a newsletter',
+    newsletter_rebuild: 'Started a newsletter over', newsletter_delete: 'Removed a newsletter draft', news_create: 'Added a news story', news_edit: 'Changed a news story', news_delete: 'Removed a news story',
+    quotes_create: 'Added a quote', quotes_edit: 'Changed a quote', quotes_delete: 'Removed a quote', tips_create: 'Added a tip', tips_edit: 'Changed a tip', tips_delete: 'Removed a tip'
   };
   var me = null, role = null;
 
@@ -54,6 +58,9 @@
   function qrSvg(text) { try { var q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (x) { return ''; } }
   function eventLink(e, extra) { return SITE + '/event/?id=' + encodeURIComponent(e.id) + (extra || ''); }
   function isAdmin() { return role === 'owner' || role === 'admin'; }
+  // Which tabs a role sees: hosts → events; communications team → newsletter, news, quotes & tips, library; admins → everything
+  function canSee(level) { return isAdmin() || (level === 'host' && role === 'host') || (level === 'comms' && role === 'comms'); }
+  function homeTab() { return role === 'comms' ? 'newsletter' : 'events'; }
   // Wall-clock time in Minneapolis → epoch ms (works whatever time zone this computer is in)
   function centerTime(y, mo, d, h, mi) {
     var guess = Date.UTC(y, mo, d, h, mi);
@@ -82,12 +89,12 @@
     loading();
     S.api('GET', '/api/me').then(function (j) {
       me = j.user || {};
-      if (!(me.isStaff || me.isAdmin)) { S.signOut(); return gate('<b>' + esc(me.email || '') + '</b> isn’t an admin or host. Sign in with a different account, or ask the owner to add you in Team.'); }
+      if (!(me.isStaff || me.isAdmin || me.isComms)) { S.signOut(); return gate('<b>' + esc(me.email || '') + '</b> isn’t on the center’s team (admin, host or communications). Sign in with a different account, or ask the owner to add you in Team.'); }
       role = me.role || (me.isAdmin ? 'admin' : 'host');
       $('admAcct').innerHTML = '<span class="tag role">' + esc(role) + '</span> <button class="btn btn-ghost btn-sm" id="outBtn" type="button">Sign out</button>';
       $('outBtn').onclick = function () { S.signOut(); gate('Signed out.'); };
       var nav = $('admNav'); nav.hidden = false;
-      nav.innerHTML = TABS.filter(function (t) { return t[2] === 'host' || isAdmin(); }).map(function (t) { return '<a href="#' + t[0] + '" data-nav="' + t[0] + '">' + t[1] + '</a>'; }).join('');
+      nav.innerHTML = TABS.filter(function (t) { return canSee(t[2]); }).map(function (t) { return '<a href="#' + t[0] + '" data-nav="' + t[0] + '">' + t[1] + '</a>'; }).join('');
       route();
     }).catch(function (x) { if (x.status === 401) gate('Your sign-in expired. Please sign in again.'); else fail(x); });
   }
@@ -95,13 +102,15 @@
   /* ---------- router ---------- */
   function route() {
     if (!me) return;
-    var h = (location.hash || '#events').slice(1), p = h.split('/');
+    var h = (location.hash || '#' + homeTab()).slice(1), p = h.split('/');
     document.querySelectorAll('[data-nav]').forEach(function (a) { a.setAttribute('aria-current', a.dataset.nav === p[0] || (p[0] === 'event' && a.dataset.nav === 'events') || (p[0] === 'person' && a.dataset.nav === 'journey') ? 'page' : 'false'); });
-    if (!isAdmin() && p[0] !== 'events' && p[0] !== 'event') { location.hash = '#events'; return; }
+    var tab = TABS.filter(function (t) { return t[0] === (p[0] === 'event' ? 'events' : p[0] === 'person' ? 'journey' : p[0] === 'nl' ? 'newsletter' : p[0]); })[0];
+    if (!isAdmin() && !(tab && canSee(tab[2]))) { location.hash = '#' + homeTab(); return; }
     window.scrollTo(0, 0);
     ({ events: drawEvents, event: function () { drawEvent(decodeURIComponent(p[1] || ''), p[2]); }, people: drawPeople, person: function () { drawPerson(decodeURIComponent(p[1] || '')); },
       followups: drawFollowups, journey: function () { drawJourney(p[1] || ''); },
-      invite: drawInvite, challenges: drawChallenges, library: drawLibrary, visitors: drawVisitors, suggestions: drawSuggestions, settings: drawSettings, overview: drawOverview, team: drawTeam, log: drawLog }[p[0]] || drawEvents)();
+      invite: drawInvite, challenges: drawChallenges, library: drawLibrary, newsletter: drawNewsletters, nl: function () { drawNewsletter(decodeURIComponent(p[1] || '')); },
+      news: drawNews, quotes: function () { drawQuotes(p[1] || 'quotes'); }, visitors: drawVisitors, suggestions: drawSuggestions, settings: drawSettings, overview: drawOverview, team: drawTeam, log: drawLog }[p[0]] || drawEvents)();
   }
   window.addEventListener('hashchange', route);
 
@@ -867,8 +876,10 @@
           return '<button type="button" data-lk="' + k + '" class="' + (k === libKind ? 'on' : '') + '">' + LIBK[k][0] + ' (' + c.length + (d ? ', ' + d + ' draft' : '') + ')</button>'; }).join('') + '</div>' +
         '<div class="card" style="margin-top:12px">' + (list.length ? list.map(function (x, i) {
           var st = x.stats || {}, nq = x.quiz && x.quiz.questions ? x.quiz.questions.length : 0;
-          return '<div class="ad-row lib-row"><span class="lib-pic">' + (x.image ? '<img src="' + esc(x.image) + '" alt="" loading="lazy">' : '<span aria-hidden="true">' + esc(x.icon || LIBK[x.kind][2]) + '</span>') + '</span>' +
+          var pic = x.image || (x.kind === 'video' ? ytThumb(x.url) : '');
+          return '<div class="ad-row lib-row"><span class="lib-pic">' + (pic ? '<img src="' + esc(pic) + '" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode(\u0027📖\u0027))">' : '<span aria-hidden="true">' + esc(x.icon || LIBK[x.kind][2]) + '</span>') + '</span>' +
             '<span class="ag-main"><b>' + esc(x.title) + '</b>' + (x.status === 'approved' ? ' <span class="tag gold">Approved</span>' : ' <span class="tag">Draft</span>') + (x.pinned ? ' <span class="tag">📌 Pinned</span>' : '') +
+            (x.audience === 'initiate' ? ' <span class="tag">Initiates only</span>' : x.audience === 'seeker' ? ' <span class="tag">Not yet initiated</span>' : '') +
             '<small>' + esc([x.kind === 'quiz' ? nq + ' questions · pass ' + x.passMark + ' · retry after ' + x.retryMinutes + ' min' : x.author,
               x.kind === 'book' ? (x.chapters ? x.chapters + ' chapters' : 'chapters not set') : '', x.kind === 'article' ? (x.body ? 'full text' : x.url ? 'link' : 'no text or link') : '',
               (x.topics || []).map(function (t) { return LTOPICS[t]; }).join(', ')].filter(Boolean).join(' · ')) + '</small>' +
@@ -938,9 +949,14 @@
           '<div><label class="field" for="lMin">' + (kind === 'video' ? 'Length (minutes)' : 'Reading time (minutes)') + '</label><input class="input" id="lMin" type="number" min="0" max="1000" value="' + v('minutes') + '"></div>') +
         (book || kind === 'video' ? '' : '<div><label class="field" for="lIcon">Icon (one emoji)</label><input class="input" id="lIcon" maxlength="8" value="' + v('icon', quiz ? '🧩' : '') + '"></div>') +
         '<div><label class="field" for="lPri">Order (lower shows first)</label><input class="input" id="lPri" type="number" min="0" max="10000" value="' + (x ? x.priority : (count + 1) * 10) + '"></div></div>' +
-      (quiz ? '' : '<label class="field" for="lImg">Picture link (cover or thumbnail, optional)</label><input class="input" id="lImg" type="url" placeholder="https://" value="' + v('image') + '">') +
+      (quiz ? '' : '<label class="field" for="lImg">Picture (cover or thumbnail, optional)</label><input class="input" id="lImg" type="url" placeholder="https:// a link to the picture itself" value="' + v('image') + '">' +
+        '<div class="pic-row"><label class="btn btn-soft btn-sm">⬆ Upload a picture<input type="file" accept="image/*" id="lImgFile" hidden></label><span class="small muted" id="lImgMsg"></span></div>' +
+        '<div class="pic-prev" id="lImgPrev"></div>') +
       (quiz ? '<h3 class="h-sm" style="margin-top:16px">Questions <span class="muted small">(10 recommended; 2–4 options each; tick the correct one. For yes/no, use “Yes” and “No”.)</span></h3>' +
         '<div id="qList">' + ((x && x.quiz && x.quiz.questions) || []).map(qRowHTML).join('') + '</div><button class="btn btn-soft btn-sm" id="qAdd" type="button">+ Add a question</button>' : '') +
+      '<label class="field" for="lAud">For</label><select class="input" id="lAud">' + [['all', 'Everyone'], ['seeker', 'Not yet initiated'], ['initiate', 'Initiates only']].map(function (o) {
+        return '<option value="' + o[0] + '"' + ((x ? x.audience || 'all' : 'all') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      '<p class="muted small" style="margin:4px 0 0">Copilot shows it only to that group. The library list is public, so do not put private material here.</p>' +
       '<label class="check"><input type="checkbox" id="lPin"' + (x && x.pinned ? ' checked' : '') + '> 📌 Pin: always in the top 5 of ' + LIBK[kind][0].toLowerCase() + '</label>' +
       '<label class="check"><input type="checkbox" id="lApp"' + (x && x.status === 'approved' ? ' checked' : '') + '> Approved: show it in Copilot</label>' +
       '<p class="error" id="lErr"></p><div class="actions">' + (x ? '<button class="btn btn-ghost danger" id="lDel" type="button">Remove</button>' : '') +
@@ -949,6 +965,7 @@
       $('qAdd').onclick = function () { var l = $('qList'), n = l.querySelectorAll('.q-edit').length; l.insertAdjacentHTML('beforeend', qRowHTML(null, n)); };
       $('qList').addEventListener('click', function (e) { var d = e.target.closest('[data-qdel]'); if (d && window.confirm('Remove this question?')) d.closest('.q-edit').remove(); });
     }
+    if ($('lImg')) picField('lImg', 'lImgFile', 'lImgPrev', 'lImgMsg', kind === 'video' ? function () { return ytThumb($('lUrl').value); } : null);
     if ($('lLook')) $('lLook').onclick = function () {
       var q = $('lUrl').value.trim() || $('lIsbn').value.trim() || $('lTitle').value.trim();
       if (!q) { $('lLookMsg').textContent = 'Paste a link, an ISBN or a title first.'; return; }
@@ -968,7 +985,7 @@
       ev.preventDefault();
       var tp = [].map.call(document.querySelectorAll('input[name=lTopic]:checked'), function (c) { return c.value; });
       if (tp.length > 3) { $('lErr').textContent = 'Choose up to 3 topics.'; return; }
-      var b = { kind: kind, title: $('lTitle').value, summary: $('lSum').value, topics: tp, pinned: $('lPin').checked, priority: Number($('lPri').value || 100), status: $('lApp').checked ? 'approved' : 'draft' };
+      var b = { kind: kind, title: $('lTitle').value, summary: $('lSum').value, topics: tp, pinned: $('lPin').checked, audience: $('lAud').value, priority: Number($('lPri').value || 100), status: $('lApp').checked ? 'approved' : 'draft' };
       if (!quiz) { b.url = $('lUrl').value.trim(); b.author = $('lAuthor').value; b.image = $('lImg').value.trim(); b.minutes = Number($('lMin').value || 0); }
       if ($('lIcon')) b.icon = $('lIcon').value.trim();
       if (art) b.body = $('lBody').value;
@@ -1012,7 +1029,7 @@
             (j.canEdit ? '<button class="btn btn-ghost btn-sm" data-rm="' + esc(s.email) + '" type="button">Remove</button>' : '') + '</div>';
         }).join('') +
         (j.canEdit ? '<form id="tm"><label class="field" for="tmE">Add a person (their Google or Microsoft sign-in email)</label><input class="input" id="tmE" type="email" required>' +
-          '<div class="radio-row"><label><input type="radio" name="tmR" value="host" checked> Host: check-in only</label><label><input type="radio" name="tmR" value="admin"> Admin: everything except Team</label></div>' +
+          '<div class="radio-row"><label><input type="radio" name="tmR" value="host" checked> Host: check-in only</label><label><input type="radio" name="tmR" value="comms"> Communications: newsletter, news, quotes, tips, library</label><label><input type="radio" name="tmR" value="admin"> Admin: everything except Team</label></div>' +
           '<p class="error" id="tmErr"></p><button class="btn btn-primary" type="submit">Add</button></form>' : '<p class="small muted">Only the owner can change the team.</p>') + '</div>' +
         '<div class="card"><h2>Protecting this site</h2><p class="small">admin.sosmn.org is linked from nowhere, and the events server refuses anyone who isn’t on this team. Cloudflare Access adds an email check before this page even loads: add new admins there too.</p></div></div>';
       app.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { if (window.confirm('Remove ' + b.dataset.rm + '?')) S.api('DELETE', '/api/admin/staff?email=' + encodeURIComponent(b.dataset.rm)).then(drawTeam).catch(function (x) { toast(x.message); }); }; });
@@ -1140,6 +1157,260 @@
         w.document.close();
       };
     }).catch(fail);
+  }
+
+  /* =====================================================================
+   * Communications (v0.24): newsletter, news, quotes & tips, pictures
+   * ===================================================================== */
+  function ytThumb(u) { var m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(u || ''); return m ? 'https://i.ytimg.com/vi/' + m[1] + '/hqdefault.jpg' : ''; }
+  function picUrl(id, thumb) { return S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(id) + (thumb ? '?size=thumb' : ''); }
+  // Resize on this computer, then store with the flyers. Returns the picture id.
+  function uploadPicture(file) {
+    return prepareFlyer(file).then(function (p) { return S.api('POST', '/api/admin/flyers', { mime: 'image/jpeg', full: p.full, thumb: p.thumb }); }).then(function (j) { return j.flyerId; });
+  }
+  // A picture field: a link or an upload, with a preview and a warning when the link isn't a picture
+  function picField(inputId, fileId, prevId, msgId, auto) {
+    var inp = $(inputId), prev = $(prevId), msg = $(msgId);
+    function show() {
+      var u = inp.value.trim(), a = !u && auto ? auto() : '';
+      msg.textContent = a ? 'No picture link: the video’s own thumbnail is used.' : '';
+      if (!u && !a) { prev.innerHTML = ''; return; }
+      prev.innerHTML = '<img alt="Preview" src="' + esc(u || a) + '">';
+      prev.firstChild.onerror = function () {
+        prev.innerHTML = '';
+        msg.innerHTML = '⚠ This link doesn’t open a picture (it may be a web page). On Amazon or any page: right-click the picture → <b>Copy image address</b>, or use <b>Upload a picture</b>.';
+      };
+    }
+    inp.addEventListener('change', show); inp.addEventListener('input', function () { clearTimeout(show.t); show.t = setTimeout(show, 500); });
+    $(fileId).onchange = function () {
+      var f = this.files && this.files[0]; if (!f) return;
+      msg.textContent = 'Uploading…';
+      uploadPicture(f).then(function (id) { inp.value = picUrl(id); show(); msg.textContent = 'Uploaded.'; }).catch(function (x) { msg.textContent = x.message; });
+    };
+    show();
+  }
+  var FOR = { all: 'Everyone', seeker: 'Not yet initiated', initiate: 'Initiates only' };
+  function forSelect(id, val, opts) {
+    return '<label class="field" for="' + id + '">For</label><select class="input" id="' + id + '">' + (opts || ['all', 'seeker', 'initiate']).map(function (k) {
+      return '<option value="' + k + '"' + ((val || 'all') === k ? ' selected' : '') + '>' + FOR[k] + '</option>'; }).join('') + '</select>';
+  }
+  function cut(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+  /* ---------- Newsletter: list ---------- */
+  function drawNewsletters() {
+    loading();
+    S.api('GET', '/api/admin/newsletters').then(function (j) {
+      var weeks = [], by = {};
+      j.newsletters.forEach(function (x) { if (!by[x.week]) { by[x.week] = []; weeks.push(x.week); } by[x.week].push(x); });
+      var hasNext = !!by[j.nextWeek];
+      app.innerHTML = '<div class="sec-head page-head"><h1>Newsletter</h1><a class="btn btn-ghost btn-sm" href="' + SITE + '/newsletter/" target="_blank" rel="noopener">Open on sosmn.org ↗</a></div>' +
+        '<div class="grid2 top"><div class="card"><h2>Weekly issues</h2>' +
+        '<p class="small muted">Drafts for next week are made every Thursday morning: one for everyone and one for initiates. Check them, add a note from the center, and publish.</p>' +
+        (hasNext ? '' : '<p><button class="btn btn-primary" id="nlNext" type="button">Make drafts for the week of ' + esc(day(Date.parse(j.nextWeek + 'T12:00:00Z'))) + '</button></p>') +
+        (weeks.length ? weeks.map(function (w) {
+          return '<h3 class="h-sm" style="margin-top:14px">Week of ' + esc(new Date(w + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })) + '</h3>' +
+            by[w].map(function (x) {
+              return '<a class="ad-row" href="#nl/' + encodeURIComponent(x.id) + '" style="text-decoration:none;color:inherit"><span class="ag-main"><b>' + esc(x.title) + '</b><small>' +
+                (x.version === 'initiate' ? 'Initiates’ edition' : 'Everyone') + (x.status === 'published' ? ' · published ' + esc(when(x.publishedAt)) + ' · 👁 ' + n(x.opens) : ' · last changed ' + esc(when(x.updatedAt))) + '</small></span>' +
+                (x.status === 'published' ? '<span class="tag gold">Published</span>' : '<span class="tag">Draft</span>') + '</a>';
+            }).join('');
+        }).join('') : '<p class="muted">No issues yet.</p>') +
+        '<details style="margin-top:14px"><summary class="small">Make drafts for another week</summary><form id="nlWeekF" class="pic-row"><input class="input" type="date" id="nlWeek" style="max-width:200px"><button class="btn btn-soft btn-sm" type="submit">Make drafts</button></form><p class="small muted">Pick any day; the issue starts on that week’s Monday.</p><p class="error" id="nlErr"></p></details>' +
+        '</div><div class="card"><h2>“Who we are” (in every issue)</h2><p class="small muted">Three short introductions with pictures: Science of Spirituality, Sant Rajinder Singh Ji Maharaj and our center.</p>' +
+        '<div id="nlIntros" class="small muted">Loading…</div><button class="btn btn-soft btn-sm" id="nlIntroEdit" type="button">Edit</button>' +
+        '<h2 style="margin-top:18px">How picks work</h2><ul class="small"><li><b>This week and next:</b> every event in the 14 days from Monday (uncheck any you want to leave out).</li>' +
+        '<li><b>Save the date:</b> featured events 2 to 8 weeks ahead. Feature an event from Events → the event → ★ Feature.</li>' +
+        '<li><b>Quote, article, video, challenge, tip:</b> chosen automatically so nothing repeats within 13 weeks. You can change any of them.</li>' +
+        '<li>The initiates’ edition starts as a copy, with initiate-only items where there are some, plus your own extra sections.</li></ul></div></div>';
+      var make = function (week) {
+        return S.api('POST', '/api/admin/newsletters', { week: week }).then(function () { toast('Drafts are ready.'); drawNewsletters(); }).catch(function (x) { toast(x.message); if ($('nlErr')) $('nlErr').textContent = x.message; });
+      };
+      if ($('nlNext')) $('nlNext').onclick = function () { make(j.nextWeek); };
+      $('nlWeekF').onsubmit = function (ev) {
+        ev.preventDefault(); var v = $('nlWeek').value; if (!v) return;
+        var d = new Date(v + 'T12:00:00Z'), back = (d.getUTCDay() + 6) % 7; make(new Date(d.getTime() - back * 86400000).toISOString().slice(0, 10));
+      };
+      S.api('GET', '/api/admin/newsletter-intros').then(function (r) {
+        $('nlIntros').innerHTML = r.intros.map(function (x) { return '<div class="ad-row">' + (x.image ? '<img src="' + esc(/^\//.test(x.image) ? SITE + x.image : x.image) + '" alt="" width="56" height="56" style="object-fit:cover;border-radius:8px">' : '') + '<span class="ag-main"><b>' + esc(x.title) + '</b><small>' + esc(cut(x.body, 110)) + '</small></span></div>'; }).join('');
+        $('nlIntroEdit').onclick = function () { editIntros(r.intros, r.defaults); };
+      }).catch(function (x) { $('nlIntros').textContent = x.message; });
+    }).catch(fail);
+  }
+  function editIntros(list, defaults) {
+    var row = function (x, i) {
+      return '<fieldset class="nl-intro-edit"><legend>' + (i + 1) + '. ' + esc(x.title) + '</legend><input type="hidden" id="inK' + i + '" value="' + esc(x.key) + '">' +
+        '<label class="field" for="inT' + i + '">Title</label><input class="input" id="inT' + i + '" maxlength="120" value="' + esc(x.title) + '">' +
+        '<label class="field" for="inB' + i + '">Short paragraph</label><textarea class="input" id="inB' + i + '" rows="4" maxlength="1200">' + esc(x.body) + '</textarea>' +
+        '<div class="grid2"><div><label class="field" for="inI' + i + '">Picture (link or /img/…)</label><input class="input" id="inI' + i + '" value="' + esc(x.image) + '"></div>' +
+        '<div><label class="field" for="inA' + i + '">Picture description (for screen readers)</label><input class="input" id="inA' + i + '" maxlength="200" value="' + esc(x.imageAlt || '') + '"></div></div>' +
+        '<div class="pic-row"><label class="btn btn-soft btn-sm">⬆ Upload a picture<input type="file" accept="image/*" id="inF' + i + '" hidden></label><span class="small muted" id="inM' + i + '"></span></div><div class="pic-prev" id="inP' + i + '"></div>' +
+        '<div class="grid2"><div><label class="field" for="inL' + i + '">Link</label><input class="input" id="inL' + i + '" value="' + esc(x.link || '') + '"></div>' +
+        '<div><label class="field" for="inX' + i + '">Link text</label><input class="input" id="inX' + i + '" maxlength="60" value="' + esc(x.linkText || '') + '"></div></div></fieldset>';
+    };
+    sheet('<h2 class="sheet-title">“Who we are”</h2><p class="small muted">Shown at the end of every issue. Keep each to two or three sentences, using approved wording.</p>' + list.map(row).join('') +
+      '<p class="error" id="inErr"></p><div class="actions"><button class="btn btn-ghost" id="inReset" type="button">Back to the original wording</button><button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" id="inSave" type="button">Save</button></div>');
+    list.forEach(function (x, i) {
+      var inp = $('inI' + i), prev = $('inP' + i);
+      var show = function () { var u = inp.value.trim(); prev.innerHTML = u ? '<img alt="" src="' + esc(/^\//.test(u) ? SITE + u : u) + '">' : ''; };
+      inp.onchange = show; show();
+      $('inF' + i).onchange = function () { var f = this.files && this.files[0]; if (!f) return; $('inM' + i).textContent = 'Uploading…';
+        uploadPicture(f).then(function (id) { inp.value = picUrl(id); show(); $('inM' + i).textContent = 'Uploaded.'; }).catch(function (e) { $('inM' + i).textContent = e.message; }); };
+    });
+    var save = function (intros) { S.api('PUT', '/api/admin/newsletter-intros', { intros: intros }).then(function () { closeSheet(); toast('Saved. New issues use it; published ones keep theirs.'); drawNewsletters(); }).catch(function (e) { $('inErr').textContent = e.message; }); };
+    $('inSave').onclick = function () {
+      save(list.map(function (x, i) { return { key: $('inK' + i).value, title: $('inT' + i).value, body: $('inB' + i).value, image: $('inI' + i).value.trim(), imageAlt: $('inA' + i).value, link: $('inL' + i).value.trim(), linkText: $('inX' + i).value }; }));
+    };
+    $('inReset').onclick = function () { if (window.confirm('Use the original wording and pictures again?')) save(defaults); };
+  }
+
+  /* ---------- Newsletter: one issue (editor + preview) ---------- */
+  function drawNewsletter(id) {
+    loading();
+    S.api('GET', '/api/admin/newsletters/' + encodeURIComponent(id)).then(function (j) {
+      var x = j.newsletter, p = x.plan || {}, o = x.options, pub = x.status === 'published', rep = x.repeats || {};
+      var warn = function (k) { return rep[k] ? '<p class="small warn">⚠ Also featured in the week of ' + esc(rep[k]) + ' (within 13 weeks).</p>' : ''; };
+      var lastF = function (y) { return y.lastFeatured ? ' (featured ' + y.lastFeatured + ')' : ''; };
+      var pick = function (key, label, list, text) {
+        return '<label class="field" for="np_' + key + '">' + label + '</label><select class="input" id="np_' + key + '"><option value="">— None —</option>' + list.map(function (y) {
+          return '<option value="' + esc(y.id) + '"' + (p[key] === y.id ? ' selected' : '') + '>' + esc(cut(text(y), 90) + lastF(y)) + (y.audience === 'initiate' ? ' · initiates' : '') + '</option>'; }).join('') + '</select>' + warn(key);
+      };
+      var checks = function (key, list, on, text) {
+        return list.length ? list.map(function (y) { return '<label class="check"><input type="checkbox" name="nc_' + key + '" value="' + esc(y.id) + '"' + (on(y) ? ' checked' : '') + '> ' + text(y) + '</label>'; }).join('') : '<p class="small muted">None.</p>';
+      };
+      var evText = function (e) { return esc(fmt(e.startsAt, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + ' · <b>' + esc(e.title) + '</b>' + (e.access !== 'public' ? ' <span class="tag">' + esc(e.access) + '</span>' : ''); };
+      var extra = (p.extra || []).concat([{ title: '', body: '' }, { title: '', body: '' }]).slice(0, Math.max(2, (p.extra || []).length + 1));
+      var editor = pub ? '<div class="card"><p><b>Published ' + esc(when(x.publishedAt)) + '.</b> This is the issue as readers see it. To change it, unpublish it first (it disappears from sosmn.org until you publish again).</p>' +
+          '<div class="actions" style="justify-content:flex-start"><button class="btn btn-ghost" id="nlUnpub" type="button">Unpublish</button><a class="btn btn-soft" href="' + SITE + '/newsletter/?id=' + encodeURIComponent(x.id) + '" target="_blank" rel="noopener">Open on sosmn.org ↗</a></div></div>' :
+        '<form class="card" id="nlF"><label class="field" for="nlTitle">Title</label><input class="input" id="nlTitle" maxlength="140" value="' + esc(x.title) + '">' +
+        '<h3 class="h-sm">From the center (at the top)</h3><input class="input" id="nlNoteT" maxlength="120" placeholder="Heading (optional)" value="' + esc(p.note && p.note.title || '') + '">' +
+        '<textarea class="input" id="nlNoteB" rows="4" maxlength="4000" placeholder="A short welcome, a thank-you, a seva need… (blank = no note)">' + esc(p.note && p.note.body || '') + '</textarea>' +
+        '<h3 class="h-sm">This week and next</h3>' + checks('events', o.events, function (e) { return !p.events || p.events.indexOf(e.id) >= 0; }, evText) +
+        '<h3 class="h-sm">Save the date <span class="muted small">(featured, 2–8 weeks ahead)</span></h3>' + checks('saveDate', o.saveDate, function (e) { return !p.saveDate || p.saveDate.indexOf(e.id) >= 0; }, evText) +
+        '<h3 class="h-sm">From recent events <span class="muted small">(News)</span></h3>' + checks('news', o.news.slice(0, 12), function (y) { return (p.news || []).indexOf(y.id) >= 0; }, function (y) { return '<b>' + esc(y.title) + '</b> <span class="muted small">' + esc(day(y.publishedAt)) + (y.photos.length ? ' · ' + y.photos.length + ' photos' : '') + '</span>'; }) +
+        '<h3 class="h-sm">Featured</h3>' +
+        pick('quote', 'Quote', o.quotes, function (y) { return y.text + ' (' + y.author.replace('Sant Rajinder Singh Ji Maharaj', 'Sant Rajinder Singh Ji') + ')'; }) +
+        pick('article', 'Article', o.articles, function (y) { return y.title; }) + pick('video', 'Video talk', o.videos, function (y) { return y.title; }) +
+        pick('challenge', 'Challenge', o.challenges, function (y) { return y.title; }) + pick('tipMain', 'Tip of the week (explained in detail)', o.tips.filter(function (t) { return t.detail; }), function (y) { return y.title; }) +
+        '<label class="field">More tips (one line each)</label>' + checks('tips', o.tips, function (y) { return (p.tips || []).indexOf(y.id) >= 0; }, function (y) { return esc(y.title) + ' <span class="muted small">' + (y.app === 'copilot' ? 'Copilot' : 'sosmn.org') + '</span>'; }) +
+        (x.version === 'initiate' ? '<h3 class="h-sm">Extra for initiates</h3>' + extra.map(function (e, i) {
+          return '<input class="input nl-xt" maxlength="120" placeholder="Section heading" value="' + esc(e.title) + '"><textarea class="input nl-xb" rows="3" maxlength="4000" placeholder="Text (blank line = new paragraph, - for a list)">' + esc(e.body) + '</textarea>'; }).join('') : '') +
+        '<p class="small muted">Formatting: blank line = new paragraph, lines starting with “- ” make a list, **bold**, [link text](https://…).</p>' +
+        '<p class="error" id="nlErr"></p><div class="actions"><button class="btn btn-ghost danger" id="nlDel" type="button">Remove draft</button><button class="btn btn-ghost" id="nlRebuild" type="button">Start over</button>' +
+        '<button class="btn btn-soft" type="submit">Save and preview</button><button class="btn btn-primary" id="nlPub" type="button">Publish</button></div></form>';
+      app.innerHTML = '<p class="crumbs"><a href="#newsletter">‹ Newsletter</a></p><div class="sec-head page-head"><h1>' + esc(x.title) + '</h1><span class="tag' + (pub ? ' gold' : '') + '">' + (pub ? 'Published' : 'Draft') + ' · ' + (x.version === 'initiate' ? 'Initiates’ edition' : 'Everyone') + '</span></div>' +
+        '<div class="nl-edit">' + editor + '<div class="nl-preview"><div class="card" style="padding:10px 14px"><b>Preview</b> <span class="small muted">' + (pub ? 'as published' : 'with the events and items as they are now; saved changes show here') + '</span></div>' +
+        window.NL.render(x.preview, { site: SITE, api: S.CFG.apiBase }) + '</div></div>';
+      if (pub) { $('nlUnpub').onclick = function () { if (window.confirm('Unpublish this issue? It disappears from sosmn.org and the archive until you publish it again.')) act('unpublish'); }; return; }
+      function collect() {
+        var vals = function (k) { return [].map.call(app.querySelectorAll('input[name="nc_' + k + '"]:checked'), function (c) { return c.value; }); };
+        var all = function (k, list) { var v = vals(k); return v.length === list.length ? null : v; };   // all ticked = automatic (new events are picked up until you publish)
+        var plan = { note: { title: $('nlNoteT').value, body: $('nlNoteB').value }, events: all('events', o.events), saveDate: all('saveDate', o.saveDate), news: vals('news'),
+          quote: $('np_quote').value, article: $('np_article').value, video: $('np_video').value, challenge: $('np_challenge').value, tipMain: $('np_tipMain').value, tips: vals('tips').slice(0, 4), extra: [] };
+        if (x.version === 'initiate') { var t = app.querySelectorAll('.nl-xt'), b = app.querySelectorAll('.nl-xb'); for (var i = 0; i < t.length; i++) plan.extra.push({ title: t[i].value, body: b[i].value }); }
+        return { title: $('nlTitle').value, plan: plan };
+      }
+      function save() { return S.api('PATCH', '/api/admin/newsletters/' + encodeURIComponent(x.id), collect()); }
+      function act(a) { return S.api('POST', '/api/admin/newsletters/' + encodeURIComponent(x.id) + '/' + a).then(function () { toast(a === 'publish' ? 'Published. It’s on sosmn.org and in Copilot now.' : a === 'unpublish' ? 'Unpublished.' : 'Started over with fresh picks.'); drawNewsletter(x.id); }); }
+      $('nlF').onsubmit = function (ev) { ev.preventDefault(); save().then(function () { toast('Saved.'); drawNewsletter(x.id); }).catch(function (e) { $('nlErr').textContent = e.message; }); };
+      $('nlPub').onclick = function () {
+        if (!window.confirm('Publish “' + $('nlTitle').value + '”? ' + (x.version === 'initiate' ? 'Initiates will see it in Copilot and on sosmn.org.' : 'Everyone will see it on sosmn.org and in Copilot.'))) return;
+        save().then(function () { return act('publish'); }).catch(function (e) { $('nlErr').textContent = e.message; });
+      };
+      $('nlRebuild').onclick = function () { if (window.confirm('Replace your picks and note with fresh automatic picks?')) act('rebuild').catch(function (e) { $('nlErr').textContent = e.message; }); };
+      $('nlDel').onclick = function () { if (window.confirm('Remove this draft?')) S.api('DELETE', '/api/admin/newsletters/' + encodeURIComponent(x.id)).then(function () { location.hash = '#newsletter'; }).catch(function (e) { $('nlErr').textContent = e.message; }); };
+    }).catch(fail);
+  }
+
+  /* ---------- News stories ---------- */
+  function drawNews() {
+    loading();
+    S.api('GET', '/api/admin/news').then(function (j) {
+      app.innerHTML = '<div class="sec-head page-head"><h1>News</h1><button class="btn btn-primary btn-sm" id="nwAdd" type="button">+ Add a story</button></div>' +
+        '<div class="card">' + (j.news.length ? j.news.map(function (x, i) {
+          return '<div class="ad-row"><span class="lib-pic">' + (x.photos[0] ? '<img src="' + esc(picUrl(x.photos[0].id, true)) + '" alt="">' : '<span aria-hidden="true">📰</span>') + '</span><span class="ag-main"><b>' + esc(x.title) + '</b><small>' +
+            (x.status === 'published' ? 'Published ' + esc(day(x.publishedAt)) : 'Draft') + (x.audience === 'initiate' ? ' · Initiates only' : '') + ' · ' + x.photos.length + ' photos' + '</small></span>' +
+            '<button class="btn btn-ghost btn-sm" data-nw="' + i + '" type="button">Edit</button></div>';
+        }).join('') : '<p class="muted">No stories yet. Add one after an event: a few lines and some photos.</p>') + '</div>' +
+        '<p class="small muted">Published stories appear at the top of sosmn.org/news and can be picked for the newsletter. Photos are published only after you confirm the people shown agreed, and a parent agreed for any child.</p>';
+      $('nwAdd').onclick = function () { editNews(null); };
+      app.querySelectorAll('[data-nw]').forEach(function (b) { b.onclick = function () { editNews(j.news[Number(b.dataset.nw)]); }; });
+    }).catch(fail);
+  }
+  function editNews(x) {
+    var photos = x ? x.photos.slice() : [];
+    function photoRows() {
+      return photos.map(function (ph, i) { return '<div class="ad-row"><img src="' + esc(picUrl(ph.id, true)) + '" alt="" width="64" height="64" style="object-fit:cover;border-radius:8px"><input class="input nw-cap" data-i="' + i + '" maxlength="200" placeholder="Caption (optional)" value="' + esc(ph.caption || '') + '"><button class="btn btn-ghost btn-sm" data-prm="' + i + '" type="button">Remove</button></div>'; }).join('');
+    }
+    sheet('<h2 class="sheet-title">' + (x ? 'Edit story' : 'New story') + '</h2><form id="nwF"><label class="field" for="nwT">Title</label><input class="input" id="nwT" maxlength="160" required value="' + esc(x ? x.title : '') + '">' +
+      '<label class="field" for="nwS">Short summary (one or two sentences)</label><textarea class="input" id="nwS" rows="2" maxlength="400">' + esc(x ? x.summary : '') + '</textarea>' +
+      '<label class="field" for="nwB">The story (optional)</label><textarea class="input" id="nwB" rows="6" maxlength="12000">' + esc(x ? x.body : '') + '</textarea>' +
+      '<label class="field">Photos (up to 12)</label><div id="nwPh">' + photoRows() + '</div><div class="pic-row"><label class="btn btn-soft btn-sm">⬆ Add photos<input type="file" accept="image/*" multiple id="nwFile" hidden></label><span class="small muted" id="nwMsg"></span></div>' +
+      '<label class="check"><input type="checkbox" id="nwOk"' + (x && x.photoConsent ? ' checked' : '') + '> The people shown agreed to be photographed and shared, and a parent agreed for any child.</label>' +
+      forSelect('nwFor', x && x.audience, ['all', 'initiate']) +
+      '<label class="check"><input type="checkbox" id="nwPub"' + (x && x.status === 'published' ? ' checked' : '') + '> Published: show it on sosmn.org</label>' +
+      '<p class="error" id="nwErr"></p><div class="actions">' + (x ? '<button class="btn btn-ghost danger" id="nwDel" type="button">Remove</button>' : '') + '<button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" type="submit">Save</button></div></form>');
+    function bindPhotos() {
+      $('nwPh').querySelectorAll('[data-prm]').forEach(function (b) { b.onclick = function () { readCaps(); photos.splice(Number(b.dataset.prm), 1); $('nwPh').innerHTML = photoRows(); bindPhotos(); }; });
+    }
+    function readCaps() { $('nwPh').querySelectorAll('.nw-cap').forEach(function (c) { photos[Number(c.dataset.i)].caption = c.value; }); }
+    bindPhotos();
+    $('nwFile').onchange = function () {
+      var files = [].slice.call(this.files || []).slice(0, 12 - photos.length); if (!files.length) return;
+      readCaps(); $('nwMsg').textContent = 'Uploading ' + files.length + '…';
+      files.reduce(function (pr, f) { return pr.then(function () { return uploadPicture(f).then(function (id) { photos.push({ id: id, caption: '' }); }); }); }, Promise.resolve())
+        .then(function () { $('nwMsg').textContent = 'Uploaded.'; }, function (e) { $('nwMsg').textContent = e.message; })
+        .then(function () { $('nwPh').innerHTML = photoRows(); bindPhotos(); });
+    };
+    if ($('nwDel')) $('nwDel').onclick = function () { if (window.confirm('Remove this story?')) S.api('DELETE', '/api/admin/news/' + x.id).then(function () { closeSheet(); drawNews(); }).catch(function (e) { $('nwErr').textContent = e.message; }); };
+    $('nwF').onsubmit = function (ev) {
+      ev.preventDefault(); readCaps();
+      var b = { title: $('nwT').value, summary: $('nwS').value, body: $('nwB').value, photos: photos, photoConsent: $('nwOk').checked, audience: $('nwFor').value, status: $('nwPub').checked ? 'published' : 'draft' };
+      S.api(x ? 'PATCH' : 'POST', '/api/admin/news' + (x ? '/' + x.id : ''), b).then(function () { closeSheet(); toast('Saved.'); drawNews(); }).catch(function (e) { $('nwErr').textContent = e.message; });
+    };
+  }
+
+  /* ---------- Quotes & tips ---------- */
+  function drawQuotes(sub) {
+    loading();
+    var tips = sub === 'tips';
+    S.api('GET', '/api/admin/' + (tips ? 'tips' : 'quotes')).then(function (j) {
+      var list = tips ? j.tips : j.quotes;
+      app.innerHTML = '<div class="sec-head page-head"><h1>Quotes &amp; tips</h1><button class="btn btn-primary btn-sm" id="qtAdd" type="button">+ Add ' + (tips ? 'a tip' : 'a quote') + '</button></div>' +
+        '<div class="seg" role="group" aria-label="Show"><a href="#quotes/quotes" class="' + (tips ? '' : 'on') + '">Quotes</a><a href="#quotes/tips" class="' + (tips ? 'on' : '') + '">Tips</a></div>' +
+        '<p class="small muted">' + (tips ? 'Tips about sosmn.org and Copilot. One is explained in detail in each issue; two more appear as one-liners.' :
+          'Short quotes only (60 words at most), each with its source: the book, talk or page it comes from. The newsletter uses Sant Rajinder Singh Ji Maharaj’s quotes.') + '</p>' +
+        '<div class="card" style="margin-top:12px">' + (list.length ? list.map(function (x, i) {
+          return '<div class="ad-row"><span class="ag-main"><b>' + esc(tips ? x.title : '“' + cut(x.text, 140) + '”') + '</b><small>' + esc(tips ? (x.app === 'copilot' ? 'Copilot' : 'sosmn.org') + ' · ' + cut(x.short, 100) : x.author + ' · ' + x.source) + '</small></span>' +
+            (x.audience !== 'all' ? '<span class="tag">' + esc(FOR[x.audience]) + '</span>' : '') + (x.active ? '' : '<span class="tag">Paused</span>') + '<button class="btn btn-ghost btn-sm" data-qe="' + i + '" type="button">Edit</button></div>';
+        }).join('') : '<p class="muted">Nothing here yet.</p>') + '</div>';
+      $('qtAdd').onclick = function () { (tips ? editTip : editQuote)(null); };
+      app.querySelectorAll('[data-qe]').forEach(function (b) { b.onclick = function () { (tips ? editTip : editQuote)(list[Number(b.dataset.qe)]); }; });
+    }).catch(fail);
+  }
+  function saveItem(kind, x, b, back) {
+    S.api(x ? 'PATCH' : 'POST', '/api/admin/' + kind + (x ? '/' + x.id : ''), b).then(function () { closeSheet(); toast('Saved.'); drawQuotes(back); }).catch(function (e) { $('qErr').textContent = e.message; });
+  }
+  function delItem(kind, x, back) { if (window.confirm('Remove it? Published newsletters keep their copy.')) S.api('DELETE', '/api/admin/' + kind + '/' + x.id).then(function () { closeSheet(); drawQuotes(back); }).catch(function (e) { $('qErr').textContent = e.message; }); }
+  function editQuote(x) {
+    sheet('<h2 class="sheet-title">' + (x ? 'Edit quote' : 'New quote') + '</h2><form id="qF"><label class="field" for="qT">Quote (exactly as published)</label><textarea class="input" id="qT" rows="4" maxlength="400" required>' + esc(x ? x.text : '') + '</textarea>' +
+      '<label class="field" for="qA">Author</label><input class="input" id="qA" maxlength="120" value="' + esc(x ? x.author : 'Sant Rajinder Singh Ji Maharaj') + '">' +
+      '<label class="field" for="qS">Source (book and page, talk, or web page)</label><input class="input" id="qS" maxlength="200" required value="' + esc(x ? x.source : '') + '">' +
+      forSelect('qFor', x && x.audience) + '<label class="check"><input type="checkbox" id="qOn"' + (!x || x.active ? ' checked' : '') + '> Active: may be picked</label>' +
+      '<p class="error" id="qErr"></p><div class="actions">' + (x ? '<button class="btn btn-ghost danger" id="qDel" type="button">Remove</button>' : '') + '<button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" type="submit">Save</button></div></form>');
+    if ($('qDel')) $('qDel').onclick = function () { delItem('quotes', x, 'quotes'); };
+    $('qF').onsubmit = function (ev) { ev.preventDefault(); saveItem('quotes', x, { text: $('qT').value, author: $('qA').value, source: $('qS').value, audience: $('qFor').value, active: $('qOn').checked }, 'quotes'); };
+  }
+  function editTip(x) {
+    sheet('<h2 class="sheet-title">' + (x ? 'Edit tip' : 'New tip') + '</h2><form id="qF"><label class="field" for="tT">Title</label><input class="input" id="tT" maxlength="120" required value="' + esc(x ? x.title : '') + '">' +
+      '<label class="field" for="tS">One line</label><input class="input" id="tS" maxlength="240" required value="' + esc(x ? x.short : '') + '">' +
+      '<label class="field" for="tD">Explained in detail (when it’s the tip of the week)</label><textarea class="input" id="tD" rows="7" maxlength="3000">' + esc(x ? x.detail : '') + '</textarea>' +
+      '<div class="grid2"><div><label class="field" for="tApp">About</label><select class="input" id="tApp"><option value="site"' + (x && x.app === 'copilot' ? '' : ' selected') + '>sosmn.org</option><option value="copilot"' + (x && x.app === 'copilot' ? ' selected' : '') + '>Meditation Copilot</option></select></div>' +
+      '<div><label class="field" for="tL">Link (e.g. /calendar/ or /copilot/#timer)</label><input class="input" id="tL" maxlength="400" value="' + esc(x ? x.link : '') + '"></div></div>' +
+      '<div class="grid2"><div>' + forSelect('tFor', x && x.audience) + '</div><div><label class="field" for="tP">Order</label><input class="input" id="tP" type="number" min="0" max="10000" value="' + (x ? x.priority : 100) + '"></div></div>' +
+      '<label class="check"><input type="checkbox" id="tOn"' + (!x || x.active ? ' checked' : '') + '> Active: may be picked</label>' +
+      '<p class="error" id="qErr"></p><div class="actions">' + (x ? '<button class="btn btn-ghost danger" id="qDel" type="button">Remove</button>' : '') + '<button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" type="submit">Save</button></div></form>');
+    if ($('qDel')) $('qDel').onclick = function () { delItem('tips', x, 'tips'); };
+    $('qF').onsubmit = function (ev) { ev.preventDefault(); saveItem('tips', x, { title: $('tT').value, short: $('tS').value, detail: $('tD').value, app: $('tApp').value, link: $('tL').value.trim(), audience: $('tFor').value, priority: Number($('tP').value || 100), active: $('tOn').checked }, 'tips'); };
   }
 
   /* ---------- layout switch + start ---------- */

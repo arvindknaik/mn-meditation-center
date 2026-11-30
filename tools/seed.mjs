@@ -50,6 +50,11 @@ export function seedSQL(now = Date.now()) {
   const note = (e, who, body, share) => sql.push(`INSERT OR IGNORE INTO event_notes (id, event_id, user_id, body, share_ok, created_at, updated_at) VALUES (${q('note-' + e.eid + '-' + who.split('@')[0])}, ${q(e.eid)}, ${q(id(who))}, ${q(body)}, ${share ? 1 : 0}, ${e.st + 3 * 3600000}, ${e.st + 3 * 3600000});`);
   note(I[2], 'priya@example.com', 'Lovely first visit. The guided meditation was very calming. (made-up test note)', true);
   note(S[6], 'kim@example.com', 'Thank you for the warm welcome. (made-up test note)', false);
+  // v0.24: a communications team member, a featured event a month ahead (Save the date) and a published news story, all made up
+  sql.push(`INSERT OR IGNORE INTO staff (email, role, added_by, added_at) VALUES ('comms@example.com', 'comms', 'owner@example.com', ${now});`);
+  const FEST = ev('Made-up Peace Fest', 'festival', -30, 'all', 5);
+  sql.push(`UPDATE events SET is_hero = 1, description = 'A made-up day of meditation, music and vegetarian food for testing.' WHERE id = ${q(FEST.eid)};`);
+  sql.push(`INSERT OR IGNORE INTO news (id, title, summary, body, photos, photo_consent, audience, status, published_at, created_by, created_at, updated_at) VALUES ('news-seed-1', 'Made-up family picnic', 'Thirty made-up people enjoyed a test picnic.', 'A short made-up story for testing.\n\nSecond paragraph.', '[]', 0, 'all', 'published', ${now - 3 * DAY}, ${q(id('owner@example.com'))}, ${now - 3 * DAY}, ${now - 3 * DAY});`);
   sql.push(`INSERT OR IGNORE INTO feedback (id, user_id, kind, body, version, platform, created_at) VALUES ('seed-sug-1', ${q(id('mark@example.com'))}, 'suggestion', 'A reminder before satsang would help. (made-up)', '0.23.0', 'Android', ${now - 2 * DAY});`);
   // Library (v0.20): made-up approved items so Learn and the reading challenges have something to show
   const lib = (id, kind, title, url, extra = '') => sql.push(`INSERT OR IGNORE INTO library (id, kind, title, author, url, summary, chapters, status, priority, created_at, updated_at) VALUES (${q(id)}, ${q(kind)}, ${q(title)}, 'Test Author', ${q(url)}, ${q('Made-up item for testing. ' + extra)}, ${kind === 'book' ? 6 : 0}, 'approved', 10, ${now}, ${now});`);

@@ -876,3 +876,8 @@ button.next-sit { background: none; border: 0; width: 100%; cursor: pointer; fon
 a.goal-link { display: block; color: inherit; text-decoration: none; }
 .ch-intro { display: flex; gap: 14px; align-items: center; }
 .ch-intro .lotus { font-size: 34px; }
+/* v0.24: link to the weekly newsletter on Today */
+.nl-home { display: flex; gap: 12px; align-items: center; text-decoration: none; color: inherit; padding: 14px 16px; }
+.nl-home > span:first-child { font-size: 1.6rem; }
+.nl-home > span:last-child { display: flex; flex-direction: column; }
+.nl-home small { color: var(--muted); }

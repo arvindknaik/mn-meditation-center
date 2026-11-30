@@ -546,9 +546,25 @@
     };
   }
 
+  /* ---------- News: recent stories posted from admin (v0.24), above the archive ---------- */
+  function loadLiveNews() {
+    var box = $('liveNews'); if (!box) return;
+    S.api('GET', '/api/news').then(function (j) {
+      var list = (j.news || []).slice(0, 12); if (!list.length) { box.innerHTML = ''; return; }
+      var para = function (t) { return String(t || '').split(/\n{2,}/).map(function (p) { return '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>'; }).join(''); };
+      box.innerHTML = '<section class="year live-news"><h2 class="year-h">Latest from the center</h2>' + list.map(function (n) {
+        var ph = (n.photos || []).slice(0, 8).map(function (p) { var u = S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(p.id);
+          return '<a href="' + u + '" target="_blank" rel="noopener"><img src="' + u + '?size=thumb" alt="' + esc(p.caption || n.title) + '" loading="lazy"></a>'; }).join('');
+        return '<article class="nl-story card" id="n-' + esc(n.id) + '"><p class="meta small muted">' + esc(fmt(n.publishedAt, { month: 'long', day: 'numeric', year: 'numeric' })) + '</p><h3>' + esc(n.title) + '</h3>' +
+          (n.summary ? '<p>' + esc(n.summary) + '</p>' : '') + (ph ? '<div class="nl-photos">' + ph + '</div>' : '') + (n.body ? '<details><summary>Read the story</summary>' + para(n.body) + '</details>' : '') + '</article>';
+      }).join('') + '</section>';
+    }).catch(function () { box.innerHTML = ''; });
+  }
+
   /* ---------- start ---------- */
   document.querySelectorAll('[data-this-year]').forEach(function (s) { s.textContent = new Date().getFullYear(); });
   document.querySelectorAll('[data-nav="' + page + '"]').forEach(function (a) { a.setAttribute('aria-current', 'page'); });
+  if (page === 'newsletter-archive') document.querySelectorAll('[data-nav="newsletter"]').forEach(function (a) { a.setAttribute('aria-current', 'page'); });
   if (page === 'event') document.querySelectorAll('[data-nav="calendar"]').forEach(function (a) { a.setAttribute('aria-current', 'page'); });
   layoutSwitch();
   paintAccount();
@@ -558,5 +574,6 @@
     else if (page === 'calendar') loadCalendar();
     else if (page === 'event') loadEvent();
     else if (page === 'checkin') loadCheckin();
+    else if (page === 'news') loadLiveNews();
   });
 })();

@@ -18,8 +18,17 @@
   var ICON = { quote: '💭', article: '📰', book: '📖', chapter: '📖', video: '▶️' };
   var UNIT = { quote: ['quote', 'quotes'], article: ['article', 'articles'], book: ['chapter', 'chapters'], video: ['talk', 'talks'], quiz: ['quiz', 'quizzes'] };
 
+  // v0.24: a book cover or video picture that doesn't load (a web page link, a missing cover) shows 📖 / 🎬 instead of a broken image
+  document.addEventListener('error', function (e) {
+    var im = e.target; if (!im || im.tagName !== 'IMG' || !/\b(lib-thumb|book-cover|vid-thumb)\b/.test(im.className)) return;
+    if (/book-cover/.test(im.className)) { im.remove(); return; }
+    var s = document.createElement('span'); s.className = 'ti'; s.setAttribute('aria-hidden', 'true'); s.textContent = /vid-thumb/.test(im.className) ? '🎬' : '📖'; im.replaceWith(s);
+  }, true);
+
   /* ---------- the center's Library ---------- */
-  function items(kind) { var l = (MC.store.get(LIB_KEY, null) || {}).items || []; return kind ? l.filter(function (x) { return x.kind === kind; }) : l; }
+  // "For" set by the center: initiates-only items show only to initiates; not-yet-initiated items only to seekers
+  function forMe(x) { var a = x.audience || 'all', init = !!(MC.isInitiated && MC.isInitiated()); return a === 'all' || (a === 'initiate' ? init : !init); }
+  function items(kind) { var l = ((MC.store.get(LIB_KEY, null) || {}).items || []).filter(forMe); return kind ? l.filter(function (x) { return x.kind === kind; }) : l; }
   function item(id) { return items().filter(function (x) { return x.id === id; })[0] || null; }
   function load(force) {
     if (!(MC.events && MC.events.enabled()) || (!force && Date.now() - libAt < 10 * 60000)) return Promise.resolve(items());

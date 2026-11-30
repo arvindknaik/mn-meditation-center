@@ -19,6 +19,10 @@ database_id = "06f08984-06fa-49cf-9277-88dc293f584f"
 [observability]
 enabled = true
 
+# Thursdays 14:00 UTC (8 or 9 am in Minneapolis): make next week's newsletter drafts (api/src/newsletter.js)
+[triggers]
+crons = ["0 14 * * 4"]
+
 # ---------- TEST: https://meditation-copilot-api-test.aknaik.workers.dev ----------
 # One-time set-up (see docs/DEV-PROCESS.md → "Test environment"):
 #   npx wrangler d1 create meditation-copilot-test       → paste the database_id below
@@ -36,3 +40,5 @@ database_name = "meditation-copilot-test"
 database_id = "1e31da62-9e31-42c2-848c-d5efbc7a7f3d"
 [env.test.observability]
 enabled = true
+[env.test.triggers]
+crons = ["0 14 * * 4"]

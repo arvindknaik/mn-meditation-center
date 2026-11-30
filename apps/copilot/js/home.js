@@ -94,6 +94,8 @@
     $('thought').innerHTML = '<span class="small muted" style="font-style:normal;font-family:var(--sans);display:block;margin-bottom:6px">Quote of the day</span>' +
       '\u201C' + MC.esc(q.text) + '\u201D<cite>\u2014 ' + MC.esc(who) + (q.source ? ', <i>' + MC.esc(q.source) + '</i>' : '') + '</cite>' +
       (MC.library ? '<div class="thought-foot">' + MC.library.quoteButton(MC.toISO(t)) + '</div>' : '');
+    // v0.24: the weekly newsletter on sosmn.org (initiates open their own edition; the server checks)
+    var nl = $('nlCard'); if (nl) nl.href = MC.siteUrl('/newsletter/' + (MC.isInitiated && MC.isInitiated() ? '?v=initiate' : ''));
   }
 
   // Approved quotes (js/quotes.js) mixed with the app's own reflections (author unknown), one per day.

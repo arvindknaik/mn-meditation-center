@@ -31,3 +31,17 @@ test('[library] items are checked before they are saved or approved', () => {
   assert.doesNotThrow(() => checkApproval({ kind: 'book', status: 'approved', chapters: 12 }));
   assert.equal(libraryOut({ id: 'a', kind: 'book', title: 'T', status: 'draft' }).status, undefined, 'status only shown to admins');
 });
+
+test('library items carry a "For" audience; the v0.24 draft quizzes are complete', async () => {
+  assert.equal(validateLibrary({ kind: 'quiz', title: 'Q', audience: 'initiate' }).audience, 'initiate');
+  assert.throws(() => validateLibrary({ kind: 'quiz', title: 'Q', audience: 'members' }), /For/);
+  assert.equal(libraryOut({ id: 'a', kind: 'article', title: 'A' }).audience, 'all');
+  const fs = await import('node:fs');
+  const Q = JSON.parse(fs.readFileSync(new URL('../../content/quizzes-v024.json', import.meta.url), 'utf8')).quizzes;
+  assert.deepEqual(Q.map((z) => z.audience), ['all', 'initiate', 'initiate', 'initiate', 'initiate']);
+  for (const z of Q) {
+    assert.equal(z.questions.length, 10, z.id);
+    for (const x of z.questions) { assert.ok(x.source && x.explain, x.q); assert.ok(x.answer < x.options.length && x.options.length <= 4, x.q); }
+    assert.doesNotThrow(() => checkApproval({ kind: 'quiz', status: 'approved', pass_mark: 8, quiz: JSON.stringify({ questions: z.questions }) }), z.id);
+  }
+});

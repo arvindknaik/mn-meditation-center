@@ -138,6 +138,7 @@ function buildIndex() {
   </div>
 </section>
 <div class="wrap">
+  <div id="liveNews"></div>
   <p class="count" id="count" aria-live="polite">${items.length} articles</p>
   ${groups}
   <p class="empty" id="empty" hidden>No articles match your search.</p>
@@ -231,6 +232,8 @@ P.head = render(part('head'), { layout_boot: P.layout_boot });
   }
 })(SITE_SRC);
 
+fs.copyFileSync(path.join(ROOT, 'apps/admin/js/qrcode.js'), path.join(OUT, 'js/qrcode.js'));   // printable newsletter: QR to the online issue
+
 // Meditation Copilot at /copilot/
 const CP = path.join(OUT, 'copilot');
 copyDir(path.join(ROOT, 'apps/copilot'), CP);
@@ -260,7 +263,7 @@ write(OUT, '_headers', `/news/media/*
   Cache-Control: public, max-age=300
 `);
 write(OUT, 'robots.txt', env.robots ? `User-agent: *\nAllow: /\nDisallow: /checkin/\nSitemap: ${SITE}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n');
-const urls = ['/', '/calendar/', '/news/', '/about/', '/privacy/', '/whats-new/', ...arts.map((x) => `/news/${x.slug}/`)];
+const urls = ['/', '/calendar/', '/newsletter/', '/newsletter/archive/', '/news/', '/about/', '/privacy/', '/whats-new/', ...arts.map((x) => `/news/${x.slug}/`)];
 write(OUT, 'sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>\n`).join('') + '</urlset>\n');
 const info = { version: ver.version, build: ver.build, buildId, label: versionLabel, env: ENV, center: CENTER_ID, commit, builtAt: new Date().toISOString() };
 write(OUT, 'build-info.json', JSON.stringify(info, null, 1));
@@ -271,6 +274,7 @@ copyDir(path.join(ROOT, 'apps/admin'), OUT_ADMIN);
 fs.copyFileSync(path.join(SITE_SRC, 'css/site.css'), path.join(OUT_ADMIN, 'css/site.css'));
 write(OUT_ADMIN, 'js/auth.js', applyEnv(fs.readFileSync(path.join(SITE_SRC, 'js/auth.js'), 'utf8')));
 fs.copyFileSync(path.join(SITE_SRC, 'js/types.js'), path.join(OUT_ADMIN, 'js/types.js'));
+fs.copyFileSync(path.join(SITE_SRC, 'js/newsletter.js'), path.join(OUT_ADMIN, 'js/newsletter.js'));   // newsletter preview
 copyDir(path.join(SITE_SRC, 'img'), path.join(OUT_ADMIN, 'img'));
 for (const f of ['index.html']) { const p = path.join(OUT_ADMIN, f); fs.writeFileSync(p, render(fs.readFileSync(p, 'utf8'))); }
 write(OUT_ADMIN, 'js/admin.js', applyEnv(fs.readFileSync(path.join(OUT_ADMIN, 'js/admin.js'), 'utf8')));

@@ -16,6 +16,8 @@
  * with Google / Microsoft, then issue our own signed session token (30 days). No passwords stored.
  */
 
+import { newsletterRoutes, weeklyDrafts, COMMS_ROLES } from './newsletter.js';
+
 const SESSION_DAYS = 30;
 const STAFF_SESSION_HOURS = 12;   // admins and hosts sign in again after 12 hours
 const MS_ISSUER = 'https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0'; // personal accounts
@@ -31,8 +33,8 @@ export default {
       return json(request, env, { error: status === 500 ? 'Server error' : e.message }, status);
     }
   },
-  // Cron trigger — email reminders arrive in the next phase (B5)
-  async scheduled(event, env, ctx) {}
+  // Cron trigger (Thursdays, see wrangler.toml): next week's newsletter drafts. Email reminders arrive in a later phase.
+  async scheduled(event, env, ctx) { ctx.waitUntil(weeklyDrafts(env, H).catch((e) => console.error('newsletter cron', e && e.stack || e))); }
 };
 
 /* ---------------- helpers ---------------- */
@@ -125,6 +127,7 @@ async function requireRole(request, env, roles, msg) {
 }
 const requireAdmin = (request, env) => requireRole(request, env, ADMIN_ROLES, 'Admins only');
 const requireStaff = (request, env) => requireRole(request, env, STAFF_ROLES, 'Admins and hosts only');
+const requireComms = (request, env) => requireRole(request, env, COMMS_ROLES, 'Communications team and admins only');
 const requireOwner = (request, env) => requireRole(request, env, ['owner'], 'Only the owner can change the team');
 
 /* ---- verify identity with Google / Microsoft ---- */
@@ -189,7 +192,7 @@ async function requireMember(request, env, db) {
 function canAttend(e, u, admin) { return levelsFor(u, admin).includes(e.access || 'public'); }
 async function meOf(s, u, env) {
   const role = await roleOf(env, s.email);
-  return { id: s.uid, email: s.email, name: (u && u.name) || s.name, role: role || null, isAdmin: ADMIN_ROLES.includes(role), isStaff: STAFF_ROLES.includes(role),
+  return { id: s.uid, email: s.email, name: (u && u.name) || s.name, role: role || null, isAdmin: ADMIN_ROLES.includes(role), isStaff: STAFF_ROLES.includes(role), isComms: COMMS_ROLES.includes(role),
     category: (u && u.category) || 'seeker', blocked: !!(u && u.blocked_at),
     initiateConfirmed: !!(u && u.initiate_confirmed_at), initiateRevoked: !!(u && u.initiate_revoked_at) };
 }
@@ -519,6 +522,7 @@ function validateLibrary(b, partial) {
     o.topics = [...new Set(t)].slice(0, 3).join(',');
   }
   if (b.pinned !== undefined) o.pinned = b.pinned ? 1 : 0;
+  if (b.audience !== undefined) { if (!['all', 'seeker', 'initiate'].includes(b.audience)) throw bad('“For” must be everyone, not yet initiated, or initiates only'); o.audience = b.audience; }
   if (b.quiz !== undefined) o.quiz = JSON.stringify(validateQuiz(b.quiz));
   if (b.passMark !== undefined) o.pass_mark = int(b.passMark, 1, 20, 'Pass mark');
   if (b.retryMinutes !== undefined) o.retry_minutes = int(b.retryMinutes, 0, 1440, 'Minutes before trying again');
@@ -539,7 +543,7 @@ function libraryOut(r, admin, stats) {
   let quiz = null; if (r.kind === 'quiz') { try { quiz = JSON.parse(r.quiz || '{}'); } catch { quiz = { questions: [] }; } }
   const o = { id: r.id, kind: r.kind, title: r.title, author: r.author || '', url: r.url || '', summary: r.summary || '', image: r.image || '',
     isbn: r.isbn || '', chapters: r.chapters || 0, minutes: r.minutes || 0, priority: r.priority, updatedAt: r.updated_at,
-    body: r.body || '', icon: r.icon || '', topics: String(r.topics || '').split(',').filter(Boolean), pinned: !!r.pinned };
+    body: r.body || '', icon: r.icon || '', topics: String(r.topics || '').split(',').filter(Boolean), pinned: !!r.pinned, audience: r.audience || 'all' };
   if (quiz) { o.quiz = admin ? quiz : { questions: quiz.questions || [], related: quiz.related || [] }; o.passMark = r.pass_mark || 8; o.retryMinutes = r.retry_minutes ?? 10; }
   if (admin) { o.status = r.status; o.stats = stats || { open: 0, done: 0, pass: 0 }; }
   return o;
@@ -583,7 +587,7 @@ async function lookupBook(input) {
   const q = ref.isbn ? 'isbn:' + ref.isbn : 'intitle:' + ref.title;
   let found = fromGoogleBooks(await get('https://www.googleapis.com/books/v1/volumes?maxResults=1&q=' + encodeURIComponent(q)));
   if (!found) found = fromOpenLibrary(await get('https://openlibrary.org/search.json?limit=1&' + (ref.isbn ? 'isbn=' + ref.isbn : 'title=' + encodeURIComponent(ref.title))));
-  if (found && !found.image && (found.isbn || ref.isbn)) found.image = 'https://covers.openlibrary.org/b/isbn/' + (found.isbn || ref.isbn) + '-M.jpg';
+  if (found && !found.image && (found.isbn || ref.isbn)) found.image = 'https://covers.openlibrary.org/b/isbn/' + (found.isbn || ref.isbn) + '-M.jpg?default=false';   // 404 (not a blank picture) when there's no cover
   return { ref, found };
 }
 const code4 = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
@@ -1178,12 +1182,12 @@ async function handle(request, env) {
 
   // Flyer: upload once, then attach to the event (or this and following).  Body: { mime, full, thumb } base64 (resized on the phone).
   if (path === '/api/admin/flyers' && request.method === 'POST') {
-    const s = await requireAdmin(request, env);
+    const s = await requireComms(request, env);   // flyers, book covers, news photos
     const b = await body(request);
-    if (!['image/jpeg', 'image/png'].includes(b.mime)) throw bad('Flyers must be JPG or PNG images');
+    if (!['image/jpeg', 'image/png'].includes(b.mime)) throw bad('Pictures must be JPG or PNG images');
     const full = b64urlDecode(esc(b.full)), thumb = b64urlDecode(esc(b.thumb));
     if (full.length < 100 || thumb.length < 100) throw bad('The image could not be read');
-    if (full.length > 900000) throw bad('The flyer image is too large (max 900 KB after resizing)');
+    if (full.length > 900000) throw bad('The picture is too large (max 900 KB after resizing)');
     const id = crypto.randomUUID();
     await db.prepare('INSERT INTO flyers (id, mime, full, thumb, bytes, created_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
       .bind(id, b.mime, full.buffer, thumb.buffer, full.length, s.uid, now()).run();
@@ -1409,19 +1413,19 @@ async function handle(request, env) {
     return J({ ok: true });
   }
   if (path === '/api/admin/library' && request.method === 'GET') {
-    await requireAdmin(request, env);
+    await requireComms(request, env);
     const rows = (await db.prepare('SELECT * FROM library ORDER BY kind, pinned DESC, priority, created_at').all()).results;
     const st = {}; (await db.prepare('SELECT item_id, action, SUM(n) AS n FROM library_stats GROUP BY item_id, action').all()).results
       .forEach((x) => { (st[x.item_id] = st[x.item_id] || { open: 0, done: 0, pass: 0 })[x.action] = x.n; });
     return J({ items: rows.map((r) => libraryOut(r, true, st[r.id])), topics: TOPICS });
   }
   if (path === '/api/admin/library/lookup' && request.method === 'POST') {
-    await requireAdmin(request, env);
+    await requireComms(request, env);
     const b = await body(request);
     return J(await lookupBook(b.query || b.url || b.isbn || b.title));
   }
   if ((path === '/api/admin/library' && request.method === 'POST') || ((m = /^\/api\/admin\/library\/([\w-]+)$/.exec(path)) && request.method === 'PATCH')) {
-    const s = await requireAdmin(request, env);
+    const s = await requireComms(request, env);
     const b = await body(request), t = now(), patch = request.method === 'PATCH';
     if (patch) {
       const cur = await db.prepare('SELECT * FROM library WHERE id = ?1').bind(m[1]).first();
@@ -1434,14 +1438,14 @@ async function handle(request, env) {
     }
     const c = validateLibrary(b), id = crypto.randomUUID(); checkApproval({ chapters: 0, url: '', ...c });
     await db.prepare(`INSERT INTO library (id, kind, title, author, url, summary, image, isbn, chapters, minutes, status, priority, created_by, created_at, updated_at,
-      body, icon, topics, pinned, quiz, pass_mark, retry_minutes)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)`).bind(id, c.kind, c.title, c.author || '', c.url || '', c.summary || '', c.image || '', c.isbn || '',
-      c.chapters || 0, c.minutes || 0, c.status || 'draft', c.priority ?? 100, s.uid, t, c.body || '', c.icon || '', c.topics || '', c.pinned || 0, c.quiz || '', c.pass_mark || 8, c.retry_minutes ?? 10).run();
+      body, icon, topics, pinned, quiz, pass_mark, retry_minutes, audience)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)`).bind(id, c.kind, c.title, c.author || '', c.url || '', c.summary || '', c.image || '', c.isbn || '',
+      c.chapters || 0, c.minutes || 0, c.status || 'draft', c.priority ?? 100, s.uid, t, c.body || '', c.icon || '', c.topics || '', c.pinned || 0, c.quiz || '', c.pass_mark || 8, c.retry_minutes ?? 10, c.audience || 'all').run();
     await logAdmin(env, s, 'library_create', id, c.title);
     return J({ item: libraryOut(await db.prepare('SELECT * FROM library WHERE id = ?1').bind(id).first(), true) }, 201);
   }
   if ((m = /^\/api\/admin\/library\/([\w-]+)$/.exec(path)) && request.method === 'DELETE') {
-    const s = await requireAdmin(request, env);
+    const s = await requireComms(request, env);
     await db.prepare('DELETE FROM library WHERE id = ?1').bind(m[1]).run();
     await logAdmin(env, s, 'library_delete', m[1]);
     return J({ ok: true });
@@ -1709,7 +1713,7 @@ async function handle(request, env) {
     const b = await body(request);
     const email = esc(b.email).trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('Please enter a valid email address.');
-    if (!['admin', 'host'].includes(b.role)) throw bad('Role must be admin or host');
+    if (!['admin', 'host', 'comms'].includes(b.role)) throw bad('Role must be admin, host or comms (communications)');
     if ((await roleOf(env, email)) === 'owner') throw bad('That person is already an owner.');
     await db.prepare(`INSERT INTO staff (email, role, added_by, added_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(email) DO UPDATE SET role = ?2, added_by = ?3, added_at = ?4`).bind(email, b.role, s.uid, now()).run();
     await logAdmin(env, s, 'team_add', email, b.role);
@@ -1738,8 +1742,14 @@ async function handle(request, env) {
     return J({ ok: true });
   }
 
+  // v0.24: newsletter, news posts, quotes and tips (api/src/newsletter.js)
+  const nl = await newsletterRoutes(request, env, path, url, J, H);
+  if (nl) return nl;
+
   throw new HttpError(404, 'Not found');
 }
+// Helpers shared with api/src/newsletter.js
+const H = { bad, HttpError, body, now, str, requireUser, readSession, roleOf, loadUser, logAdmin, centerDay, centerDayStart, youtubeId };
 
 // For unit tests (tests/unit). Not used by the Worker runtime.
 export { calcJourney, calcStage, calcStatus, validateChallenge, challengeOut, validateEvent, centerDayStart, windowFor, validateLibrary, validateQuiz, checkApproval, libraryOut, TOPICS, bookRef, fromGoogleBooks, fromOpenLibrary };

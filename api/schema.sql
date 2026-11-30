@@ -157,3 +157,15 @@ CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at);
 
 INSERT OR IGNORE INTO centers (id, name, timezone, address)
 VALUES ('mpls', 'Minneapolis Center', 'America/Chicago', NULL);
+
+-- ---------- v0.24 (migrations 0015–0016): library "For", communications role, quotes, tips, news, newsletter ----------
+-- library.audience TEXT NOT NULL DEFAULT 'all' CHECK (audience IN ('all', 'seeker', 'initiate'))
+-- staff.role now also allows 'comms' (newsletter, news, quotes, tips, library)
+CREATE TABLE IF NOT EXISTS quotes (id TEXT PRIMARY KEY, text TEXT NOT NULL, author TEXT NOT NULL DEFAULT 'Sant Rajinder Singh Ji Maharaj', source TEXT NOT NULL,
+  audience TEXT NOT NULL DEFAULT 'all', active INTEGER NOT NULL DEFAULT 1, created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS tips (id TEXT PRIMARY KEY, title TEXT NOT NULL, short TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', app TEXT NOT NULL DEFAULT 'site', link TEXT NOT NULL DEFAULT '',
+  audience TEXT NOT NULL DEFAULT 'all', active INTEGER NOT NULL DEFAULT 1, priority INTEGER NOT NULL DEFAULT 100, created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS news (id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', event_id TEXT, photos TEXT NOT NULL DEFAULT '[]',
+  photo_consent INTEGER NOT NULL DEFAULT 0, audience TEXT NOT NULL DEFAULT 'all', status TEXT NOT NULL DEFAULT 'draft', published_at INTEGER, created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS newsletters (id TEXT PRIMARY KEY, week TEXT NOT NULL, version TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'draft',
+  plan TEXT NOT NULL DEFAULT '{}', content TEXT, published_at INTEGER, created_by TEXT, updated_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, UNIQUE (week, version));

@@ -107,7 +107,7 @@ test('[library] knowledge: Learn articles moved in, quizzes arrive as drafts, an
   assert.ok(art && art.kind === 'article' && art.body.length > 100, 'built-in Learn articles are now in the library, same id');
   assert.ok(!pub.some((x) => x.kind === 'quiz' && x.id !== 'q-center'), 'quizzes start as drafts (the made-up test data approves one)');
   const all = (await c.call('GET', '/api/admin/library', owner)).items, qz = all.filter((x) => x.kind === 'quiz');
-  assert.equal(qz.length, 11); assert.ok(qz.every((x) => x.quiz.questions.length === 10));
+  assert.equal(qz.length, 16, '11 from v0.22 and 5 from v0.24'); assert.deepEqual(qz.filter((x) => x.audience === 'initiate').map((x) => x.id).sort(), ['q-darshan', 'q-kirpal', 'q-lisle', 'q-sawan']); assert.ok(qz.every((x) => x.quiz.questions.length === 10));
   assert.equal((await c.call('PATCH', '/api/admin/library/q-benefits', owner, { status: 'approved', retryMinutes: 1 })).status, 200);
   pub = (await c.call('GET', '/api/library')).items;
   const q = pub.find((x) => x.id === 'q-benefits'); assert.equal(q.retryMinutes, 1); assert.equal(q.quiz.questions.length, 10); assert.equal(q.quiz.reviewNote, undefined);
@@ -199,4 +199,60 @@ test('[calendar] v0.24: the next and previous event around a window (for "Show m
   if (j.next) assert.ok(j.next > t + 2 * D, 'next is after the window');
   const none = await c.call('GET', '/api/events?from=' + (t - D) + '&to=' + (t + 2 * D));
   assert.ok(!('next' in none), 'only when asked');
+});
+
+test('[newsletter] v0.24: comms role, quotes, news with photo consent, weekly drafts in two versions, publish and archive', async () => {
+  // Communications role: Library and newsletter yes; people no
+  assert.equal((await c.call('POST', '/api/admin/staff', owner, { email: 'comms@example.com', role: 'comms' })).status, 200);
+  const comms = await c.login('comms@example.com', 'Comms Test');
+  assert.equal((await c.call('GET', '/api/me', comms)).user.isComms, true);
+  assert.equal((await c.call('GET', '/api/admin/library', comms)).status, 200);
+  assert.equal((await c.call('GET', '/api/admin/journey', comms)).status, 403);
+  assert.equal((await c.call('GET', '/api/admin/newsletters', seeker)).status, 403);
+
+  // Quotes: seeded from Copilot, and every quote needs its source
+  assert.ok((await c.call('GET', '/api/admin/quotes', comms)).quotes.length >= 20);
+  assert.equal((await c.call('POST', '/api/admin/quotes', comms, { text: 'A made-up test quote.' })).status, 400);
+  assert.equal((await c.call('POST', '/api/admin/quotes', comms, { text: 'A made-up test quote.', source: 'Test book, p. 1' })).status, 201);
+  assert.ok((await c.call('GET', '/api/admin/tips', comms)).tips.length >= 10);
+
+  // News: photos need the consent tick before publishing
+  const photo = (await c.call('POST', '/api/admin/flyers', comms, { mime: 'image/png', full: 'A'.repeat(200), thumb: 'A'.repeat(200) })).flyerId;
+  const n = (await c.call('POST', '/api/admin/news', comms, { title: 'Made-up family picnic', summary: 'Test story.', photos: [{ id: photo, caption: 'Picnic' }] })).item;
+  assert.equal((await c.call('PATCH', '/api/admin/news/' + n.id, comms, { status: 'published' })).status, 400);
+  assert.equal((await c.call('PATCH', '/api/admin/news/' + n.id, comms, { status: 'published', photoConsent: true })).status, 200);
+  assert.equal((await c.call('GET', '/api/news')).news[0].photos.length, 1);
+
+  // Drafts for next week, both versions
+  const list = await c.call('GET', '/api/admin/newsletters', comms);
+  const week = list.nextWeek;
+  assert.equal((await c.call('POST', '/api/admin/newsletters', comms, { week: '2026-12-02' })).status, 400, 'must be a Monday');
+  assert.equal((await c.call('POST', '/api/admin/newsletters', comms, { week })).status, 201);
+  const mine = (await c.call('GET', '/api/admin/newsletters', comms)).newsletters.filter((x) => x.week === week);
+  assert.deepEqual(mine.map((x) => x.version).sort(), ['all', 'initiate']);
+  const all = mine.find((x) => x.version === 'all'), ini = mine.find((x) => x.version === 'initiate');
+  const d = (await c.call('GET', '/api/admin/newsletters/' + all.id, comms)).newsletter;
+  assert.ok(d.plan.quote && d.plan.tipMain, 'a quote and a featured tip are picked'); assert.equal(d.preview.intros.length, 3);
+  assert.ok(d.preview.news.some((x) => x.id === n.id), 'recent news is included');
+  assert.equal((await c.call('PATCH', '/api/admin/newsletters/' + all.id, comms, { plan: { ...d.plan, note: { title: 'From the center', body: 'Welcome!' } } })).status, 200);
+
+  // Publish; readers see it; the initiates' edition is only for initiates
+  assert.equal((await c.call('GET', '/api/newsletter')).issue, null);
+  assert.equal((await c.call('POST', `/api/admin/newsletters/${all.id}/publish`, comms)).status, 200);
+  const pub = (await c.call('GET', '/api/newsletter')).issue;
+  assert.equal(pub.content.note.body, 'Welcome!'); assert.equal(pub.content.quote.author, 'Sant Rajinder Singh Ji Maharaj'); assert.ok(pub.content.quote.source);
+  assert.equal((await c.call('PATCH', '/api/admin/newsletters/' + all.id, comms, { title: 'x' })).status, 400, 'published issues are locked');
+  await c.call('POST', `/api/admin/newsletters/${ini.id}/publish`, comms);
+  const kim = await c.login('kim@example.com', 'Kim Test');
+  assert.equal((await c.call('GET', '/api/newsletter?version=initiate', seeker)).status, 403);
+  assert.equal((await c.call('GET', '/api/newsletter/' + ini.id)).status, 403);
+  assert.equal((await c.call('GET', '/api/newsletter?version=initiate', kim)).issue.id, ini.id);
+  assert.equal((await c.call('GET', '/api/newsletter/archive')).issues.length, 1);
+  assert.equal((await c.call('POST', '/api/newsletter/hit', null, { id: all.id })).ok, true);
+
+  // No repeats: the following week picks a different quote
+  const w2 = new Date(Date.parse(week + 'T12:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
+  await c.call('POST', '/api/admin/newsletters', comms, { week: w2 });
+  const a2 = (await c.call('GET', '/api/admin/newsletters', comms)).newsletters.find((x) => x.week === w2 && x.version === 'all');
+  assert.notEqual((await c.call('GET', '/api/admin/newsletters/' + a2.id, comms)).newsletter.plan.quote, d.plan.quote);
 });

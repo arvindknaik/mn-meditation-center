@@ -328,3 +328,38 @@ test('[challenges] "Create your own" uses the same kind of sheet (Amrit Vela)', 
     await shot(p, 'copilot-challenges-list-phone'); assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-own').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
+
+test('[newsletter] comms team: make drafts, write a note, publish; readers see it on sosmn.org and in Copilot', async () => {
+  const { p, ctx, errors } = await page(DESKTOP);
+  p.on('dialog', (d) => d.accept());
+  try {
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.fill('#tEmail', 'comms@example.com'); await p.click('#tBtn');
+    await p.waitForFunction(() => /Weekly issues/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    const tabs = await p.$$eval('#admNav a', (a) => a.map((x) => x.textContent));
+    assert.deepEqual(tabs, ['Newsletter', 'News', 'Quotes & tips', 'Library'], 'communications sees only its tabs');
+    await p.click('#nlNext'); await p.waitForSelector('a.ad-row[href^="#nl/"]', { timeout: 15000 });
+    await p.click('a.ad-row[href^="#nl/"] >> text=/^Week of/'); await p.waitForSelector('#nlF', { timeout: 15000 });
+    assert.ok(await p.$('.nl-preview .nl-intros img[src*="sant-rajinder"]'), 'Who we are with Maharaj Ji’s picture');
+    assert.match(await p.textContent('.nl-preview'), /Made-up Peace Fest/, 'Save the date: featured event a month ahead');
+    assert.match(await p.textContent('.nl-preview'), /Made-up family picnic/, 'recent news');
+    await p.fill('#nlNoteT', 'From the center'); await p.fill('#nlNoteB', 'Welcome to our **first** newsletter! (made-up)');
+    await p.click('#nlF button[type=submit]'); await p.waitForFunction(() => /first newsletter/.test(document.querySelector('.nl-preview .nl-note')?.textContent || ''), null, { timeout: 15000 });
+    await shot(p, 'admin-newsletter-editor-desktop');
+    await p.click('#nlPub'); await p.waitForSelector('#nlUnpub', { timeout: 15000 });
+    await p.goto(ADMIN + '/#quotes/tips'); await p.waitForFunction(() => /Set your daily sitting time/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-admin-newsletter').catch(() => {}); throw e; } finally { await ctx.close(); }
+
+  const r = await page(PHONE);
+  try {
+    await r.p.goto(SITE + '/newsletter/', { waitUntil: 'networkidle' }); await r.p.waitForSelector('.nl-note', { timeout: 15000 });
+    assert.match(await r.p.textContent('.nl-note'), /first newsletter/);
+    assert.ok(await r.p.$('.nl-quote cite'), 'the quote shows its source');
+    assert.equal(await r.p.$('.nl-tabs'), null, 'no initiates’ tab for visitors');
+    await shot(r.p, 'site-newsletter-phone');
+    await r.p.goto(SITE + '/newsletter/archive/', { waitUntil: 'networkidle' }); await r.p.waitForSelector('.nl-arch', { timeout: 15000 });
+    await r.p.goto(SITE + '/news/', { waitUntil: 'networkidle' }); await r.p.waitForFunction(() => /Made-up family picnic/.test(document.getElementById('liveNews')?.textContent || ''), null, { timeout: 15000 });
+    assert.deepEqual(r.errors, []);
+  } catch (e) { await shot(r.p, 'FAILED-site-newsletter').catch(() => {}); throw e; } finally { await r.ctx.close(); }
+});
