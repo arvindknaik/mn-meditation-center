@@ -1,12 +1,12 @@
-# Test report — v0.27-b1 — ✅ passed
+# Test report — v0.27-b2 — ✅ passed
 
-Dec 1, 2026, 5:15 PM · commit 24d63f5 · suites: unit, api, e2e
+Dec 1, 2026, 5:28 PM · commit 4aec630 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
 | unit | 24 | 0 | 5 s |
-| api | 20 | 0 | 55 s |
-| e2e | 17 | 0 | 206 s |
+| api | 20 | 0 | 58 s |
+| e2e | 17 | 0 | 227 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
