@@ -193,3 +193,5 @@
 /youth-family-meditation/youth-family-meditation-camp-2020/ /news/youth-family-meditation-camp-2020/ 301
 /youth-family-meditation/youth-family-meditation-camp-2020 /news/youth-family-meditation-camp-2020/ 301
 /wp/* /:splat 301
+/seva-portal /seva/ 301
+/seva-portal/ /seva/ 301

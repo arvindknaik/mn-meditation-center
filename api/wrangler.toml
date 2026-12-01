@@ -32,6 +32,8 @@ crons = ["0 14 * * 4"]
 name = "meditation-copilot-api-test"
 [env.test.vars]
 ALLOWED_ORIGINS = "https://test.sosmn.org,https://test-admin.sosmn.org,http://localhost:8000,http://localhost:8001"
+# "Test as" role switching (the yellow bar). Test site only: never add this to the production [vars] above.
+TEST_ROLES = "on"
 GOOGLE_CLIENT_ID = "108186102394-sv306m8272h9p5eo4r5fvtolfgut3b09.apps.googleusercontent.com"
 MS_CLIENT_ID = "cc706be3-4021-4460-9705-95d4cd0c00d0"
 [[env.test.d1_databases]]

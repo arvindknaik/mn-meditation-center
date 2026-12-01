@@ -290,6 +290,7 @@ fs.copyFileSync(path.join(SITE_SRC, 'css/site.css'), path.join(OUT_ADMIN, 'css/s
 write(OUT_ADMIN, 'js/auth.js', applyEnv(fs.readFileSync(path.join(SITE_SRC, 'js/auth.js'), 'utf8')));
 fs.copyFileSync(path.join(SITE_SRC, 'js/types.js'), path.join(OUT_ADMIN, 'js/types.js'));
 fs.copyFileSync(path.join(OUT, 'js/newsletter.js'), path.join(OUT_ADMIN, 'js/newsletter.js'));   // newsletter preview (with the center's contact details filled in)
+fs.copyFileSync(path.join(OUT, 'js/testas.js'), path.join(OUT_ADMIN, 'js/testas.js'));   // "Test as" bar (local and test only)
 copyDir(path.join(SITE_SRC, 'img'), path.join(OUT_ADMIN, 'img'));
 for (const f of ['index.html']) { const p = path.join(OUT_ADMIN, f); fs.writeFileSync(p, render(fs.readFileSync(p, 'utf8'))); }
 write(OUT_ADMIN, 'js/admin.js', applyEnv(fs.readFileSync(path.join(OUT_ADMIN, 'js/admin.js'), 'utf8')));

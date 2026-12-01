@@ -22,9 +22,12 @@
   var MILESTONE = { challenge_done: 'Finished a challenge (told us in person)', questions_clear: 'No open questions on the teachings', met_master: 'Met Sant Rajinder Singh Ji in person' };
   function flyerThumb(e) { return e.flyerId ? S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(e.flyerId) + '?size=thumb' : null; }
   function stTag(st) { return st ? '<span class="tag st st-' + esc(st) + '" title="' + esc(STATUS[st][1]) + '">' + esc(STATUS[st][0]) + '</span>' : ''; }
-  var TABS = [['events', 'Events', 'host'], ['followups', 'Follow-ups', 'admin'], ['journey', 'Journey', 'admin'], ['people', 'People', 'admin'], ['invite', 'Invite', 'admin'], ['challenges', 'Challenges', 'admin'],
-    ['newsletter', 'Newsletter', 'comms'], ['news', 'News', 'comms'], ['quotes', 'Quotes & tips', 'comms'], ['library', 'Library', 'comms'],
-    ['visitors', 'Visitor log', 'admin'], ['suggestions', 'Suggestions', 'admin'], ['settings', 'Settings', 'admin'], ['overview', 'Overview', 'admin'], ['team', 'Team', 'admin'], ['log', 'Activity', 'admin']];
+  // Third value = who sees the tab (admins see all): host → Events; comms (Comms Admin) → member communications and People;
+  // seva (Seva Coordinator) → Seva only. Quotes, tips, library and news are site and spiritual content: admins only.
+  var TABS = [['events', 'Events', 'host'], ['newsletter', 'Newsletter', 'comms'], ['followups', 'Follow-ups', 'comms'], ['people', 'People', 'comms'], ['invite', 'Invite', 'comms'],
+    ['suggestions', 'Suggestions', 'comms'], ['seva', 'Seva', 'seva'], ['journey', 'Journey', 'admin'], ['challenges', 'Challenges', 'admin'],
+    ['news', 'News', 'admin'], ['quotes', 'Quotes & tips', 'admin'], ['library', 'Library', 'admin'],
+    ['visitors', 'Visitor log', 'admin'], ['settings', 'Settings', 'admin'], ['overview', 'Overview', 'admin'], ['team', 'Team', 'admin'], ['log', 'Activity', 'admin']];
   var ACTIONS = {
     sign_in: 'Signed in', checkin: 'Checked someone in', checkin_undo: 'Undid a check-in', event_create: 'Created an event', event_edit: 'Edited an event',
     event_cancel: 'Cancelled an event', event_restore: 'Restored an event', event_new_code: 'New check-in code', event_delete: 'Removed an event', hero_set: 'Featured an event', hero_clear: 'Unfeatured an event',
@@ -35,7 +38,11 @@
     note_review: 'Reviewed a visitor note', suggestion_review: 'Reviewed a suggestion', library_create: 'Added to the library', library_edit: 'Changed the library', library_delete: 'Removed from the library',
     newsletter_draft: 'Made newsletter drafts', newsletter_edit: 'Changed a newsletter', newsletter_publish: 'Published a newsletter', newsletter_unpublish: 'Unpublished a newsletter',
     newsletter_rebuild: 'Started a newsletter over', newsletter_delete: 'Removed a newsletter draft', news_create: 'Added a news story', news_edit: 'Changed a news story', news_delete: 'Removed a news story',
-    people_export: 'Downloaded everyone (CSV)', quotes_create: 'Added a quote', quotes_edit: 'Changed a quote', quotes_delete: 'Removed a quote', tips_create: 'Added a tip', tips_edit: 'Changed a tip', tips_delete: 'Removed a tip'
+    people_export: 'Downloaded everyone (CSV)',
+    seva_join: 'Seva: joined a team', seva_decline: 'Seva: declined an invitation', seva_invite: 'Seva: invited someone', seva_invite_cancel: 'Seva: cancelled an invitation', seva_interest: 'Seva: offered to help',
+    seva_helper: 'Seva: added a temporary helper', seva_member_edit: 'Seva: changed a team member', seva_remove: 'Seva: removed someone from a team', seva_tc: 'Seva: appointed a team coordinator',
+    seva_team_edit: 'Seva: changed a team', seva_team_add: 'Seva: added a team', seva_satsang_add: 'Seva: added a satsang', seva_satsang_edit: 'Seva: changed a satsang',
+    seva_limits: 'Seva: set an exception to the 3/5 rule', seva_retire: 'Seva: removed someone from all seva', seva_coordinator_add: 'Seva: added a Seva Coordinator', seva_coordinator_remove: 'Seva: removed a Seva Coordinator', quotes_create: 'Added a quote', quotes_edit: 'Changed a quote', quotes_delete: 'Removed a quote', tips_create: 'Added a tip', tips_edit: 'Changed a tip', tips_delete: 'Removed a tip'
   };
   var me = null, role = null;
 
@@ -57,10 +64,11 @@
   function loading() { app.innerHTML = '<div class="card skeleton"></div>'; }
   function qrSvg(text) { try { var q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (x) { return ''; } }
   function eventLink(e, extra) { return SITE + '/event/?id=' + encodeURIComponent(e.id) + (extra || ''); }
+  var sevaCoord = false;
   function isAdmin() { return role === 'owner' || role === 'admin'; }
   // Which tabs a role sees: hosts → events; communications team → newsletter, news, quotes & tips, library; admins → everything
-  function canSee(level) { return isAdmin() || (level === 'host' && role === 'host') || (level === 'comms' && role === 'comms'); }
-  function homeTab() { return role === 'comms' ? 'newsletter' : 'events'; }
+  function canSee(level) { return isAdmin() || (level === 'host' && role === 'host') || (level === 'comms' && role === 'comms') || (level === 'seva' && sevaCoord); }
+  function homeTab() { return role === 'comms' ? 'newsletter' : role === 'host' ? 'events' : sevaCoord ? 'seva' : 'events'; }
   // Wall-clock time in Minneapolis → epoch ms (works whatever time zone this computer is in)
   function centerTime(y, mo, d, h, mi) {
     var guess = Date.UTC(y, mo, d, h, mi);
@@ -89,9 +97,10 @@
     loading();
     S.api('GET', '/api/me').then(function (j) {
       me = j.user || {};
-      if (!(me.isStaff || me.isAdmin || me.isComms)) { S.signOut(); return gate('<b>' + esc(me.email || '') + '</b> isn’t on the center’s team (admin, host or communications). Sign in with a different account, or ask the owner to add you in Team.'); }
-      role = me.role || (me.isAdmin ? 'admin' : 'host');
-      $('admAcct').innerHTML = '<span class="tag role">' + esc(role) + '</span> <button class="btn btn-ghost btn-sm" id="outBtn" type="button">Sign out</button>';
+      sevaCoord = !!me.isSevaCoordinator;
+      if (!(me.isStaff || me.isAdmin || me.isComms || me.isSevaCoordinator)) { S.signOut(); return gate('<b>' + esc(me.email || '') + '</b> isn’t on the center’s team (admin, host, comms or seva coordinator). Sign in with a different account, or ask the owner to add you in Team.'); }
+      role = me.role || (me.isAdmin ? 'admin' : me.isStaff ? 'host' : null);
+      $('admAcct').innerHTML = '<span class="tag role">' + esc({ owner: 'Super Admin', admin: 'Admin', host: 'Host', comms: 'Comms Admin' }[role] || (sevaCoord ? 'Seva Coordinator' : role)) + '</span> <button class="btn btn-ghost btn-sm" id="outBtn" type="button">Sign out</button>';
       $('outBtn').onclick = function () { S.signOut(); gate('Signed out.'); };
       var nav = $('admNav'); nav.hidden = false;
       nav.innerHTML = TABS.filter(function (t) { return canSee(t[2]); }).map(function (t) { return '<a href="#' + t[0] + '" data-nav="' + t[0] + '">' + t[1] + '</a>'; }).join('');
@@ -104,13 +113,13 @@
     if (!me) return;
     var h = (location.hash || '#' + homeTab()).slice(1), p = h.split('/');
     document.querySelectorAll('[data-nav]').forEach(function (a) { a.setAttribute('aria-current', a.dataset.nav === p[0] || (p[0] === 'event' && a.dataset.nav === 'events') || (p[0] === 'person' && a.dataset.nav === 'journey') ? 'page' : 'false'); });
-    var tab = TABS.filter(function (t) { return t[0] === (p[0] === 'event' ? 'events' : p[0] === 'person' ? 'journey' : p[0] === 'nl' ? 'newsletter' : p[0]); })[0];
+    var tab = TABS.filter(function (t) { return t[0] === (p[0] === 'event' ? 'events' : p[0] === 'person' ? 'people' : p[0] === 'nl' ? 'newsletter' : p[0]); })[0];
     if (!isAdmin() && !(tab && canSee(tab[2]))) { location.hash = '#' + homeTab(); return; }
     window.scrollTo(0, 0);
     ({ events: drawEvents, event: function () { drawEvent(decodeURIComponent(p[1] || ''), p[2]); }, people: drawPeople, person: function () { drawPerson(decodeURIComponent(p[1] || '')); },
       followups: drawFollowups, journey: function () { drawJourney(p[1] || ''); },
       invite: drawInvite, challenges: drawChallenges, library: drawLibrary, newsletter: drawNewsletters, nl: function () { drawNewsletter(decodeURIComponent(p[1] || '')); },
-      news: drawNews, quotes: function () { drawQuotes(p[1] || 'quotes'); }, visitors: drawVisitors, suggestions: drawSuggestions, settings: drawSettings, overview: drawOverview, team: drawTeam, log: drawLog }[p[0]] || drawEvents)();
+      news: drawNews, quotes: function () { drawQuotes(p[1] || 'quotes'); }, seva: drawSeva, visitors: drawVisitors, suggestions: drawSuggestions, settings: drawSettings, overview: drawOverview, team: drawTeam, log: drawLog }[p[0]] || drawEvents)();
   }
   window.addEventListener('hashchange', route);
 
@@ -550,7 +559,7 @@
    * ===================================================================== */
   var pq = '';
   function drawPeople() {
-    app.innerHTML = '<div class="sec-head page-head"><h1>People</h1>' + (isAdmin() ? '<button class="btn btn-soft btn-sm" id="pCsv" type="button">⬇ Download all (CSV)</button>' : '') + '</div><div class="card"><input type="search" class="input" id="pFind" placeholder="Search by name, email or phone" value="' + esc(pq) + '" autocomplete="off"><div id="pList" style="margin-top:10px"></div></div>';
+    app.innerHTML = '<div class="sec-head page-head"><h1>People</h1>' + (isAdmin() || role === 'comms' ? '<button class="btn btn-soft btn-sm" id="pCsv" type="button">⬇ Download all (CSV)</button>' : '') + '</div><div class="card"><input type="search" class="input" id="pFind" placeholder="Search by name, email or phone" value="' + esc(pq) + '" autocomplete="off"><div id="pList" style="margin-top:10px"></div></div>';
     var t = null;
     $('pFind').oninput = function () { clearTimeout(t); t = setTimeout(function () { pq = $('pFind').value.trim(); search(); }, 250); };
     if ($('pCsv')) $('pCsv').onclick = function () {
@@ -1497,6 +1506,13 @@
       '<p class="error" id="qErr"></p><div class="actions">' + (x ? '<button class="btn btn-ghost danger" id="qDel" type="button">Remove</button>' : '') + '<button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" type="submit">Save</button></div></form>');
     if ($('qDel')) $('qDel').onclick = function () { delItem('tips', x, 'tips'); };
     $('qF').onsubmit = function (ev) { ev.preventDefault(); saveItem('tips', x, { title: $('tT').value, short: $('tS').value, detail: $('tD').value, app: $('tApp').value, link: $('tL').value.trim(), audience: $('tFor').value, priority: Number($('tP').value || 100), active: $('tOn').checked }, 'tips'); };
+  }
+
+  /* ---------- Seva (Seva Coordinator and admins) ---------- */
+  // v0.27: set-up moves here step by step (see the project doc SOSMN-SEVA.md); until then it's in the portal's Manage seva.
+  function drawSeva() {
+    app.innerHTML = '<div class="sec-head page-head"><h1>Seva</h1></div><div class="card"><p>Seva set-up (teams, job roles, people, typical tasks) is moving here from the Seva Portal.</p>' +
+      '<p>For now, open <a href="' + SITE + '/seva/#manage" target="_blank" rel="noopener">Manage seva on sosmn.org ↗</a>.</p></div>';
   }
 
   /* ---------- layout switch + start ---------- */

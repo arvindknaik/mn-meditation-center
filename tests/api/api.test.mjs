@@ -206,42 +206,47 @@ test('[newsletter] v0.24: comms role, quotes, news with photo consent, weekly dr
   assert.equal((await c.call('POST', '/api/admin/staff', owner, { email: 'comms@example.com', role: 'comms' })).status, 200);
   const comms = await c.login('comms@example.com', 'Comms Test');
   assert.equal((await c.call('GET', '/api/me', comms)).user.isComms, true);
-  assert.equal((await c.call('GET', '/api/admin/library', comms)).status, 200);
+  // v0.27: Comms Admin = member communications and People; not site or spiritual content
+  assert.equal((await c.call('GET', '/api/admin/library', comms)).status, 403);
+  assert.equal((await c.call('GET', '/api/admin/quotes', comms)).status, 403);
   assert.equal((await c.call('GET', '/api/admin/journey', comms)).status, 403);
+  assert.equal((await c.call('GET', '/api/admin/users?q=kim', comms)).status, 200, 'People');
+  assert.equal((await c.call('GET', '/api/admin/feedback', comms)).status, 200, 'Suggestions');
+  assert.equal((await c.call('GET', '/api/admin/people/export', comms)).status, 200, 'People download');
   assert.equal((await c.call('GET', '/api/admin/newsletters', seeker)).status, 403);
 
   // Quotes: seeded from Copilot, and every quote needs its source
-  assert.ok((await c.call('GET', '/api/admin/quotes', comms)).quotes.length >= 20);
-  assert.equal((await c.call('POST', '/api/admin/quotes', comms, { text: 'A made-up test quote.' })).status, 400);
-  assert.equal((await c.call('POST', '/api/admin/quotes', comms, { text: 'A made-up test quote.', source: 'Test book, p. 1' })).status, 201);
-  assert.ok((await c.call('GET', '/api/admin/tips', comms)).tips.length >= 10);
+  assert.ok((await c.call('GET', '/api/admin/quotes', owner)).quotes.length >= 20);
+  assert.equal((await c.call('POST', '/api/admin/quotes', owner, { text: 'A made-up test quote.' })).status, 400);
+  assert.equal((await c.call('POST', '/api/admin/quotes', owner, { text: 'A made-up test quote.', source: 'Test book, p. 1' })).status, 201);
+  assert.ok((await c.call('GET', '/api/admin/tips', owner)).tips.length >= 10);
 
   // News: photos need the consent tick before publishing
   const photo = (await c.call('POST', '/api/admin/flyers', comms, { mime: 'image/png', full: 'A'.repeat(200), thumb: 'A'.repeat(200) })).flyerId;
-  const n = (await c.call('POST', '/api/admin/news', comms, { title: 'Made-up family picnic', summary: 'Test story.', photos: [{ id: photo, caption: 'Picnic' }] })).item;
-  assert.equal((await c.call('PATCH', '/api/admin/news/' + n.id, comms, { status: 'published' })).status, 400);
-  assert.equal((await c.call('PATCH', '/api/admin/news/' + n.id, comms, { status: 'published', photoConsent: true })).status, 200);
+  const n = (await c.call('POST', '/api/admin/news', owner, { title: 'Made-up family picnic', summary: 'Test story.', photos: [{ id: photo, caption: 'Picnic' }] })).item;
+  assert.equal((await c.call('PATCH', '/api/admin/news/' + n.id, owner, { status: 'published' })).status, 400);
+  assert.equal((await c.call('PATCH', '/api/admin/news/' + n.id, owner, { status: 'published', photoConsent: true })).status, 200);
   assert.equal((await c.call('GET', '/api/news')).news[0].photos.length, 1);
 
   // Drafts for next week, both versions
-  const list = await c.call('GET', '/api/admin/newsletters', comms);
+  const list = await c.call('GET', '/api/admin/newsletters', owner);
   const week = list.nextWeek;
-  assert.equal((await c.call('POST', '/api/admin/newsletters', comms, { week: '2026-12-02' })).status, 400, 'must be a Monday');
-  assert.equal((await c.call('POST', '/api/admin/newsletters', comms, { week })).status, 201);
-  const mine = (await c.call('GET', '/api/admin/newsletters', comms)).newsletters.filter((x) => x.week === week);
+  assert.equal((await c.call('POST', '/api/admin/newsletters', owner, { week: '2026-12-02' })).status, 400, 'must be a Monday');
+  assert.equal((await c.call('POST', '/api/admin/newsletters', owner, { week })).status, 201);
+  const mine = (await c.call('GET', '/api/admin/newsletters', owner)).newsletters.filter((x) => x.week === week);
   assert.deepEqual(mine.map((x) => x.version).sort(), ['all', 'initiate']);
   const all = mine.find((x) => x.version === 'all'), ini = mine.find((x) => x.version === 'initiate');
-  const d = (await c.call('GET', '/api/admin/newsletters/' + all.id, comms)).newsletter;
+  const d = (await c.call('GET', '/api/admin/newsletters/' + all.id, owner)).newsletter;
   assert.ok(d.plan.quote && d.plan.tipMain, 'a quote and a featured tip are picked'); assert.equal(d.preview.intros.length, 3);
   assert.ok(d.preview.news.some((x) => x.id === n.id), 'recent news is included');
-  assert.equal((await c.call('PATCH', '/api/admin/newsletters/' + all.id, comms, { plan: { ...d.plan, note: { title: 'From the center', body: 'Welcome!' } } })).status, 200);
+  assert.equal((await c.call('PATCH', '/api/admin/newsletters/' + all.id, owner, { plan: { ...d.plan, note: { title: 'From the center', body: 'Welcome!' } } })).status, 200);
 
   // Publish; readers see it; the initiates' edition is only for initiates
   assert.equal((await c.call('GET', '/api/newsletter')).issue, null);
   assert.equal((await c.call('POST', `/api/admin/newsletters/${all.id}/publish`, comms)).status, 200);
   const pub = (await c.call('GET', '/api/newsletter')).issue;
   assert.equal(pub.content.note.body, 'Welcome!'); assert.equal(pub.content.quote.author, 'Sant Rajinder Singh Ji Maharaj'); assert.ok(pub.content.quote.source);
-  assert.equal((await c.call('PATCH', '/api/admin/newsletters/' + all.id, comms, { title: 'x' })).status, 400, 'published issues are locked');
+  assert.equal((await c.call('PATCH', '/api/admin/newsletters/' + all.id, owner, { title: 'x' })).status, 400, 'published issues are locked');
   await c.call('POST', `/api/admin/newsletters/${ini.id}/publish`, comms);
   const kim = await c.login('kim@example.com', 'Kim Test');
   assert.equal((await c.call('GET', '/api/newsletter?version=initiate', seeker)).status, 403);
@@ -252,56 +257,56 @@ test('[newsletter] v0.24: comms role, quotes, news with photo consent, weekly dr
 
   // No repeats: the following week picks a different quote
   const w2 = new Date(Date.parse(week + 'T12:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
-  await c.call('POST', '/api/admin/newsletters', comms, { week: w2 });
-  const a2 = (await c.call('GET', '/api/admin/newsletters', comms)).newsletters.find((x) => x.week === w2 && x.version === 'all');
-  assert.notEqual((await c.call('GET', '/api/admin/newsletters/' + a2.id, comms)).newsletter.plan.quote, d.plan.quote);
+  await c.call('POST', '/api/admin/newsletters', owner, { week: w2 });
+  const a2 = (await c.call('GET', '/api/admin/newsletters', owner)).newsletters.find((x) => x.week === w2 && x.version === 'all');
+  assert.notEqual((await c.call('GET', '/api/admin/newsletters/' + a2.id, owner)).newsletter.plan.quote, d.plan.quote);
 });
 
 test('[newsletter] v0.24b: Copilot section, banner, tip of the day, testimonials, the news archive in the database', async () => {
   const comms = await c.login('comms@example.com', 'Comms Test');
   // Tip of the day: one sosmn.org tip
   const td = (await c.call('GET', '/api/tips/today')).tip; assert.ok(td && td.title); 
-  assert.equal((await c.call('GET', '/api/admin/tips', comms)).tips.find((t) => t.id === td.id).app, 'site');
+  assert.equal((await c.call('GET', '/api/admin/tips', owner)).tips.find((t) => t.id === td.id).app, 'site');
   // Testimonials: only public notes the person allowed to share
   assert.ok(Array.isArray((await c.call('GET', '/api/testimonials')).testimonials));
   // News archive: 31 old-site articles, needing review; editing keeps the address
-  const all = (await c.call('GET', '/api/admin/news', comms)).news;
+  const all = (await c.call('GET', '/api/admin/news', owner)).news;
   const old = all.filter((x) => x.legacy); assert.equal(old.length, 31); assert.ok(old.every((x) => x.review === 'needs_review'));
   const ten = old.find((x) => x.slug === 'ten-year-anniversary-2025'); assert.equal(ten.link, '/news/ten-year-anniversary-2025/'); assert.equal(ten.format, 'html');
-  assert.equal((await c.call('PATCH', '/api/admin/news/' + ten.id, comms, { slug: 'new-address' })).status, 400, 'old addresses stay');
-  assert.equal((await c.call('PATCH', '/api/admin/news/' + ten.id, comms, { summary: 'Fixed summary.', review: 'reviewed' })).status, 200);
+  assert.equal((await c.call('PATCH', '/api/admin/news/' + ten.id, owner, { slug: 'new-address' })).status, 400, 'old addresses stay');
+  assert.equal((await c.call('PATCH', '/api/admin/news/' + ten.id, owner, { summary: 'Fixed summary.', review: 'reviewed' })).status, 200);
   const item = (await c.call('GET', '/api/news/item?s=ten-year-anniversary-2025')).item; assert.equal(item.summary, 'Fixed summary.'); assert.ok(item.related.length);
   // A historic story added now, with its original date
-  const hist = (await c.call('POST', '/api/admin/news', comms, { title: 'Made-up first satsang', storyDate: '2005-03-12', category: 'Center News', summary: 'Test.', status: 'published' })).item;
+  const hist = (await c.call('POST', '/api/admin/news', owner, { title: 'Made-up first satsang', storyDate: '2005-03-12', category: 'Center News', summary: 'Test.', status: 'published' })).item;
   assert.equal(hist.slug, 'made-up-first-satsang-2005'); assert.equal(hist.link, '/news/story/?s=made-up-first-satsang-2005');
   const list = (await c.call('GET', '/api/news')).news; assert.equal(list[list.length - 1].id, hist.id, 'oldest date last'); assert.equal(list[0].body, undefined, 'the list has no story text');
-  assert.equal((await c.call('PATCH', '/api/admin/news/' + hist.id, comms, { status: 'draft' })).status, 200);
+  assert.equal((await c.call('PATCH', '/api/admin/news/' + hist.id, owner, { status: 'draft' })).status, 200);
   assert.equal((await c.call('GET', '/api/news/item?s=made-up-first-satsang-2005')).status, 404);
   // Newsletter: Copilot section on by default, can be left out; banner setting
-  const w = (await c.call('GET', '/api/admin/newsletters', comms)).nextWeek;
+  const w = (await c.call('GET', '/api/admin/newsletters', owner)).nextWeek;
   const w3 = new Date(Date.parse(w + 'T12:00:00Z') + 21 * 86400000).toISOString().slice(0, 10);
-  await c.call('POST', '/api/admin/newsletters', comms, { week: w3 });
-  const n3 = (await c.call('GET', '/api/admin/newsletters', comms)).newsletters.find((x) => x.week === w3 && x.version === 'all');
-  let d = (await c.call('GET', '/api/admin/newsletters/' + n3.id, comms)).newsletter;
+  await c.call('POST', '/api/admin/newsletters', owner, { week: w3 });
+  const n3 = (await c.call('GET', '/api/admin/newsletters', owner)).newsletters.find((x) => x.week === w3 && x.version === 'all');
+  let d = (await c.call('GET', '/api/admin/newsletters/' + n3.id, owner)).newsletter;
   assert.equal(d.plan.copilot, true); assert.ok(d.preview.copilot); assert.equal(d.preview.banner.image, '/img/nl/banner.jpg');
   assert.ok(!d.preview.tips.main || d.preview.tips.main.app === 'site');
   // Any upcoming event can be added: options run 12 weeks ahead; the default ticks are the 14 days from Monday
-  const tw = (await c.call('GET', '/api/admin/newsletters', comms)).thisWeek;
-  await c.call('POST', '/api/admin/newsletters', comms, { week: tw });
-  const nt = (await c.call('GET', '/api/admin/newsletters', comms)).newsletters.find((x) => x.week === tw && x.version === 'all');
-  const dt = (await c.call('GET', '/api/admin/newsletters/' + nt.id, comms)).newsletter;
+  const tw = (await c.call('GET', '/api/admin/newsletters', owner)).thisWeek;
+  await c.call('POST', '/api/admin/newsletters', owner, { week: tw });
+  const nt = (await c.call('GET', '/api/admin/newsletters', owner)).newsletters.find((x) => x.week === tw && x.version === 'all');
+  const dt = (await c.call('GET', '/api/admin/newsletters/' + nt.id, owner)).newsletter;
   const later = dt.options.events.find((e) => !e.auto); assert.ok(later, 'events after the first two weeks can be picked');
   assert.ok(dt.options.events.filter((e) => e.auto).every((e) => dt.preview.events.some((x) => x.id === e.id)));
-  await c.call('PATCH', '/api/admin/newsletters/' + nt.id, comms, { plan: { ...dt.plan, events: [later.id] } });
-  assert.deepEqual((await c.call('GET', '/api/admin/newsletters/' + nt.id, comms)).newsletter.preview.events.map((e) => e.id), [later.id]);
-  await c.call('PATCH', '/api/admin/newsletters/' + n3.id, comms, { plan: { ...d.plan, copilot: false } });
-  d = (await c.call('GET', '/api/admin/newsletters/' + n3.id, comms)).newsletter; assert.equal(d.preview.copilot, null);
+  await c.call('PATCH', '/api/admin/newsletters/' + nt.id, owner, { plan: { ...dt.plan, events: [later.id] } });
+  assert.deepEqual((await c.call('GET', '/api/admin/newsletters/' + nt.id, owner)).newsletter.preview.events.map((e) => e.id), [later.id]);
+  await c.call('PATCH', '/api/admin/newsletters/' + n3.id, owner, { plan: { ...d.plan, copilot: false } });
+  d = (await c.call('GET', '/api/admin/newsletters/' + n3.id, owner)).newsletter; assert.equal(d.preview.copilot, null);
   assert.equal((await c.call('PUT', '/api/admin/newsletter-banner', comms, { image: 'javascript:alert(1)' })).status, 400);
 });
 
 test('[people] v0.25: admins can download everyone as CSV; others can’t', async () => {
   const comms = await c.login('comms@example.com', 'Comms Test');
-  assert.equal((await c.call('GET', '/api/admin/people/export', comms)).status, 403);
+  assert.equal((await c.call('GET', '/api/admin/people/export', comms)).status, 200, 'v0.27: Comms Admins have all People features');
   assert.equal((await c.call('GET', '/api/admin/people/export', seeker)).status, 403);
   await c.call('PUT', '/api/me/contact', seeker, { name: '=HYPERLINK("x")', zip: '55421' }).catch(() => {});
   const r = await c.call('GET', '/api/admin/people/export', owner);
@@ -313,5 +318,82 @@ test('[people] v0.25: admins can download everyone as CSV; others can’t', asyn
   assert.ok(!lines.some((l) => /^"=/.test(l)), 'no value starts a formula');
   const act = await c.call('GET', '/api/admin/log', owner);
   assert.ok(JSON.stringify(act).includes('people_export'), 'the download is recorded');
+});
+
+
+test('[seva] v0.27: Seva Coordinator, teams, invitations, 3/5 rule and exceptions, helpers, removal with a note', async () => {
+  const kim = await c.login('kim@example.com', 'Kim Test'), priya = await c.login('priya@example.com', 'Priya Test');
+  const mark = await c.login('mark@example.com', 'Mark Test'), lena = await c.login('lena@example.com', 'Lena Test');
+  assert.equal((await c.call('GET', '/api/seva/me')).status, 401, 'sign-in needed');
+  // Owner appoints Lena as Seva Coordinator; only admins can
+  assert.equal((await c.call('POST', '/api/seva/coordinators', lena, { email: 'lena@example.com' })).status, 403);
+  assert.equal((await c.call('POST', '/api/seva/coordinators', owner, { email: 'lena@example.com' })).status, 200);
+  assert.equal((await c.call('GET', '/api/seva/me', lena)).isCoordinator, true);
+  const teams = (await c.call('GET', '/api/seva/teams', priya)).teams; assert.ok(teams.find((t) => t.id === 'langar') && teams.find((t) => t.id === 'indian-inreach'));
+  // Lena appoints Kim as Langar's coordinator; Kim invites Priya
+  const kimId = 'dev:kim@example.com', priyaId = 'dev:priya@example.com', markId = 'dev:mark@example.com';
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/coordinators', kim, { userId: kimId })).status, 403);
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/coordinators', lena, { userId: kimId })).status, 201);
+  assert.equal((await c.call('POST', '/api/seva/teams/operations/invites', kim, { userId: priyaId })).status, 403, 'only their own team');
+  const found = (await c.call('GET', '/api/seva/people?team=langar&q=priya', kim)).people; assert.ok(found[0].email.includes('…'), 'TCs see a shortened email');
+  const inv = await c.call('POST', '/api/seva/teams/langar/invites', kim, { userId: priyaId, roleName: 'Server' });
+  assert.ok(inv.firstName); assert.equal(inv.from, 'Kim');
+  assert.equal((await c.call('GET', '/api/seva/invites/' + inv.token, mark)).status, 403, 'only the invited person');
+  assert.equal((await c.call('GET', '/api/seva/me', priya)).invites.length, 1);
+  assert.equal((await c.call('POST', '/api/seva/invites/' + inv.token, priya, { accept: true })).ok, true);
+  assert.equal((await c.call('POST', '/api/seva/invites/' + inv.token, priya, { accept: true })).status, 400, 'answered once');
+  let me = await c.call('GET', '/api/seva/me', priya); assert.equal(me.teams[0].roleName, 'Server'); assert.equal(me.sevadar, true);
+  // Team-mates see names only; the TC sees contact details
+  const asMember = await c.call('GET', '/api/seva/teams/langar', priya); assert.equal(asMember.members.some((x) => x.email), false);
+  const asTC = await c.call('GET', '/api/seva/teams/langar', kim); assert.ok(asTC.members.find((x) => x.userId === priyaId).email);
+  // 3 / 5 rule: Priya joins two more teams as a member, then a fourth is refused until an exception
+  for (const tid of ['operations', 'safety']) {
+    await c.call('POST', `/api/seva/teams/${tid}/coordinators`, lena, { userId: kimId }).catch(() => {});
+    const i2 = await c.call('POST', `/api/seva/teams/${tid}/invites`, lena, { userId: priyaId });
+    assert.equal((await c.call('POST', '/api/seva/invites/' + i2.token, priya, { accept: true })).ok, true);
+  }
+  const r4 = await c.call('POST', '/api/seva/teams/security/invites', lena, { userId: priyaId }); assert.equal(r4.status, 400); assert.match(r4.error || r4.message || JSON.stringify(r4), /3 teams/);
+  // ...but she can still be a temporary helper (5 in all)
+  assert.equal((await c.call('POST', '/api/seva/teams/security/helpers', lena, { userId: priyaId })).status, 201);
+  assert.equal((await c.call('PUT', '/api/seva/people/' + encodeURIComponent(priyaId) + '/limits', kim, { maxMember: 4, note: 'x' })).status, 403);
+  assert.equal((await c.call('PUT', '/api/seva/people/' + encodeURIComponent(priyaId) + '/limits', lena, { maxMember: 4, maxTotal: 6, note: 'Experienced sevadar' })).ok, true);
+  assert.equal((await c.call('POST', '/api/seva/teams/first-aid/invites', lena, { userId: priyaId })).status, 201);
+  // Interest
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/interest', mark, { note: 'I can cook' })).ok, true);
+  assert.ok((await c.call('GET', '/api/seva/teams/langar', kim)).interest.some((x) => x.note === 'I can cook'));
+  // Requirements: the TC ticks them per member
+  await c.call('PATCH', '/api/seva/teams/langar', kim, { requirements: [{ key: 'adult' }] });
+  await c.call('PATCH', '/api/seva/teams/langar/members/' + encodeURIComponent(priyaId), kim, { ready: { adult: true } });
+  assert.ok((await c.call('GET', '/api/seva/teams/langar', kim)).members.find((x) => x.userId === priyaId).ready.adult);
+  assert.equal((await c.call('PATCH', '/api/seva/teams/langar', kim, { name: 'X' })).status, 403, 'only the Seva Coordinator renames');
+  // Removing needs a note; the person stays a sevadar
+  assert.equal((await c.call('DELETE', '/api/seva/teams/langar/members/' + encodeURIComponent(priyaId), kim, {})).status, 400);
+  assert.equal((await c.call('DELETE', '/api/seva/teams/langar/members/' + encodeURIComponent(priyaId), kim, { note: 'Moved to Operations' })).ok, true);
+  me = await c.call('GET', '/api/seva/me', priya); assert.ok(!me.teams.some((x) => x.id === 'langar')); assert.equal(me.sevadar, true);
+  assert.equal((await c.call('GET', '/api/seva/teams/langar', kim)).past[0].note, 'Moved to Operations');
+  // Remove from all seva: no longer a sevadar
+  await c.call('POST', '/api/seva/people/' + encodeURIComponent(markId) + '/retire', lena, { note: 'test' });
+  assert.equal((await c.call('POST', '/api/seva/people/' + encodeURIComponent(priyaId) + '/retire', lena, { note: 'Asked to step back' })).ok, true);
+  me = await c.call('GET', '/api/seva/me', priya); assert.equal(me.teams.length, 0); assert.equal(me.sevadar, false);
+  const log = JSON.stringify(await c.call('GET', '/api/admin/log', owner)); assert.ok(log.includes('seva_join') && log.includes('seva_remove') && log.includes('seva_retire'));
+});
+
+test('[test-as] v0.27: local and test only; each role is a real test account with that role', async () => {
+  const info = await c.call('GET', '/api/test/as'); assert.equal(info.enabled, true);
+  assert.deepEqual(info.roles.map((r) => r.key), ['guest', 'seeker', 'satsangi', 'initiate', 'tc', 'seva', 'comms', 'super']);
+  const as = async (role, team) => { const r = await c.call('POST', '/api/test/as', null, { role, team }); assert.ok(r.token, role); return r; };
+  const seeker = await as('seeker'), sats = await as('satsangi'), ini = await as('initiate'), tc = await as('tc', 'langar'), seva = await as('seva'), comms = await as('comms'), sup = await as('super');
+  assert.equal(seeker.user.category, 'seeker'); assert.equal(sats.user.category, 'friend');
+  assert.equal(ini.user.category, 'initiate'); assert.equal(ini.user.initiateConfirmed, true);
+  assert.equal(seva.user.isSevaCoordinator, true); assert.equal(seva.user.isAdmin, false); assert.equal(seva.user.role, null);
+  assert.equal(comms.user.role, 'comms'); assert.equal(sup.user.role, 'owner');
+  assert.equal((await c.call('GET', '/api/admin/users?q=a', seva.token)).status, 403, 'Seva Coordinator sees only seva');
+  assert.equal((await c.call('GET', '/api/seva/people/all', seva.token)).people !== undefined, true);
+  assert.equal((await c.call('GET', '/api/admin/users?q=a', comms.token)).status, 200);
+  assert.equal((await c.call('GET', '/api/admin/staff', sup.token)).status, 200, 'Super Admin: everything');
+  assert.equal((await c.call('GET', '/api/seva/teams/langar', tc.token)).canManage, true, 'TC of the chosen team');
+  assert.equal((await c.call('GET', '/api/seva/teams/safety', tc.token)).canManage, false);
+  // Switching role again resets the test account
+  const back = await as('initiate'); assert.equal((await c.call('GET', '/api/me', back.token)).user.isSevaCoordinator, false);
 });
 

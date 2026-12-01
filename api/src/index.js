@@ -17,8 +17,15 @@
  */
 
 import { newsletterRoutes, weeklyDrafts, COMMS_ROLES } from './newsletter.js';
+import { sevaRoutes } from './seva.js';
 
 const SESSION_DAYS = 30;
+// "Test as" roles (local and test only): see /api/test/as
+const TEST_ROLES = [
+  { key: 'guest', label: 'Guest' }, { key: 'seeker', label: 'New seeker' }, { key: 'satsangi', label: 'Satsangi' }, { key: 'initiate', label: 'Initiate' },
+  { key: 'tc', label: 'Team Coordinator' }, { key: 'seva', label: 'Seva Coordinator' }, { key: 'comms', label: 'Comms Admin' }, { key: 'super', label: 'Super Admin' }];
+const TEST_PERSONA_OWNER = 'test-super@example.test';
+const testRolesOn = (env) => env.DEV_LOGIN === 'true' || env.TEST_ROLES === 'on';
 const STAFF_SESSION_HOURS = 12;   // admins and hosts sign in again after 12 hours
 const MS_ISSUER = 'https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0'; // personal accounts
 const MIN = 60000;
@@ -100,6 +107,7 @@ async function roleOf(env, email) {
   if (!email) return null;
   const e = email.toLowerCase();
   if ((env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean).includes(e)) return 'owner';
+  if (e === TEST_PERSONA_OWNER && testRolesOn(env)) return 'owner';   // "Test as Super Admin" (local and test only)
   try {
     const r = await env.DB.prepare('SELECT role FROM staff WHERE email = ?1').bind(e).first();
     return r ? r.role : null;
@@ -192,7 +200,10 @@ async function requireMember(request, env, db) {
 function canAttend(e, u, admin) { return levelsFor(u, admin).includes(e.access || 'public'); }
 async function meOf(s, u, env) {
   const role = await roleOf(env, s.email);
+  let sevaCoord = ADMIN_ROLES.includes(role);
+  if (!sevaCoord && s.email) sevaCoord = !!(await env.DB.prepare('SELECT 1 FROM seva_coordinators WHERE email = ?1').bind(String(s.email).toLowerCase()).first().catch(() => null));
   return { id: s.uid, email: s.email, name: (u && u.name) || s.name, role: role || null, isAdmin: ADMIN_ROLES.includes(role), isStaff: STAFF_ROLES.includes(role), isComms: COMMS_ROLES.includes(role),
+    isSevaCoordinator: sevaCoord,
     category: (u && u.category) || 'seeker', blocked: !!(u && u.blocked_at),
     initiateConfirmed: !!(u && u.initiate_confirmed_at), initiateRevoked: !!(u && u.initiate_revoked_at) };
 }
@@ -611,6 +622,44 @@ async function handle(request, env) {
 
   if (path === '/api/health') return J({ ok: true, time: now(), version: env.APP_VERSION || 'dev' });
 
+  /* ---- "Test as" (local computer and test site only; production never turns this on) ----
+   * Each role is a made-up test account set up exactly like a real person in that role, so the server checks are the real ones.
+   * Locally anyone can switch; on the test site only a real admin can. */
+  if (path === '/api/test/as') {
+    if (!testRolesOn(env)) throw new HttpError(404, 'Not found');
+    const local = env.DEV_LOGIN === 'true';
+    const teams = (await db.prepare('SELECT id, name FROM seva_teams WHERE active = 1 ORDER BY priority, name').all().catch(() => ({ results: [] }))).results;
+    if (request.method === 'GET') return J({ enabled: true, roles: TEST_ROLES, teams });
+    if (request.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+    if (!local) { const me = await readSession(request, env); if (!me || !ADMIN_ROLES.includes(await roleOf(env, me.email))) throw new HttpError(403, 'Only an admin can use Test as on the test site. Sign in with your own account first.'); }
+    const b = await body(request), r = TEST_ROLES.find((x) => x.key === b.role);
+    if (!r || r.key === 'guest') throw bad('Choose a role');
+    const t = now(), email = r.key === 'super' ? TEST_PERSONA_OWNER : 'test-' + r.key + '@example.test', uid = 'test:' + email;
+    const cat = { seeker: 'seeker', satsangi: 'friend' }[r.key] || 'initiate';
+    const ops = [
+      db.prepare(`INSERT INTO users (id, provider, email, name, provider_name, created_at, last_seen_at, category, contact_ack_at) VALUES (?1, 'test', ?2, ?3, ?3, ?4, ?4, ?5, ?4)
+        ON CONFLICT(id) DO UPDATE SET name = ?3, category = ?5, last_seen_at = ?4, blocked_at = NULL`).bind(uid, email, 'Test ' + r.label, t, cat),
+      db.prepare('UPDATE users SET initiate_confirmed_at = ?2, initiate_revoked_at = NULL WHERE id = ?1').bind(uid, cat === 'initiate' ? t : null),
+      db.prepare('DELETE FROM staff WHERE email = ?1').bind(email),
+      db.prepare('DELETE FROM seva_coordinators WHERE email = ?1').bind(email),
+      db.prepare("UPDATE seva_members SET role = 'tm' WHERE user_id = ?1 AND role = 'tc'").bind(uid)
+    ];
+    if (r.key === 'comms') ops.push(db.prepare("INSERT INTO staff (email, role, added_by, added_at) VALUES (?1, 'comms', 'test-as', ?2)").bind(email, t));
+    if (r.key === 'seva') ops.push(db.prepare("INSERT INTO seva_coordinators (email, added_by, added_at) VALUES (?1, 'test-as', ?2)").bind(email, t));
+    if (r.key === 'tc') {
+      const team = teams.find((x) => x.id === b.team) || teams[0];
+      if (!team) throw bad('There are no seva teams yet');
+      ops.push(db.prepare(`INSERT INTO seva_members (team_id, user_id, role, status, joined_at, added_by) VALUES (?1, ?2, 'tc', 'active', ?3, 'test-as')
+        ON CONFLICT(team_id, user_id) DO UPDATE SET role = 'tc', status = 'active', until = NULL, removed_at = NULL, removed_note = NULL`).bind(team.id, uid, t));
+      ops.push(db.prepare('UPDATE users SET sevadar = 1 WHERE id = ?1').bind(uid));
+    }
+    await db.batch(ops);
+    const exp = t + 12 * 3600000;
+    const token = await signSession(env, { uid, email, name: 'Test ' + r.label, exp });
+    const row = await db.prepare('SELECT * FROM users WHERE id = ?1').bind(uid).first();
+    return J({ token, exp, user: await meOf({ uid, email, name: row.name }, row, env), contact: contactOf(row), role: r.key, team: r.key === 'tc' ? (teams.find((x) => x.id === b.team) || teams[0]).id : null });
+  }
+
   /* ---- sign in: exchange a Google/Microsoft token for our session ---- */
   if (path === '/api/session' && request.method === 'POST') {
     const b = await body(request);
@@ -840,7 +889,7 @@ async function handle(request, env) {
     return J({ ok: true }, 201);
   }
   if (path === '/api/admin/feedback' && request.method === 'GET') {
-    await requireAdmin(request, env);
+    await requireComms(request, env);
     const rows = (await db.prepare(`SELECT f.id, f.kind, f.rating, f.body, f.contact, f.version, f.platform, f.created_at AS createdAt, f.reviewed_at AS reviewedAt, u.name, u.email
       FROM feedback f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.created_at DESC LIMIT 500`).all()).results;
     const avg = await db.prepare(`SELECT AVG(rating) AS avg, COUNT(*) AS n FROM feedback WHERE kind = 'rating'`).first();
@@ -852,7 +901,7 @@ async function handle(request, env) {
     return J({ feedback: rows, averageRating: avg.avg ? Math.round(avg.avg * 10) / 10 : null, ratings: avg.n });
   }
   if ((m = /^\/api\/admin\/feedback\/([\w-]+)$/.exec(path)) && request.method === 'PATCH') {
-    const s = await requireAdmin(request, env);
+    const s = await requireComms(request, env);
     const b = await body(request);
     if (!(await db.prepare('SELECT 1 FROM feedback WHERE id = ?1').bind(m[1]).first())) throw new HttpError(404, 'Suggestion not found');
     await db.prepare('UPDATE feedback SET reviewed_at = ?2 WHERE id = ?1').bind(m[1], b.reviewed ? now() : null).run();
@@ -1271,7 +1320,7 @@ async function handle(request, env) {
 
   // Find registered people by name/email (for manual check-in of walk-ins who registered on the spot)
   if (path === '/api/admin/users' && request.method === 'GET') {
-    const sSt = await requireStaff(request, env);
+    const sSt = await requireRole(request, env, [...STAFF_ROLES, ...COMMS_ROLES], 'Center team only');
     const q = '%' + (url.searchParams.get('q') || '').trim().toLowerCase() + '%';
     const rows = await db.prepare(`SELECT u.id AS userId, u.name, u.email, u.phone, u.category, u.blocked_at AS blockedAt, u.block_reason AS blockReason, u.created_at AS createdAt, u.last_seen_at AS lastSeenAt,
         (SELECT COUNT(*) FROM checkins c WHERE c.user_id = u.id) AS visits,
@@ -1284,7 +1333,7 @@ async function handle(request, env) {
 
   // People: download everyone as a spreadsheet (CSV), admins only. Every download is recorded in Activity.
   if (path === '/api/admin/people/export' && request.method === 'GET') {
-    const s = await requireAdmin(request, env);
+    const s = await requireComms(request, env);
     const rows = (await db.prepare(`SELECT name, email, zip, phone, provider, created_at, last_seen_at, points, declined_at, blocked_at FROM users ORDER BY name COLLATE NOCASE`).all()).results;
     const dayOf = (ms) => (ms ? centerDay(ms) : '');
     const phone = (p) => { const d = String(p || '').replace(/\D/g, ''); return /^1\d{10}$/.test(d) ? d.slice(1, 4) + '-' + d.slice(4, 7) + '-' + d.slice(7) : p || ''; };
@@ -1299,7 +1348,7 @@ async function handle(request, env) {
 
   // People admin: set category (seeker ↔ friend; initiate is self-declared but can be corrected) and block / unblock
   if (path === '/api/admin/users' && request.method === 'PATCH') {
-    const s = await requireAdmin(request, env);
+    const s = await requireComms(request, env);
     const userId = url.searchParams.get('user') || '';
     const u = await loadUser(db, userId);
     if (!u) throw new HttpError(404, 'Person not found');
@@ -1428,19 +1477,19 @@ async function handle(request, env) {
     return J({ ok: true });
   }
   if (path === '/api/admin/library' && request.method === 'GET') {
-    await requireComms(request, env);
+    await requireAdmin(request, env);
     const rows = (await db.prepare('SELECT * FROM library ORDER BY kind, pinned DESC, priority, created_at').all()).results;
     const st = {}; (await db.prepare('SELECT item_id, action, SUM(n) AS n FROM library_stats GROUP BY item_id, action').all()).results
       .forEach((x) => { (st[x.item_id] = st[x.item_id] || { open: 0, done: 0, pass: 0 })[x.action] = x.n; });
     return J({ items: rows.map((r) => libraryOut(r, true, st[r.id])), topics: TOPICS });
   }
   if (path === '/api/admin/library/lookup' && request.method === 'POST') {
-    await requireComms(request, env);
+    await requireAdmin(request, env);
     const b = await body(request);
     return J(await lookupBook(b.query || b.url || b.isbn || b.title));
   }
   if ((path === '/api/admin/library' && request.method === 'POST') || ((m = /^\/api\/admin\/library\/([\w-]+)$/.exec(path)) && request.method === 'PATCH')) {
-    const s = await requireComms(request, env);
+    const s = await requireAdmin(request, env);
     const b = await body(request), t = now(), patch = request.method === 'PATCH';
     if (patch) {
       const cur = await db.prepare('SELECT * FROM library WHERE id = ?1').bind(m[1]).first();
@@ -1460,7 +1509,7 @@ async function handle(request, env) {
     return J({ item: libraryOut(await db.prepare('SELECT * FROM library WHERE id = ?1').bind(id).first(), true) }, 201);
   }
   if ((m = /^\/api\/admin\/library\/([\w-]+)$/.exec(path)) && request.method === 'DELETE') {
-    const s = await requireComms(request, env);
+    const s = await requireAdmin(request, env);
     await db.prepare('DELETE FROM library WHERE id = ?1').bind(m[1]).run();
     await logAdmin(env, s, 'library_delete', m[1]);
     return J({ ok: true });
@@ -1508,7 +1557,7 @@ async function handle(request, env) {
 
   // One person: contact, reward points, event history (viewing is logged)
   if ((m = /^\/api\/admin\/users\/([^/]+)$/.exec(path)) && request.method === 'GET') {
-    const s = await requireAdmin(request, env);
+    const s = await requireComms(request, env);
     const uid = decodeURIComponent(m[1]);
     const u = await loadUser(db, uid);
     if (!u) throw new HttpError(404, 'Person not found');
@@ -1559,7 +1608,7 @@ async function handle(request, env) {
 
   // One person's journey: signals, milestones, mentor, notes and a timeline of everything they did
   if ((m = /^\/api\/admin\/users\/([^/]+)\/journey$/.exec(path)) && request.method === 'GET') {
-    await requireAdmin(request, env);
+    await requireComms(request, env);
     const uid = decodeURIComponent(m[1]), t = now();
     const r = (await journeyRows(db, t, uid))[0];
     if (!r) throw new HttpError(404, 'Person not found');
@@ -1580,7 +1629,7 @@ async function handle(request, env) {
 
   // Set level override, mentor or a milestone
   if ((m = /^\/api\/admin\/users\/([^/]+)\/journey$/.exec(path)) && request.method === 'PATCH') {
-    const s = await requireAdmin(request, env);
+    const s = await requireComms(request, env);
     const uid = decodeURIComponent(m[1]), b = await body(request), t = now(), stmts = [], what = [];
     if (!(await loadUser(db, uid))) throw new HttpError(404, 'Person not found');
     const stage = b.stage !== undefined ? b.stage : b.level;
@@ -1626,7 +1675,7 @@ async function handle(request, env) {
 
   // Notes (short, never sensitive)
   if ((m = /^\/api\/admin\/users\/([^/]+)\/notes$/.exec(path)) && request.method === 'POST') {
-    const s = await requireAdmin(request, env);
+    const s = await requireComms(request, env);
     const uid = decodeURIComponent(m[1]), b = await body(request), txt = str(b.body, 500);
     if (!txt) throw bad('Write a note first');
     if (!(await loadUser(db, uid))) throw new HttpError(404, 'Person not found');
@@ -1636,7 +1685,7 @@ async function handle(request, env) {
     return J({ note: { id, body: txt, byEmail: s.email, at: t } });
   }
   if ((m = /^\/api\/admin\/notes\/([\w-]+)$/.exec(path)) && request.method === 'DELETE') {
-    const s = await requireAdmin(request, env);
+    const s = await requireComms(request, env);
     const n = await db.prepare('SELECT user_id FROM person_notes WHERE id = ?1 AND deleted_at IS NULL').bind(m[1]).first();
     if (!n) throw new HttpError(404, 'Note not found');
     await db.prepare('UPDATE person_notes SET deleted_at = ?2 WHERE id = ?1').bind(m[1], now()).run();
@@ -1646,7 +1695,7 @@ async function handle(request, env) {
 
   // Follow-ups: who to reach out to, worked out from what people did; handled ones drop off
   if (path === '/api/admin/followups' && request.method === 'GET') {
-    await requireAdmin(request, env);
+    await requireComms(request, env);
     const t = now(), rows = (await journeyRows(db, t)).filter((r) => !r.blockedAt), by = Object.fromEntries(rows.map((r) => [r.userId, r]));
     const handled = new Set((await db.prepare('SELECT user_id, kind, ref FROM followups').all()).results.map((x) => x.user_id + '|' + x.kind + '|' + x.ref));
     const items = [];
@@ -1679,7 +1728,7 @@ async function handle(request, env) {
     return J({ items, counts, at: t });
   }
   if (path === '/api/admin/followups' && (request.method === 'POST' || request.method === 'DELETE')) {
-    const s = await requireAdmin(request, env);
+    const s = await requireComms(request, env);
     const b = request.method === 'POST' ? await body(request) : { userId: url.searchParams.get('userId'), kind: url.searchParams.get('kind'), ref: url.searchParams.get('ref') };
     const kinds = ['first_visit', 'no_show', 'drifting', 'orientation', 'satsangi', 'mentor', 'level_up'];
     if (!kinds.includes(b.kind) || !b.userId) throw bad('Unknown follow-up');
@@ -1760,6 +1809,9 @@ async function handle(request, env) {
   // v0.24: newsletter, news posts, quotes and tips (api/src/newsletter.js)
   const nl = await newsletterRoutes(request, env, path, url, J, H);
   if (nl) return nl;
+  // v0.27: Seva Portal (api/src/seva.js)
+  const sv = await sevaRoutes(request, env, path, url, J, H);
+  if (sv) return sv;
 
   throw new HttpError(404, 'Not found');
 }

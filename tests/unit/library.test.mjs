@@ -45,3 +45,12 @@ test('library items carry a "For" audience; the v0.24 draft quizzes are complete
     assert.doesNotThrow(() => checkApproval({ kind: 'quiz', status: 'approved', pass_mark: 8, quiz: JSON.stringify({ questions: z.questions }) }), z.id);
   }
 });
+
+test('v0.27: "Test as" and the local test sign-in are never on in production', async () => {
+  const fs = await import('node:fs');
+  const toml = fs.readFileSync(new URL('../../api/wrangler.toml', import.meta.url), 'utf8');
+  const prod = toml.split(/\n\[env\./)[0];   // everything before the first [env.*] section is production
+  assert.doesNotMatch(prod, /TEST_ROLES|DEV_LOGIN/);
+  assert.match(toml, /\[env\.test\.vars\][\s\S]*TEST_ROLES = "on"/);
+});
+

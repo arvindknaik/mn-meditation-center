@@ -52,6 +52,11 @@ export function seedSQL(now = Date.now()) {
   note(S[6], 'kim@example.com', 'Thank you for the warm welcome. (made-up test note)', false);
   // v0.24: a communications team member, a featured event a month ahead (Save the date) and a published news story, all made up
   sql.push(`INSERT OR IGNORE INTO staff (email, role, added_by, added_at) VALUES ('comms@example.com', 'comms', 'owner@example.com', ${now});`);
+  // v0.27 Seva Portal (made up): Lena is Seva Coordinator; Kim coordinates Langar with Sara as a Server; Omar would like to help
+  sql.push(`INSERT OR IGNORE INTO seva_coordinators (email, added_by, added_at) VALUES ('lena@example.com', 'owner@example.com', ${now});`);
+  sql.push(`INSERT OR IGNORE INTO seva_members (team_id, user_id, role, role_name, joined_at, added_by) VALUES ('langar', ${q(id('kim@example.com'))}, 'tc', '', ${now - 60 * DAY}, ${q(id('owner@example.com'))}), ('langar', ${q(id('sara@example.com'))}, 'tm', 'Server', ${now - 30 * DAY}, ${q(id('kim@example.com'))});`);
+  sql.push(`UPDATE users SET sevadar = 1 WHERE id IN (${q(id('kim@example.com'))}, ${q(id('sara@example.com'))});`);
+  sql.push(`INSERT OR IGNORE INTO seva_interest (team_id, user_id, note, created_at) VALUES ('langar', ${q(id('omar@example.com'))}, 'Free on Sundays (made up)', ${now - 2 * DAY});`);
   const FEST = ev('Made-up Peace Fest', 'festival', -30, 'all', 5);
   sql.push(`UPDATE events SET is_hero = 1, description = 'A made-up day of meditation, music and vegetarian food for testing.' WHERE id = ${q(FEST.eid)};`);
   sql.push(`INSERT OR IGNORE INTO news (id, slug, story_date, category, title, summary, body, photos, photo_consent, audience, status, published_at, created_by, created_at, updated_at) VALUES ('news-seed-1', 'made-up-family-picnic', strftime('%Y-%m-%d', 'now', '-3 days'), 'Celebrations', 'Made-up family picnic', 'Thirty made-up people enjoyed a test picnic.', 'A short made-up story for testing.\n\nSecond paragraph.', '[]', 0, 'all', 'published', ${now - 3 * DAY}, ${q(id('owner@example.com'))}, ${now - 3 * DAY}, ${now - 3 * DAY});`);
