@@ -1,11 +1,11 @@
 # Test report — v0.27-b0 — ❌ FAILED
 
-Dec 1, 2026, 4:48 PM · commit 7e3f9a3 · suites: unit, api, e2e
+Dec 1, 2026, 5:03 PM · commit c75843d · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 24 | 0 | 4 s |
-| api | 20 | 0 | 34 s |
+| unit | 24 | 0 | 5 s |
+| api | 20 | 0 | 57 s |
 | e2e | 16 | 1 | 197 s |
 
 | Feature | Passed | Failed |
@@ -16,22 +16,22 @@ Dec 1, 2026, 4:48 PM · commit 7e3f9a3 · suites: unit, api, e2e
 | copilot | 1 | 0 |
 | events | 2 | 0 |
 | library | 12 | 0 |
-| newsletter | 3 | 0 |
+| newsletter | 2 | 1 |
 | other | 2 | 0 |
 | people | 1 | 0 |
 | release | 6 | 0 |
 | seva | 2 | 0 |
 | site | 5 | 0 |
 | srm | 7 | 0 |
-| start | 0 | 1 |
+| start | 1 | 0 |
 | test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
 ## Failures
-- **[start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge** (e2e)
+- **[newsletter] comms team: make drafts, write a note, publish; readers see it on sosmn.org and in Copilot** (e2e)
 
   ```
-  sections: Your challenges,Meditation,Attend the center,Create your own&#10;[32m+ actual[39m [31m- expected[39m&#10;&#10;[39m  [&#10;[39m    'Your challenges',&#10;[39m    'Meditation',&#10;[39m    'Attend the center',&#10;[31m-[39m   'Read & learn',&#10;[39m    'Create your own'&#10;[39m  ]
+  Expected values to be strictly deep-equal:&#10;[32m+ actual[39m [31m- expected[39m&#10;&#10;[32m+[39m [&#10;[32m+[39m   "TypeError: Cannot set properties of null (setting 'textContent')",&#10;[32m+[39m   "TypeError: Cannot set properties of null (setting 'textContent')"&#10;[32m+[39m ]&#10;[31m-[39m []
   ```
 
 <details><summary>All tests</summary>
@@ -83,7 +83,7 @@ Dec 1, 2026, 4:48 PM · commit 7e3f9a3 · suites: unit, api, e2e
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
-- ❌ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
+- ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [srm] admin: local test sign-in, follow-ups and journey (e2e)
 - ✅ [library] Daily Quote: read the quote of the day and it counts toward the challenge (e2e)
 - ✅ [library] books: choose a book, tick chapters, finish it; mark an article as read (e2e)
@@ -95,9 +95,9 @@ Dec 1, 2026, 4:48 PM · commit 7e3f9a3 · suites: unit, api, e2e
 - ✅ [admin] visitor log, suggestions and settings tabs (e2e)
 - ✅ [site] after checking in: a private note for the center, and ☆ favourites (e2e)
 - ✅ [challenges] "Create your own" uses the same kind of sheet (Amrit Vela) (e2e)
-- ✅ [newsletter] comms team: make drafts, write a note, publish; readers see it on sosmn.org and in Copilot (e2e)
+- ❌ [newsletter] comms team: make drafts, write a note, publish; readers see it on sosmn.org and in Copilot (e2e)
 - ✅ [seva] team coordinator invites someone; they accept from the link and see their team (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (25 files, kept on this computer).
+Screenshots: reports/artifacts/ (26 files, kept on this computer).

@@ -356,6 +356,7 @@ test('[newsletter] comms team: make drafts, write a note, publish; readers see i
     assert.match(html, /^<!DOCTYPE html>/); assert.match(html, /first<\/b> newsletter/); assert.match(html, /Contact us/); assert.match(html, /img src="http[^"]+\/img\/nl\/banner\.jpg"/);
     assert.doesNotMatch(html, /<link |<script|class="nl/, 'no outside styles or scripts');
     await p.goto(ADMIN + '/#quotes/tips'); await p.waitForFunction(() => location.hash === '#newsletter', null, { timeout: 15000 });   // not for Comms Admins
+    await p.waitForSelector('#nlBanner img', { timeout: 15000 });   // let the Newsletter page finish loading
     // "Test as" (local and test only): switch to Super Admin for site content
     await p.waitForSelector('#taRole', { timeout: 15000 });
     await Promise.all([p.waitForEvent('load'), p.selectOption('#taRole', 'super')]);

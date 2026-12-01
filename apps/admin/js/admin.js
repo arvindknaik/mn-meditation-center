@@ -1256,7 +1256,9 @@
         ev.preventDefault(); var v = $('nlWeek').value; if (!v) return;
         var d = new Date(v + 'T12:00:00Z'), back = (d.getUTCDay() + 6) % 7; make(new Date(d.getTime() - back * 86400000).toISOString().slice(0, 10));
       };
+      // These finish after the page is drawn: skip them if the person has already moved to another tab
       S.api('GET', '/api/admin/newsletter-banner').then(function (r) {
+        if (!$('nlBanner')) return;
         var src = function (u) { return /^\//.test(u) ? SITE + u : u; };
         $('nlBanner').innerHTML = '<img src="' + esc(src(r.banner.image)) + '" alt="" style="width:100%;border-radius:10px;display:block;margin:6px 0">' +
           '<form id="nlBanF"><input class="input" id="nbI" type="text" inputmode="url" value="' + esc(r.banner.image) + '" aria-label="Banner picture link"><div class="pic-row"><label class="btn btn-soft btn-sm">⬆ Upload a new banner<input type="file" accept="image/*" id="nbF" hidden></label>' +
@@ -1267,11 +1269,12 @@
           uploadPicture(f, 1600).then(function (id) { $('nbI').value = picUrl(id); $('nbM').textContent = 'Uploaded. Press Save.'; }).catch(function (e) { $('nbM').textContent = e.message; }); };
         $('nbReset').onclick = function () { put(r.defaults); };
         $('nlBanF').onsubmit = function (ev) { ev.preventDefault(); put({ image: $('nbI').value.trim(), alt: $('nbA').value }); };
-      }).catch(function (x) { $('nlBanner').textContent = x.message; });
+      }).catch(function (x) { if ($('nlBanner')) $('nlBanner').textContent = x.message; });
       S.api('GET', '/api/admin/newsletter-intros').then(function (r) {
+        if (!$('nlIntros')) return;
         $('nlIntros').innerHTML = r.intros.map(function (x) { return '<div class="ad-row">' + (x.image ? '<img src="' + esc(/^\//.test(x.image) ? SITE + x.image : x.image) + '" alt="" width="56" height="56" style="object-fit:cover;border-radius:8px">' : '') + '<span class="ag-main"><b>' + esc(x.title) + '</b><small>' + esc(cut(x.body, 110)) + '</small></span></div>'; }).join('');
         $('nlIntroEdit').onclick = function () { editIntros(r.intros, r.defaults); };
-      }).catch(function (x) { $('nlIntros').textContent = x.message; });
+      }).catch(function (x) { if ($('nlIntros')) $('nlIntros').textContent = x.message; });
     }).catch(fail);
   }
   function editIntros(list, defaults) {
