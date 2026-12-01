@@ -1,12 +1,12 @@
-# Test report — v0.26-b1 — ✅ passed
+# Test report — v0.27-b0 — ❌ FAILED
 
-Nov 30, 2026, 1:27 AM · commit 8ae3a3b · suites: unit, api, e2e
+Dec 1, 2026, 4:48 PM · commit 7e3f9a3 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 23 | 0 | 4 s |
-| api | 18 | 0 | 62 s |
-| e2e | 16 | 0 | 204 s |
+| unit | 24 | 0 | 4 s |
+| api | 20 | 0 | 34 s |
+| e2e | 16 | 1 | 197 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -17,15 +17,22 @@ Nov 30, 2026, 1:27 AM · commit 8ae3a3b · suites: unit, api, e2e
 | events | 2 | 0 |
 | library | 12 | 0 |
 | newsletter | 3 | 0 |
-| other | 1 | 0 |
+| other | 2 | 0 |
 | people | 1 | 0 |
 | release | 6 | 0 |
+| seva | 2 | 0 |
 | site | 5 | 0 |
 | srm | 7 | 0 |
-| start | 1 | 0 |
+| start | 0 | 1 |
+| test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
+## Failures
+- **[start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge** (e2e)
 
+  ```
+  sections: Your challenges,Meditation,Attend the center,Create your own&#10;[32m+ actual[39m [31m- expected[39m&#10;&#10;[39m  [&#10;[39m    'Your challenges',&#10;[39m    'Meditation',&#10;[39m    'Attend the center',&#10;[31m-[39m   'Read & learn',&#10;[39m    'Create your own'&#10;[39m  ]
+  ```
 
 <details><summary>All tests</summary>
 
@@ -45,6 +52,7 @@ Nov 30, 2026, 1:27 AM · commit 8ae3a3b · suites: unit, api, e2e
 - ✅ [library] look-up results are turned into book details (unit)
 - ✅ [library] items are checked before they are saved or approved (unit)
 - ✅ library items carry a "For" audience; the v0.24 draft quizzes are complete (unit)
+- ✅ v0.27: "Test as" and the local test sign-in are never on in production (unit)
 - ✅ [release] no passwords, keys or secrets in tracked or new files (unit)
 - ✅ [srm] stages: Potential, New, Seeker, Satsangi, Initiate (unit)
 - ✅ [srm] status: Active, Drifted, Dropped, Passive, Declined (unit)
@@ -70,10 +78,12 @@ Nov 30, 2026, 1:27 AM · commit 8ae3a3b · suites: unit, api, e2e
 - ✅ [newsletter] v0.24: comms role, quotes, news with photo consent, weekly drafts in two versions, publish and archive (api)
 - ✅ [newsletter] v0.24b: Copilot section, banner, tip of the day, testimonials, the news archive in the database (api)
 - ✅ [people] v0.25: admins can download everyone as CSV; others can’t (api)
+- ✅ [seva] v0.27: Seva Coordinator, teams, invitations, 3/5 rule and exceptions, helpers, removal with a note (api)
+- ✅ [test-as] v0.27: local and test only; each role is a real test account with that role (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
-- ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
+- ❌ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [srm] admin: local test sign-in, follow-ups and journey (e2e)
 - ✅ [library] Daily Quote: read the quote of the day and it counts toward the challenge (e2e)
 - ✅ [library] books: choose a book, tick chapters, finish it; mark an article as read (e2e)
@@ -86,7 +96,8 @@ Nov 30, 2026, 1:27 AM · commit 8ae3a3b · suites: unit, api, e2e
 - ✅ [site] after checking in: a private note for the center, and ☆ favourites (e2e)
 - ✅ [challenges] "Create your own" uses the same kind of sheet (Amrit Vela) (e2e)
 - ✅ [newsletter] comms team: make drafts, write a note, publish; readers see it on sosmn.org and in Copilot (e2e)
+- ✅ [seva] team coordinator invites someone; they accept from the link and see their team (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (22 files, kept on this computer).
+Screenshots: reports/artifacts/ (25 files, kept on this computer).

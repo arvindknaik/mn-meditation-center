@@ -96,6 +96,8 @@ test('[start] a new user lands on Today: Getting started, the tour, a sitting ti
     await p.click('[data-gs="challenge"]'); await p.waitForSelector('#s-challenge.active');
     assert.match(await p.textContent('#s-challenge'), /I’ve been initiated/);
     // one list, sections in order, and the same sign-up sheet for every challenge
+    // the center's challenges arrive from the server a moment after the starter list: wait for them (slower computers)
+    await p.waitForFunction(() => [...document.querySelectorAll('#goalsCard .ch-sec')].some((x) => x.textContent === 'Read & learn'), null, { timeout: 15000 }).catch(() => {});
     const secs = await p.$$eval('#goalsCard .ch-sec', (l) => l.map((x) => x.textContent));
     assert.deepEqual(secs, ['Your challenges', 'Meditation', 'Attend the center', 'Read & learn', 'Create your own'], 'sections: ' + secs);
     await p.click('[data-cc="c21-foundation"]'); await p.waitForSelector('#startDlg[open]');
