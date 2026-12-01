@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.27-b3 | 2026-12-01 | 5af27c6 | 61/61 | Steadier newsletter end-to-end test (no app changes) |
 | v0.27-b2 | 2026-12-01 | 4aec630 | 61/61 | Build v0.27-b1 |
 | v0.27-b1 | 2026-12-01 | 24d63f5 | 61/61 | Test as role switching (local and test only); admin roles tidied: Comms Admin sees communications and People, Seva Coordinator sees only Seva, site content admins only |
 | v0.26-b1 | 2026-11-30 | 8ae3a3b | 57/57 | Newsletter: download as email-ready HTML for iContact; People: download everyone as CSV (admins only, recorded in Activity) |
