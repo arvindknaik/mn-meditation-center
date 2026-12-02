@@ -321,61 +321,65 @@ test('[people] v0.25: admins can download everyone as CSV; others can’t', asyn
 });
 
 
-test('[seva] v0.27: Seva Coordinator, teams, invitations, 3/5 rule and exceptions, helpers, removal with a note', async () => {
-  const kim = await c.login('kim@example.com', 'Kim Test'), priya = await c.login('priya@example.com', 'Priya Test');
-  const mark = await c.login('mark@example.com', 'Mark Test'), lena = await c.login('lena@example.com', 'Lena Test');
+test('[seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helper only, initiate-only teams); coordinators; roles; trainings; task templates', async () => {
+  const kim = await c.login('kim@example.com', 'Kim Test'), lena = await c.login('lena@example.com', 'Lena Test'), asha = await c.login('asha@example.com', 'Asha Test');
+  const priya = await c.login('priya@example.com', 'Priya Test');
+  const id = (e) => encodeURIComponent('dev:' + e);
   assert.equal((await c.call('GET', '/api/seva/me')).status, 401, 'sign-in needed');
-  // Owner appoints Lena as Seva Coordinator; only admins can
-  assert.equal((await c.call('POST', '/api/seva/coordinators', lena, { email: 'lena@example.com' })).status, 403);
-  assert.equal((await c.call('POST', '/api/seva/coordinators', owner, { email: 'lena@example.com' })).status, 200);
+  // Seva Coordinators are appointed by admins
+  assert.equal((await c.call('POST', '/api/seva/coordinators', lena, { email: 'x@example.com' })).status, 403);
   assert.equal((await c.call('GET', '/api/seva/me', lena)).isCoordinator, true);
-  const teams = (await c.call('GET', '/api/seva/teams', priya)).teams; assert.ok(teams.find((t) => t.id === 'langar') && teams.find((t) => t.id === 'indian-inreach'));
-  // Lena appoints Kim as Langar's coordinator; Kim invites Priya
-  const kimId = 'dev:kim@example.com', priyaId = 'dev:priya@example.com', markId = 'dev:mark@example.com';
-  assert.equal((await c.call('POST', '/api/seva/teams/langar/coordinators', kim, { userId: kimId })).status, 403);
-  assert.equal((await c.call('POST', '/api/seva/teams/langar/coordinators', lena, { userId: kimId })).status, 201);
-  assert.equal((await c.call('POST', '/api/seva/teams/operations/invites', kim, { userId: priyaId })).status, 403, 'only their own team');
-  const found = (await c.call('GET', '/api/seva/people?team=langar&q=priya', kim)).people; assert.ok(found[0].email.includes('…'), 'TCs see a shortened email');
-  const inv = await c.call('POST', '/api/seva/teams/langar/invites', kim, { userId: priyaId, roleName: 'Server' });
-  assert.ok(inv.firstName); assert.equal(inv.from, 'Kim');
-  assert.equal((await c.call('GET', '/api/seva/invites/' + inv.token, mark)).status, 403, 'only the invited person');
-  assert.equal((await c.call('GET', '/api/seva/me', priya)).invites.length, 1);
-  assert.equal((await c.call('POST', '/api/seva/invites/' + inv.token, priya, { accept: true })).ok, true);
-  assert.equal((await c.call('POST', '/api/seva/invites/' + inv.token, priya, { accept: true })).status, 400, 'answered once');
-  let me = await c.call('GET', '/api/seva/me', priya); assert.equal(me.teams[0].roleName, 'Server'); assert.equal(me.sevadar, true);
-  // Team-mates see names only; the TC sees contact details
-  const asMember = await c.call('GET', '/api/seva/teams/langar', priya); assert.equal(asMember.members.some((x) => x.email), false);
-  const asTC = await c.call('GET', '/api/seva/teams/langar', kim); assert.ok(asTC.members.find((x) => x.userId === priyaId).email);
-  // 3 / 5 rule: Priya joins two more teams as a member, then a fourth is refused until an exception
-  for (const tid of ['operations', 'safety']) {
-    await c.call('POST', `/api/seva/teams/${tid}/coordinators`, lena, { userId: kimId }).catch(() => {});
-    const i2 = await c.call('POST', `/api/seva/teams/${tid}/invites`, lena, { userId: priyaId });
-    assert.equal((await c.call('POST', '/api/seva/invites/' + i2.token, priya, { accept: true })).ok, true);
-  }
-  const r4 = await c.call('POST', '/api/seva/teams/security/invites', lena, { userId: priyaId }); assert.equal(r4.status, 400); assert.match(r4.error || r4.message || JSON.stringify(r4), /3 teams/);
-  // ...but she can still be a temporary helper (5 in all)
-  assert.equal((await c.call('POST', '/api/seva/teams/security/helpers', lena, { userId: priyaId })).status, 201);
-  assert.equal((await c.call('PUT', '/api/seva/people/' + encodeURIComponent(priyaId) + '/limits', kim, { maxMember: 4, note: 'x' })).status, 403);
-  assert.equal((await c.call('PUT', '/api/seva/people/' + encodeURIComponent(priyaId) + '/limits', lena, { maxMember: 4, maxTotal: 6, note: 'Experienced sevadar' })).ok, true);
-  assert.equal((await c.call('POST', '/api/seva/teams/first-aid/invites', lena, { userId: priyaId })).status, 201);
-  // Interest
-  assert.equal((await c.call('POST', '/api/seva/teams/langar/interest', mark, { note: 'I can cook' })).ok, true);
-  assert.ok((await c.call('GET', '/api/seva/teams/langar', kim)).interest.some((x) => x.note === 'I can cook'));
-  // Requirements: the TC ticks them per member
-  await c.call('PATCH', '/api/seva/teams/langar', kim, { requirements: [{ key: 'adult' }] });
-  await c.call('PATCH', '/api/seva/teams/langar/members/' + encodeURIComponent(priyaId), kim, { ready: { adult: true } });
-  assert.ok((await c.call('GET', '/api/seva/teams/langar', kim)).members.find((x) => x.userId === priyaId).ready.adult);
-  assert.equal((await c.call('PATCH', '/api/seva/teams/langar', kim, { name: 'X' })).status, 403, 'only the Seva Coordinator renames');
-  // Removing needs a note; the person stays a sevadar
-  assert.equal((await c.call('DELETE', '/api/seva/teams/langar/members/' + encodeURIComponent(priyaId), kim, {})).status, 400);
-  assert.equal((await c.call('DELETE', '/api/seva/teams/langar/members/' + encodeURIComponent(priyaId), kim, { note: 'Moved to Operations' })).ok, true);
-  me = await c.call('GET', '/api/seva/me', priya); assert.ok(!me.teams.some((x) => x.id === 'langar')); assert.equal(me.sevadar, true);
-  assert.equal((await c.call('GET', '/api/seva/teams/langar', kim)).past[0].note, 'Moved to Operations');
-  // Remove from all seva: no longer a sevadar
-  await c.call('POST', '/api/seva/people/' + encodeURIComponent(markId) + '/retire', lena, { note: 'test' });
-  assert.equal((await c.call('POST', '/api/seva/people/' + encodeURIComponent(priyaId) + '/retire', lena, { note: 'Asked to step back' })).ok, true);
-  me = await c.call('GET', '/api/seva/me', priya); assert.equal(me.teams.length, 0); assert.equal(me.sevadar, false);
-  const log = JSON.stringify(await c.call('GET', '/api/admin/log', owner)); assert.ok(log.includes('seva_join') && log.includes('seva_remove') && log.includes('seva_retire'));
+  assert.equal((await c.call('GET', '/api/seva/settings', lena)).rootFolder.includes('sharepoint.com'), true, 'root folder for documents');
+  // Team set-up is for the Seva Coordinator only (a team coordinator can't change it)
+  assert.equal((await c.call('PATCH', '/api/seva/teams/langar', kim, { description: 'x' })).status, 403);
+  assert.equal((await c.call('PATCH', '/api/seva/teams/langar', lena, { trainings: [{ name: 'Food safety' }], openStatus: 'open' })).ok, true);
+  assert.deepEqual((await c.call('GET', '/api/seva/teams/langar', lena)).team.trainings, [{ id: 'food-safety', name: 'Food safety', renewMonths: 12 }]);
+  // Status rules: a New seeker can be a Helper, not a member; a Satsangi can be a member
+  const r1 = await c.call('POST', '/api/seva/teams/langar/members', lena, { userId: 'dev:priya@example.com' }); assert.equal(r1.status, 400); assert.match(r1.error, /New seeker/);
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/helpers', lena, { userId: 'dev:priya@example.com' })).status, 201);
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/members', lena, { userId: 'dev:asha@example.com', roleName: 'Server' })).status, 201);
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/members', kim, { userId: 'dev:omar@example.com' })).status, 403, 'team coordinators don’t add people');
+  // Team coordinators tick requirements and trainings; nothing else
+  assert.equal((await c.call('PATCH', '/api/seva/teams/langar/members/' + id('asha@example.com'), kim, { ready: { 'tr:food-safety': true } })).ok, true);
+  assert.equal((await c.call('PATCH', '/api/seva/teams/langar/members/' + id('asha@example.com'), kim, { roleName: 'Cook' })).status, 403);
+  assert.equal((await c.call('DELETE', '/api/seva/teams/langar/members/' + id('asha@example.com'), kim, { note: 'x' })).status, 403);
+  assert.ok((await c.call('GET', '/api/seva/teams/langar', kim)).members.find((x) => x.userId === 'dev:asha@example.com').ready['tr:food-safety']);
+  // Initiate-only teams: hidden from non-initiates; only confirmed initiates can join (an exception needs a reason)
+  await c.call('PATCH', '/api/seva/teams/security', lena, { initiateOnly: true });
+  assert.ok(!(await c.call('GET', '/api/seva/teams', asha)).teams.some((t) => t.id === 'security'));
+  assert.ok((await c.call('GET', '/api/seva/teams', kim)).teams.some((t) => t.id === 'security'));
+  assert.equal((await c.call('GET', '/api/seva/teams/security', asha)).status, 404);
+  assert.match((await c.call('POST', '/api/seva/teams/security/members', lena, { userId: 'dev:asha@example.com' })).error, /initiates only/);
+  assert.equal((await c.call('POST', '/api/seva/teams/security/members', lena, { userId: 'dev:asha@example.com', override: 'Helping train new initiates' })).status, 201);
+  // Job roles with a minimum status
+  const role = await c.call('POST', '/api/seva/teams/operations/roles', lena, { name: 'Satsang host', minStatus: 'initiate', needed: 2, openSignup: true });
+  assert.equal(role.status, 201);
+  assert.match((await c.call('POST', '/api/seva/teams/operations/members', lena, { userId: 'dev:asha@example.com', roleName: 'Satsang host' })).error, /for initiates/);
+  assert.equal((await c.call('GET', '/api/seva/teams/operations', lena)).roles[0].name, 'Satsang host');
+  // Coordinators: several per team; change one (the old one stays as a member); remove one with a note
+  assert.equal((await c.call('POST', '/api/seva/teams/operations/coordinators', lena, { userId: 'dev:asha@example.com' })).status, 201);
+  assert.equal((await c.call('POST', '/api/seva/teams/operations/coordinators', lena, { userId: 'dev:owner@example.com' })).status, 201);
+  let ops = await c.call('GET', '/api/seva/teams/operations', lena); assert.equal(ops.members.filter((x) => x.role === 'tc').length, 2);
+  assert.equal((await c.call('POST', '/api/seva/teams/operations/coordinators', lena, { userId: 'dev:kim@example.com', replace: 'dev:asha@example.com', oldTo: 'member' })).status, 201);
+  ops = await c.call('GET', '/api/seva/teams/operations', lena);
+  assert.equal(ops.members.find((x) => x.userId === 'dev:asha@example.com').role, 'tm'); assert.equal(ops.members.find((x) => x.userId === 'dev:kim@example.com').role, 'tc');
+  assert.equal((await c.call('DELETE', '/api/seva/teams/operations/members/' + id('owner@example.com'), lena, { note: 'Too busy this year' })).ok, true);
+  // Task templates: every event of a series, repeating, one-time
+  const series = (await c.call('GET', '/api/seva/series', lena)).series; assert.ok(series.length, 'seed has series');
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/templates', lena, { kind: 'event', title: 'Serve langar', seriesId: series[0].id, minutes: 120, people: 3 })).status, 201);
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/templates', lena, { kind: 'repeat', title: 'Check the pantry', every: 'monthly', minutes: 30 })).status, 201);
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/templates', lena, { kind: 'once', title: 'Deep-clean the kitchen' })).status, 400, 'one-time needs a date');
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/templates', lena, { kind: 'once', title: 'Deep-clean the kitchen', startDate: '2027-01-10' })).status, 201);
+  assert.equal((await c.call('GET', '/api/seva/teams/langar', lena)).templates.length, 3);
+  assert.equal((await c.call('GET', '/api/seva/teams/langar', kim)).templates, undefined, 'templates are set up in admin');
+  // Delete a team only when nobody has been on it
+  const nt = await c.call('POST', '/api/seva/teams', lena, { name: 'Made-up Parking' });
+  assert.equal((await c.call('DELETE', '/api/seva/teams/' + nt.id, lena)).ok, true);
+  assert.match((await c.call('DELETE', '/api/seva/teams/langar', lena)).error, /Pause it instead/);
+  // Remove from all seva
+  assert.equal((await c.call('POST', '/api/seva/people/' + id('asha@example.com') + '/retire', lena, { note: 'Moved away' })).ok, true);
+  assert.equal((await c.call('GET', '/api/seva/me', asha)).sevadar, false);
+  const log = JSON.stringify(await c.call('GET', '/api/admin/log', owner)); assert.ok(log.includes('seva_add') && log.includes('seva_tc_change') && log.includes('seva_task_add'));
 });
 
 test('[test-as] v0.27: local and test only; each role is a real test account with that role', async () => {

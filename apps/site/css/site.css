@@ -362,6 +362,7 @@ html.mc-desktop .recent-grid { grid-template-columns: 1fr 1fr; }
 .sv-m-full .sv-row { margin-top: 4px; }
 .sv-readies { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .88rem; }
 .sv-ready { display: flex; gap: 6px; align-items: center; }
+.sv-due { color: var(--danger, #b42318); font-weight: 600; }
 .sv-found { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .sv-pick { text-align: left; background: var(--card-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font: inherit; color: inherit; cursor: pointer; }
 .sv-pick small { color: var(--muted); }

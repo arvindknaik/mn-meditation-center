@@ -42,7 +42,9 @@
     seva_join: 'Seva: joined a team', seva_decline: 'Seva: declined an invitation', seva_invite: 'Seva: invited someone', seva_invite_cancel: 'Seva: cancelled an invitation', seva_interest: 'Seva: offered to help',
     seva_helper: 'Seva: added a temporary helper', seva_member_edit: 'Seva: changed a team member', seva_remove: 'Seva: removed someone from a team', seva_tc: 'Seva: appointed a team coordinator',
     seva_team_edit: 'Seva: changed a team', seva_team_add: 'Seva: added a team', seva_satsang_add: 'Seva: added a satsang', seva_satsang_edit: 'Seva: changed a satsang',
-    seva_limits: 'Seva: set an exception to the 3/5 rule', seva_retire: 'Seva: removed someone from all seva', seva_coordinator_add: 'Seva: added a Seva Coordinator', seva_coordinator_remove: 'Seva: removed a Seva Coordinator', quotes_create: 'Added a quote', quotes_edit: 'Changed a quote', quotes_delete: 'Removed a quote', tips_create: 'Added a tip', tips_edit: 'Changed a tip', tips_delete: 'Removed a tip'
+    seva_limits: 'Seva: set an exception to the 3/5 rule', seva_add: 'Seva: added a team member', seva_tc_change: 'Seva: changed a team coordinator', seva_team_delete: 'Seva: deleted a team',
+    seva_role_add: 'Seva: added a job role', seva_role_edit: 'Seva: changed a job role', seva_role_delete: 'Seva: deleted a job role', seva_task_add: 'Seva: added a typical task',
+    seva_task_edit: 'Seva: changed a typical task', seva_task_delete: 'Seva: deleted a typical task', seva_settings: 'Seva: changed settings', seva_retire: 'Seva: removed someone from all seva', seva_coordinator_add: 'Seva: added a Seva Coordinator', seva_coordinator_remove: 'Seva: removed a Seva Coordinator', quotes_create: 'Added a quote', quotes_edit: 'Changed a quote', quotes_delete: 'Removed a quote', tips_create: 'Added a tip', tips_edit: 'Changed a tip', tips_delete: 'Removed a tip'
   };
   var me = null, role = null;
 
@@ -113,13 +115,13 @@
     if (!me) return;
     var h = (location.hash || '#' + homeTab()).slice(1), p = h.split('/');
     document.querySelectorAll('[data-nav]').forEach(function (a) { a.setAttribute('aria-current', a.dataset.nav === p[0] || (p[0] === 'event' && a.dataset.nav === 'events') || (p[0] === 'person' && a.dataset.nav === 'journey') ? 'page' : 'false'); });
-    var tab = TABS.filter(function (t) { return t[0] === (p[0] === 'event' ? 'events' : p[0] === 'person' ? 'people' : p[0] === 'nl' ? 'newsletter' : p[0]); })[0];
+    var tab = TABS.filter(function (t) { return t[0] === (p[0] === 'event' ? 'events' : p[0] === 'person' ? 'people' : p[0] === 'nl' ? 'newsletter' : p[0] === 'sv' ? 'seva' : p[0]); })[0];
     if (!isAdmin() && !(tab && canSee(tab[2]))) { location.hash = '#' + homeTab(); return; }
     window.scrollTo(0, 0);
     ({ events: drawEvents, event: function () { drawEvent(decodeURIComponent(p[1] || ''), p[2]); }, people: drawPeople, person: function () { drawPerson(decodeURIComponent(p[1] || '')); },
       followups: drawFollowups, journey: function () { drawJourney(p[1] || ''); },
       invite: drawInvite, challenges: drawChallenges, library: drawLibrary, newsletter: drawNewsletters, nl: function () { drawNewsletter(decodeURIComponent(p[1] || '')); },
-      news: drawNews, quotes: function () { drawQuotes(p[1] || 'quotes'); }, seva: drawSeva, visitors: drawVisitors, suggestions: drawSuggestions, settings: drawSettings, overview: drawOverview, team: drawTeam, log: drawLog }[p[0]] || drawEvents)();
+      news: drawNews, quotes: function () { drawQuotes(p[1] || 'quotes'); }, seva: function () { drawSeva(p[1]); }, sv: function () { drawSevaTeam(decodeURIComponent(p[1] || '')); }, visitors: drawVisitors, suggestions: drawSuggestions, settings: drawSettings, overview: drawOverview, team: drawTeam, log: drawLog }[p[0]] || drawEvents)();
   }
   window.addEventListener('hashchange', route);
 
@@ -1511,11 +1513,281 @@
     $('qF').onsubmit = function (ev) { ev.preventDefault(); saveItem('tips', x, { title: $('tT').value, short: $('tS').value, detail: $('tD').value, app: $('tApp').value, link: $('tL').value.trim(), audience: $('tFor').value, priority: Number($('tP').value || 100), active: $('tOn').checked }, 'tips'); };
   }
 
-  /* ---------- Seva (Seva Coordinator and admins) ---------- */
-  // v0.27: set-up moves here step by step (see the project doc SOSMN-SEVA.md); until then it's in the portal's Manage seva.
-  function drawSeva() {
-    app.innerHTML = '<div class="sec-head page-head"><h1>Seva</h1></div><div class="card"><p>Seva set-up (teams, job roles, people, typical tasks) is moving here from the Seva Portal.</p>' +
-      '<p>For now, open <a href="' + SITE + '/seva/#manage" target="_blank" rel="noopener">Manage seva on sosmn.org ↗</a>.</p></div>';
+  /* ---------- Seva (Seva Coordinator and admins): set-up of teams, people, job roles, trainings and task templates ---------- */
+  var SV_KIND = { inreach: 'Inreach', outreach: 'Outreach', team: 'Team' }, SV_ROLE = { tc: 'Coordinator', tm: 'Member', th: 'Helper' };
+  var SV_OPEN = { open: 'Open to new members', invite: 'By invitation only', full: 'Full for now' };
+  var SV_EVERY = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'];
+  function svIso(ms) { return new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }); }
+  function svMin(m) { m = Number(m) || 0; return m >= 60 ? (Math.round(m / 6) / 10) + ' h' : m + ' min'; }
+  // Find a person (name or email); the Seva Coordinator sees full emails
+  function svPicker(elId, onPick) {
+    var el = $(elId); el.innerHTML = '<input class="input" type="search" placeholder="Type a name or email…" autocomplete="off"><div class="sv-found"></div>';
+    var inp = el.firstChild, out = el.lastChild, t;
+    inp.oninput = function () {
+      clearTimeout(t); var q = inp.value.trim(); onPick(null); if (q.length < 2) { out.innerHTML = ''; return; }
+      t = setTimeout(function () {
+        S.api('GET', '/api/seva/people?q=' + encodeURIComponent(q)).then(function (j) {
+          out.innerHTML = j.people.length ? j.people.map(function (p, i) {
+            return '<button type="button" class="sv-pick" data-i="' + i + '"><b>' + esc(p.name || '(no name)') + '</b> <small>' + esc(p.email || '') + (p.initiate ? ' · initiate' : '') + (p.teams ? ' · on ' + p.teams + ' team' + (p.teams === 1 ? '' : 's') : '') + '</small></button>';
+          }).join('') : '<p class="small muted">Nobody found. They need to sign in to sosmn.org once.</p>';
+          out.querySelectorAll('.sv-pick').forEach(function (b) { b.onclick = function () { var p = j.people[Number(b.dataset.i)]; out.innerHTML = ''; inp.value = p.name; onPick(p); }; });
+        }).catch(function (x) { out.innerHTML = '<p class="small">' + esc(x.message) + '</p>'; });
+      }, 300);
+    };
+  }
+  // A seva action that may need an exception: if the server explains why not, offer to go ahead with a reason
+  function svTry(method, path, body, done) {
+    S.api(method, path, body).then(done).catch(function (x) {
+      if (/add a reason/i.test(x.message)) {
+        var why = window.prompt(x.message.replace(/ ?(To make an exception, add a reason\.|Add a reason to add someone anyway\.)/, '') + '\n\nTo make an exception, write the reason (it’s kept in Activity):', '');
+        if (why && why.trim()) { body.override = why.trim(); S.api(method, path, body).then(done).catch(function (y) { toast(y.message, 6000); }); }
+      } else toast(x.message, 6000);
+    });
+  }
+  function drawSeva(sub) {
+    sub = sub || 'teams'; loading();
+    var seg = '<div class="seg" role="group" aria-label="Show">' + [['teams', 'Teams'], ['people', 'People'], ['settings', 'Settings']].map(function (o) {
+      return '<a href="#seva/' + o[0] + '" class="' + (sub === o[0] ? 'on' : '') + '">' + o[1] + '</a>'; }).join('') + '</div>';
+    var head = '<div class="sec-head page-head"><h1>Seva</h1><a class="btn btn-ghost btn-sm" href="' + SITE + '/seva/" target="_blank" rel="noopener">Seva Portal ↗</a></div>' + seg;
+    if (sub === 'people') return S.api('GET', '/api/seva/people/all').then(function (P) { svPeople(head, P); }).catch(fail);
+    if (sub === 'settings') return Promise.all([S.api('GET', '/api/seva/settings'), S.api('GET', '/api/seva/people/all'), S.api('GET', '/api/seva/teams?all=1')]).then(function (r) { svSettings(head, r[0], r[1], r[2]); }).catch(fail);
+    S.api('GET', '/api/seva/teams?all=1').then(function (all) {
+      var sec = [{ id: null, name: 'Center' }].concat(all.satsangs);
+      app.innerHTML = head + '<div class="card" style="margin-top:12px">' + sec.map(function (g) {
+        var l = all.teams.filter(function (t) { return (t.satsangId || null) === g.id; });
+        return '<h3 class="h-sm" style="margin-top:12px">' + esc(g.name) + (g.active === false ? ' <span class="tag">Paused</span>' : '') + '</h3>' + (l.length ? l.map(function (t) {
+          return '<a class="ad-row" href="#sv/' + encodeURIComponent(t.id) + '" style="text-decoration:none;color:inherit"><span class="ag-main"><b>' + esc(t.name) + '</b><small>' +
+            t.members + ' on the team · ' + (t.coordinators.length ? 'Coordinator: ' + esc(t.coordinators.join(', ')) : '<b>no coordinator</b>') + (t.interested ? ' · ' + t.interested + ' would like to help' : '') + '</small></span>' +
+            (t.initiateOnly ? '<span class="tag lv lv-initiate">Initiates only</span>' : '') + (t.openStatus !== 'open' ? '<span class="tag">' + esc(SV_OPEN[t.openStatus]) + '</span>' : '') + (t.active ? '' : '<span class="tag">Paused</span>') + '</a>';
+        }).join('') : '<p class="small muted">No teams.</p>');
+      }).join('') + '</div>' +
+        '<form class="card" id="svNew"><h2>Add a team</h2><div class="grid2"><div><label class="field" for="svNN">Name</label><input class="input" id="svNN" maxlength="80" required></div>' +
+        '<div><label class="field" for="svNS">Belongs to</label><select class="input" id="svNS"><option value="">Center</option>' + all.satsangs.map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.name) + '</option>'; }).join('') + '</select></div></div>' +
+        '<div class="actions" style="justify-content:flex-start"><button class="btn btn-primary btn-sm" type="submit">Add team</button></div></form>';
+      $('svNew').onsubmit = function (ev) { ev.preventDefault(); S.api('POST', '/api/seva/teams', { name: $('svNN').value, satsangId: $('svNS').value, kind: 'team' }).then(function (j) { location.hash = '#sv/' + encodeURIComponent(j.id); }).catch(function (x) { toast(x.message); }); };
+    }).catch(fail);
+  }
+  function svPeople(head, P) {
+    app.innerHTML = head + '<div class="card" style="margin-top:12px"><h2>Everyone in seva (' + P.people.length + ')</h2><input class="input" id="svPQ" type="search" placeholder="Search…"><div id="svPL"></div></div>';
+    var draw = function () {
+      var q = ($('svPQ').value || '').toLowerCase();
+      $('svPL').innerHTML = P.people.filter(function (p) { return !q || (p.name + ' ' + p.email).toLowerCase().indexOf(q) >= 0; }).map(function (p) {
+        var mem = p.teams.filter(function (x) { return x.role !== 'th'; }).length;
+        return '<div class="ad-row"><span class="ag-main"><b>' + esc(p.name) + '</b><small>' + esc(p.email || '') + (p.phone ? ' · ' + esc(p.phone) : '') + ' · ' + mem + ' of ' + p.maxMember + ' as member · ' + p.teams.length + ' of ' + p.maxTotal + ' in all</small>' +
+          (p.teams.length ? '<small>' + p.teams.map(function (x) { return '<a href="#sv/' + encodeURIComponent(x.id) + '">' + esc(x.name) + '</a> (' + SV_ROLE[x.role] + (x.roleName ? ', ' + esc(x.roleName) : '') + ')'; }).join(' · ') + '</small>' : '<small>Sevadar, not on a team now</small>') +
+          (p.exception ? '<small>Exception ' + p.maxMember + ' / ' + p.maxTotal + ': ' + esc(p.exception) + '</small>' : '') + '</span>' +
+          '<button class="btn btn-ghost btn-sm" type="button" data-lim="' + esc(p.userId) + '">Exception</button><button class="btn btn-ghost btn-sm danger" type="button" data-ret="' + esc(p.userId) + '">Remove from all seva</button></div>';
+      }).join('') || '<p class="muted">Nobody yet.</p>';
+      $('svPL').querySelectorAll('[data-lim]').forEach(function (b) {
+        b.onclick = function () {
+          var p = P.people.filter(function (x) { return x.userId === b.dataset.lim; })[0];
+          var v = window.prompt('Most teams for ' + p.name + ', as "member / in all" (usually 3 / 5):', p.maxMember + ' / ' + p.maxTotal); if (!v) return;
+          var n = v.split('/').map(function (x) { return Number(x.trim()); }), note = window.prompt('Why? (kept with the exception)', p.exception || ''); if (!note) return;
+          S.api('PUT', '/api/seva/people/' + encodeURIComponent(p.userId) + '/limits', { maxMember: n[0], maxTotal: n[1] || n[0] + 2, note: note }).then(function () { toast('Saved.'); drawSeva('people'); }).catch(function (x) { toast(x.message); });
+        };
+      });
+      $('svPL').querySelectorAll('[data-ret]').forEach(function (b) {
+        b.onclick = function () {
+          var p = P.people.filter(function (x) { return x.userId === b.dataset.ret; })[0];
+          var note = window.prompt('Remove ' + p.name + ' from every seva team? They will no longer be a sevadar. Please write why.', ''); if (!note) return;
+          S.api('POST', '/api/seva/people/' + encodeURIComponent(p.userId) + '/retire', { note: note }).then(function () { toast('Done.'); drawSeva('people'); }).catch(function (x) { toast(x.message); });
+        };
+      });
+    };
+    $('svPQ').oninput = draw; draw();
+  }
+  function svSettings(head, st, P, all) {
+    app.innerHTML = head + '<form class="card" id="svRootF" style="margin-top:12px"><h2>Documents</h2><p class="small muted">All seva documents live under one root folder, with a subfolder for each team (named like the team). Create the subfolders in OneDrive / SharePoint, share each with its team (specific people, never “Anyone with the link”), and paste each team’s folder link into the team. Until then, a team shows the root folder.</p>' +
+      '<label class="field" for="svRoot">Root folder link</label><input class="input" id="svRoot" type="url" value="' + esc(st.rootFolder || '') + '">' +
+      '<div class="actions" style="justify-content:flex-start"><button class="btn btn-primary btn-sm" type="submit">Save</button>' + (st.rootFolder ? '<a class="btn btn-ghost btn-sm" href="' + esc(st.rootFolder) + '" target="_blank" rel="noopener">Open ↗</a>' : '') + '</div>' +
+      '<p class="small"><b>Subfolder names:</b> ' + all.teams.map(function (t) { return esc(t.name) + (t.folderUrl ? ' ✓' : ''); }).join(' · ') + '</p></form>' +
+      '<div class="card"><h2>Satsang groups</h2><p class="small muted">Teams belong to the center or to a satsang group, so reports can show seva per satsang.</p>' + all.satsangs.map(function (x) {
+        return '<div class="ad-row"><span class="ag-main"><b>' + esc(x.name) + '</b>' + (x.active ? '' : '<small>Paused</small>') + '</span><button class="btn btn-ghost btn-sm" type="button" data-sren="' + esc(x.id) + '">Rename</button>' +
+          '<button class="btn btn-ghost btn-sm" type="button" data-sact="' + esc(x.id) + '" data-on="' + (x.active ? 0 : 1) + '">' + (x.active ? 'Pause' : 'Restart') + '</button></div>';
+      }).join('') + '<button class="btn btn-soft btn-sm" type="button" id="svSAdd">+ Add a satsang group</button></div>' +
+      (P.canAppoint ? '<div class="card"><h2>Seva Coordinators</h2><p class="small muted">They see only the Seva tab here, and run seva day to day.</p>' + P.coordinators.map(function (x) {
+        return '<div class="ad-row"><span class="ag-main"><b>' + esc(x.name || x.email) + '</b><small>' + esc(x.email) + '</small></span><button class="btn btn-ghost btn-sm danger" type="button" data-unco="' + esc(x.email) + '">Remove</button></div>';
+      }).join('') + '<form id="svCoF" class="pic-row"><input class="input" id="svCoE" type="email" placeholder="Their sign-in email" required style="max-width:320px"><button class="btn btn-soft btn-sm" type="submit">Add</button></form></div>' : '');
+    var err = function (x) { toast(x.message); }, again = function () { drawSeva('settings'); };
+    $('svRootF').onsubmit = function (ev) { ev.preventDefault(); S.api('PUT', '/api/seva/settings', { rootFolder: $('svRoot').value.trim() }).then(function () { toast('Saved.'); again(); }).catch(err); };
+    $('svSAdd').onclick = function () { var n = window.prompt('Name (e.g. Hindi Satsang)'); if (n) S.api('POST', '/api/seva/satsangs', { name: n }).then(again).catch(err); };
+    app.querySelectorAll('[data-sren]').forEach(function (b) { b.onclick = function () { var n = window.prompt('New name'); if (n) S.api('PATCH', '/api/seva/satsangs/' + b.dataset.sren, { name: n }).then(again).catch(err); }; });
+    app.querySelectorAll('[data-sact]').forEach(function (b) { b.onclick = function () { S.api('PATCH', '/api/seva/satsangs/' + b.dataset.sact, { active: b.dataset.on === '1' }).then(again).catch(err); }; });
+    if ($('svCoF')) {
+      $('svCoF').onsubmit = function (ev) { ev.preventDefault(); S.api('POST', '/api/seva/coordinators', { email: $('svCoE').value }).then(function () { toast('Added.'); again(); }).catch(err); };
+      app.querySelectorAll('[data-unco]').forEach(function (b) { b.onclick = function () { if (window.confirm('Remove ' + b.dataset.unco + ' as Seva Coordinator?')) S.api('DELETE', '/api/seva/coordinators/' + encodeURIComponent(b.dataset.unco)).then(again).catch(err); }; });
+    }
+  }
+
+  /* ---------- One seva team ---------- */
+  function drawSevaTeam(id) {
+    loading();
+    Promise.all([S.api('GET', '/api/seva/teams/' + encodeURIComponent(id)), S.api('GET', '/api/seva/teams?all=1'), S.api('GET', '/api/seva/series')]).then(function (r) {
+      var j = r[0], all = r[1], series = r[2].series, t = j.team, path = '/api/seva/teams/' + encodeURIComponent(t.id);
+      var tcs = j.members.filter(function (x) { return x.role === 'tc'; }), mem = j.members.filter(function (x) { return x.role === 'tm'; }), hel = j.members.filter(function (x) { return x.role === 'th'; });
+      var adult = t.requirements.some(function (q) { return q.key === 'adult'; });
+      var now = Date.now();
+      var readyTag = function (x) {
+        var parts = [];
+        if (adult) parts.push('<label class="sv-ready"><input type="checkbox" data-rd="' + esc(x.userId) + '" value="adult"' + (x.ready.adult ? ' checked' : '') + '> Adult (or parent’s OK)</label>');
+        t.trainings.forEach(function (tr) {
+          var k = 'tr:' + tr.id, d = x.ready[k], due = d && tr.renewMonths && d.at + tr.renewMonths * 30.44 * 86400000 < now;
+          parts.push('<label class="sv-ready"><input type="checkbox" data-rd="' + esc(x.userId) + '" value="' + esc(k) + '"' + (d ? ' checked' : '') + '> ' + esc(tr.name) +
+            (d ? ' <small class="' + (due ? 'warn' : 'muted') + '">' + (due ? 'due for renewal' : 'done ' + esc(svIso(d.at))) + '</small>' : '') + '</label>');
+        });
+        return parts.length ? '<div class="sv-readies">' + parts.join('') + '</div>' : '';
+      };
+      var row = function (x) {
+        return '<div class="ad-row sv-mrow"><span class="ag-main"><b>' + esc(x.name) + '</b> <span class="tag">' + SV_ROLE[x.role] + (x.roleName ? ' · ' + esc(x.roleName) : '') + (x.role === 'th' && x.until ? ' · until ' + esc(svIso(x.until)) : '') + '</span>' +
+          '<small>' + esc(x.email || '') + (x.phone ? ' · ' + esc(x.phone) : '') + ' · since ' + esc(svIso(x.joinedAt)) + '</small>' + readyTag(x) + '</span>' +
+          '<span class="sv-acts">' + (x.role !== 'th' ? '<button class="btn btn-ghost btn-sm" type="button" data-rn="' + esc(x.userId) + '">Job role</button>' : '<button class="btn btn-ghost btn-sm" type="button" data-until="' + esc(x.userId) + '">End date</button>') +
+          (x.role === 'tc' ? '<button class="btn btn-ghost btn-sm" type="button" data-swap="' + esc(x.userId) + '">Change</button><button class="btn btn-ghost btn-sm" type="button" data-to="tm" data-u="' + esc(x.userId) + '">Make member</button>'
+            : x.role === 'tm' ? '<button class="btn btn-ghost btn-sm" type="button" data-to="tc" data-u="' + esc(x.userId) + '">Make coordinator</button>' : '') +
+          '<button class="btn btn-ghost btn-sm danger" type="button" data-rm="' + esc(x.userId) + '">Remove</button></span></div>';
+      };
+      var roleOpts = '<option value="">—</option>' + j.roles.map(function (x) { return '<option>' + esc(x.name) + '</option>'; }).join('');
+      var tpl = function (kind) { return (j.templates || []).filter(function (x) { return x.kind === kind; }); };
+      var seriesName = function (sid) { var x = series.filter(function (y) { return y.id === sid; })[0]; return x ? x.title : 'a series that ended'; };
+      var roleName = function (rid) { var x = j.roles.filter(function (y) { return y.id === rid; })[0]; return x ? x.name : ''; };
+      var tplRow = function (x) {
+        var when = x.kind === 'event' ? 'Every “' + esc(seriesName(x.seriesId)) + '”' + (x.offsetMin ? ' (' + (x.offsetMin < 0 ? Math.abs(x.offsetMin) + ' min before' : x.offsetMin + ' min after') + ')' : '')
+          : x.kind === 'repeat' ? esc(x.every.charAt(0).toUpperCase() + x.every.slice(1)) + ' from ' + esc(x.startDate) + (x.endDate ? ' to ' + esc(x.endDate) : '') : 'On ' + esc(x.startDate);
+        return '<div class="ad-row"><span class="ag-main"><b>' + esc(x.title) + '</b><small>' + when + ' · ' + x.people + ' ' + (x.people === 1 ? 'person' : 'people') + (x.roleId ? ' (' + esc(roleName(x.roleId)) + ')' : '') + ' · ' + svMin(x.minutes) + ' each' + (x.active ? '' : ' · paused') + '</small>' +
+          (x.description ? '<small class="muted">' + esc(x.description) + '</small>' : '') + '</span><button class="btn btn-ghost btn-sm" type="button" data-tpl="' + esc(x.id) + '">Edit</button></div>';
+      };
+      var noPeople = !j.members.length && !(j.past || []).length;
+      app.innerHTML = '<p class="crumbs"><a href="#seva">‹ Seva</a></p><div class="sec-head page-head"><h1>' + esc(t.name) + '</h1><a class="btn btn-ghost btn-sm" href="' + SITE + '/seva/#team/' + encodeURIComponent(t.id) + '" target="_blank" rel="noopener">In the portal ↗</a></div>' +
+        '<div class="grid2 top"><div>' +
+        // Team details
+        '<form class="card" id="svTF"><h2>Team</h2><label class="field" for="svTN">Name</label><input class="input" id="svTN" maxlength="80" value="' + esc(t.name) + '">' +
+        '<label class="field" for="svTD">What this seva is about</label><textarea class="input" id="svTD" rows="3" maxlength="2000">' + esc(t.description) + '</textarea>' +
+        '<div class="grid2"><div><label class="field" for="svTS">Belongs to</label><select class="input" id="svTS"><option value="">Center</option>' + all.satsangs.map(function (x) { return '<option value="' + esc(x.id) + '"' + (t.satsangId === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></div>' +
+        '<div><label class="field" for="svTO">New members</label><select class="input" id="svTO">' + Object.keys(SV_OPEN).map(function (k) { return '<option value="' + k + '"' + (t.openStatus === k ? ' selected' : '') + '>' + SV_OPEN[k] + '</option>'; }).join('') + '</select></div></div>' +
+        '<label class="check"><input type="checkbox" id="svTI"' + (t.initiateOnly ? ' checked' : '') + '> Initiates only (hidden from everyone else; only confirmed initiates can join)</label>' +
+        '<label class="check"><input type="checkbox" id="svTA"' + (adult ? ' checked' : '') + '> Adults only (or a parent’s OK), ticked per member</label>' +
+        '<label class="check"><input type="checkbox" id="svTP"' + (t.active ? ' checked' : '') + '> Active (shown in the portal)</label>' +
+        '<label class="field">Required trainings (ticked per member; renewed after the months shown, 0 = never)</label><div id="svTrs">' + t.trainings.concat([{ id: '', name: '', renewMonths: 12 }]).map(function (tr) {
+          return '<div class="pic-row sv-tr"><input class="input sv-trn" maxlength="80" placeholder="e.g. Food safety" value="' + esc(tr.name) + '" data-id="' + esc(tr.id) + '"><input class="input sv-trm" type="number" min="0" max="60" value="' + tr.renewMonths + '" style="max-width:90px" aria-label="Renew every (months)"> months</div>';
+        }).join('') + '</div><button class="btn btn-ghost btn-sm" type="button" id="svTrAdd">+ Another training</button>' +
+        '<label class="field" for="svTF2">Team folder (its subfolder in the seva documents folder)</label><input class="input" id="svTF2" type="url" placeholder="Paste the link to the “' + esc(t.name) + '” folder" value="' + esc(t.folderUrl) + '">' +
+        (!t.folderUrl && j.rootFolder ? '<p class="small muted">Until it’s set, the team sees the <a href="' + esc(j.rootFolder) + '" target="_blank" rel="noopener">root folder ↗</a>. Create a subfolder named “' + esc(t.name) + '”.</p>' : '') +
+        '<div class="actions" style="justify-content:flex-start"><button class="btn btn-primary btn-sm" type="submit">Save</button>' +
+        (noPeople ? '<button class="btn btn-ghost btn-sm danger" type="button" id="svTDel">Delete team</button>' : '<span class="small muted">A team that has had people can be paused (untick Active), not deleted.</span>') + '</div></form>' +
+        // Job roles
+        '<div class="card"><h2>Job roles</h2>' + (j.roles.length ? j.roles.map(function (x) {
+          return '<div class="ad-row"><span class="ag-main"><b>' + esc(x.name) + '</b><small>' + (x.minStatus === 'initiate' ? 'Initiates' : 'Satsangis and initiates') + (x.needed ? ' · needs ' + x.needed : '') + (x.openSignup ? ' · open for sign-up' : '') + '</small>' + (x.description ? '<small class="muted">' + esc(x.description) + '</small>' : '') + '</span>' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-role="' + esc(x.id) + '">Edit</button></div>';
+        }).join('') : '<p class="small muted">None yet, e.g. Server, Cook, Greeter.</p>') + '<button class="btn btn-soft btn-sm" type="button" data-role="">+ Add a job role</button></div>' +
+        // Task templates
+        '<div class="card"><h2>Typical tasks</h2>' +
+        '<h3 class="h-sm">For every event</h3>' + (tpl('event').map(tplRow).join('') || '<p class="small muted">None.</p>') + '<button class="btn btn-soft btn-sm" type="button" data-newtpl="event">+ For every event of a series</button>' +
+        '<h3 class="h-sm">Repeating</h3>' + (tpl('repeat').map(tplRow).join('') || '<p class="small muted">None.</p>') + '<button class="btn btn-soft btn-sm" type="button" data-newtpl="repeat">+ Daily, weekly, monthly…</button>' +
+        '<h3 class="h-sm">One-time</h3>' + (tpl('once').map(tplRow).join('') || '<p class="small muted">None.</p>') + '<button class="btn btn-soft btn-sm" type="button" data-newtpl="once">+ One-time task</button>' +
+        '<p class="small muted">Team coordinators create each week’s tasks from these and assign them in the portal.</p></div>' +
+        '</div><div>' +
+        // People
+        '<div class="card"><h2>Coordinators</h2>' + (tcs.map(row).join('') || '<p class="small muted">No coordinator yet.</p>') + '<div id="svTcPick"></div><button class="btn btn-soft btn-sm" type="button" id="svTcGo">+ Add a coordinator</button></div>' +
+        '<div class="card"><h2>Members (' + mem.length + ')</h2>' + (mem.map(row).join('') || '<p class="small muted">Nobody yet.</p>') +
+        '<h3 class="h-sm">Add a member</h3><div id="svMPick"></div><div class="pic-row"><select class="input" id="svMRole" style="max-width:220px" aria-label="Job role">' + roleOpts + '</select><button class="btn btn-soft btn-sm" type="button" id="svMGo">Add member</button></div>' +
+        '<p class="small muted">Members are Satsangis or Initiates' + (t.initiateOnly ? ' (initiates only here)' : '') + '. Up to 3 teams each, 5 with helper spots.</p></div>' +
+        '<div class="card"><h2>Helpers (' + hel.length + ')</h2>' + (hel.map(row).join('') || '<p class="small muted">Nobody now.</p>') +
+        '<h3 class="h-sm">Add a helper</h3><div id="svHPick"></div><div class="pic-row"><input class="input" id="svHU" type="date" value="' + svIso(now + 30 * 86400000) + '" style="max-width:180px" aria-label="Until"><button class="btn btn-soft btn-sm" type="button" id="svHGo">Add helper</button></div>' +
+        '<p class="small muted">Anyone signed in can help, New seekers too' + (t.initiateOnly ? ' (initiates only here)' : '') + '. The spot ends on its own.</p></div>' +
+        (j.interest && j.interest.length ? '<div class="card"><h2>Would like to help</h2>' + j.interest.map(function (x) { return '<div class="ad-row"><span class="ag-main"><b>' + esc(x.name) + '</b><small>' + esc(x.email || '') + ' · ' + esc(svIso(x.at)) + (x.note ? ' · “' + esc(x.note) + '”' : '') + '</small></span></div>'; }).join('') + '</div>' : '') +
+        ((j.past || []).length ? '<div class="card"><h2>Past</h2>' + j.past.map(function (x) { return '<div class="ad-row"><span class="ag-main"><b>' + esc(x.name) + '</b> <small>' + SV_ROLE[x.role] + ' · ' + esc(x.removedAt ? svIso(x.removedAt) : '') + (x.note ? ' · ' + esc(x.note) : '') + '</small></span></div>'; }).join('') + '</div>' : '') +
+        '</div></div>';
+      var err = function (x) { toast(x.message, 6000); }, again = function (m) { if (m) toast(m); drawSevaTeam(t.id); };
+      var mpath = function (uid) { return path + '/members/' + encodeURIComponent(uid); }, byId = function (uid) { return j.members.filter(function (x) { return x.userId === uid; })[0]; };
+      $('svTrAdd').onclick = function () { var d = document.createElement('div'); d.className = 'pic-row sv-tr'; d.innerHTML = '<input class="input sv-trn" maxlength="80" placeholder="Training name" data-id=""><input class="input sv-trm" type="number" min="0" max="60" value="12" style="max-width:90px" aria-label="Renew every (months)"> months'; $('svTrs').appendChild(d); };
+      $('svTF').onsubmit = function (ev) {
+        ev.preventDefault();
+        var trs = [].map.call(app.querySelectorAll('.sv-tr'), function (d) { var n = d.querySelector('.sv-trn'); return { id: n.dataset.id || '', name: n.value.trim(), renewMonths: Number(d.querySelector('.sv-trm').value) }; }).filter(function (x) { return x.name; });
+        S.api('PATCH', path, { name: $('svTN').value, description: $('svTD').value, satsangId: $('svTS').value, openStatus: $('svTO').value, initiateOnly: $('svTI').checked, active: $('svTP').checked,
+          requirements: $('svTA').checked ? [{ key: 'adult' }] : [], trainings: trs, folderUrl: $('svTF2').value.trim() }).then(function () { again('Saved.'); }).catch(err);
+      };
+      if ($('svTDel')) $('svTDel').onclick = function () { if (window.confirm('Delete the team “' + t.name + '” with its job roles and typical tasks?')) S.api('DELETE', path).then(function () { toast('Deleted.'); location.hash = '#seva'; }).catch(err); };
+      var tcP = null, mP = null, hP = null;
+      svPicker('svTcPick', function (p) { tcP = p; }); svPicker('svMPick', function (p) { mP = p; }); svPicker('svHPick', function (p) { hP = p; });
+      $('svTcGo').onclick = function () { if (!tcP) { toast('Find the person first.'); return; } svTry('POST', path + '/coordinators', { userId: tcP.userId }, function () { again('Added as coordinator.'); }); };
+      $('svMGo').onclick = function () { if (!mP) { toast('Find the person first.'); return; } svTry('POST', path + '/members', { userId: mP.userId, roleName: $('svMRole').value }, function () { again('Added.'); }); };
+      $('svHGo').onclick = function () { if (!hP) { toast('Find the person first.'); return; } svTry('POST', path + '/helpers', { userId: hP.userId, until: $('svHU').value }, function () { again('Added as a helper.'); }); };
+      app.querySelectorAll('[data-rd]').forEach(function (c) { c.onchange = function () { var o = {}; o[c.value] = c.checked; S.api('PATCH', mpath(c.dataset.rd), { ready: o }).then(function () { again(); }).catch(err); }; });
+      app.querySelectorAll('[data-rn]').forEach(function (b) {
+        b.onclick = function () {
+          var x = byId(b.dataset.rn), names = j.roles.map(function (y) { return y.name; });
+          var v = window.prompt('Job role for ' + x.name + (names.length ? ' (' + names.join(', ') + ')' : '') + '. Leave empty for none.', x.roleName || ''); if (v === null) return;
+          S.api('PATCH', mpath(x.userId), { roleName: v }).then(function () { again('Saved.'); }).catch(err);
+        };
+      });
+      app.querySelectorAll('[data-until]').forEach(function (b) { b.onclick = function () { var x = byId(b.dataset.until), v = window.prompt('Helping until (YYYY-MM-DD)', x.until ? svIso(x.until) : ''); if (v) S.api('PATCH', mpath(x.userId), { until: v }).then(function () { again('Saved.'); }).catch(err); }; });
+      app.querySelectorAll('[data-to]').forEach(function (b) { b.onclick = function () { svTry('PATCH', mpath(b.dataset.u), { role: b.dataset.to }, function () { again('Saved.'); }); }; });
+      app.querySelectorAll('[data-rm]').forEach(function (b) {
+        b.onclick = function () {
+          var x = byId(b.dataset.rm), note = window.prompt('Remove ' + x.name + ' from ' + t.name + '? Please write why (kept in the team’s history).', ''); if (note === null) return;
+          if (!note.trim()) { toast('Please write why.'); return; }
+          S.api('DELETE', mpath(x.userId), { note: note }).then(function () { again('Removed.'); }).catch(err);
+        };
+      });
+      app.querySelectorAll('[data-swap]').forEach(function (b) {
+        b.onclick = function () {
+          var x = byId(b.dataset.swap);
+          var body = sheet('<h2 class="sheet-title">Change coordinator</h2><p>Who takes over from <b>' + esc(x.name) + '</b>?</p><div id="swPick"></div>' +
+            '<label class="check"><input type="radio" name="swTo" value="member" checked> ' + esc(x.name) + ' stays on the team as a member</label><label class="check"><input type="radio" name="swTo" value="remove"> ' + esc(x.name) + ' leaves the team</label>' +
+            '<input class="input" id="swNote" placeholder="Why (needed if they leave the team)" maxlength="300"><p class="error" id="swErr"></p><div class="actions"><button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" id="swGo" type="button">Change</button></div>');
+          var np = null; svPicker('swPick', function (p) { np = p; });
+          body.querySelector('#swGo').onclick = function () {
+            if (!np) { $('swErr').textContent = 'Find the new coordinator first.'; return; }
+            var to = body.querySelector('input[name="swTo"]:checked').value;
+            svTry('POST', path + '/coordinators', { userId: np.userId, replace: x.userId, oldTo: to, note: $('swNote').value }, function () { closeSheet(); again('Coordinator changed.'); });
+          };
+        };
+      });
+      // Job role sheet
+      app.querySelectorAll('[data-role]').forEach(function (b) {
+        b.onclick = function () {
+          var x = j.roles.filter(function (y) { return y.id === b.dataset.role; })[0];
+          var body = sheet('<h2 class="sheet-title">' + (x ? 'Edit job role' : 'New job role') + '</h2><label class="field" for="jrN">Name</label><input class="input" id="jrN" maxlength="60" value="' + esc(x ? x.name : '') + '" placeholder="e.g. Server">' +
+            '<label class="field" for="jrD">Description</label><textarea class="input" id="jrD" rows="2" maxlength="500">' + esc(x ? x.description : '') + '</textarea>' +
+            '<div class="grid2"><div><label class="field" for="jrS">Who can take it</label><select class="input" id="jrS"><option value="satsangi">Satsangis and initiates</option><option value="initiate"' + (x && x.minStatus === 'initiate' ? ' selected' : '') + '>Initiates only</option></select></div>' +
+            '<div><label class="field" for="jrK">How many needed</label><input class="input" id="jrK" type="number" min="0" max="200" value="' + (x ? x.needed : 0) + '"></div></div>' +
+            '<label class="check"><input type="checkbox" id="jrO"' + (x && x.openSignup ? ' checked' : '') + '> Open for sign-up in the portal</label><p class="error" id="jrErr"></p>' +
+            '<div class="actions">' + (x ? '<button class="btn btn-ghost danger" id="jrDel" type="button">Delete</button>' : '') + '<button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" id="jrGo" type="button">Save</button></div>');
+          if (x) body.querySelector('#jrDel').onclick = function () { if (window.confirm('Delete the job role “' + x.name + '”?')) S.api('DELETE', '/api/seva/roles/' + x.id).then(function () { closeSheet(); again('Deleted.'); }).catch(err); };
+          body.querySelector('#jrGo').onclick = function () {
+            S.api(x ? 'PATCH' : 'POST', x ? '/api/seva/roles/' + x.id : path + '/roles', { name: $('jrN').value, description: $('jrD').value, minStatus: $('jrS').value, needed: Number($('jrK').value), openSignup: $('jrO').checked })
+              .then(function () { closeSheet(); again('Saved.'); }).catch(function (e) { $('jrErr').textContent = e.message; });
+          };
+        };
+      });
+      // Task template sheet
+      var tplSheet = function (kind, x) {
+        var seriesOpts = series.filter(function (y) { return !y.ended || (x && x.seriesId === y.id); }).map(function (y) { return '<option value="' + esc(y.id) + '"' + (x && x.seriesId === y.id ? ' selected' : '') + '>' + esc(y.title) + ' (' + esc(y.freq || 'repeats') + ')</option>'; }).join('');
+        var body = sheet('<h2 class="sheet-title">' + (x ? 'Edit task' : { event: 'Task for every event', repeat: 'Repeating task', once: 'One-time task' }[kind]) + '</h2>' +
+          '<label class="field" for="tkT">Task</label><input class="input" id="tkT" maxlength="120" value="' + esc(x ? x.title : '') + '" placeholder="' + { event: 'e.g. Serve langar', repeat: 'e.g. Restock the first-aid kit', once: 'e.g. Deep-clean the kitchen' }[kind] + '">' +
+          '<label class="field" for="tkD">Details</label><textarea class="input" id="tkD" rows="2" maxlength="1000">' + esc(x ? x.description : '') + '</textarea>' +
+          (kind === 'event' ? '<label class="field" for="tkS">For every event of</label><select class="input" id="tkS">' + (seriesOpts || '<option value="">No repeating events on the calendar yet</option>') + '</select>' +
+            '<label class="field" for="tkO">Starts (minutes before − or after + the event starts)</label><input class="input" id="tkO" type="number" step="15" value="' + (x ? x.offsetMin : 0) + '" style="max-width:140px">' : '') +
+          (kind === 'repeat' ? '<div class="grid2"><div><label class="field" for="tkE">How often</label><select class="input" id="tkE">' + SV_EVERY.map(function (e) { return '<option' + (x && x.every === e ? ' selected' : '') + '>' + e + '</option>'; }).join('') + '</select></div>' +
+            '<div><label class="field" for="tkF">From</label><input class="input" id="tkF" type="date" value="' + esc(x ? x.startDate : svIso(now)) + '"></div></div><label class="field" for="tkU">Until (optional)</label><input class="input" id="tkU" type="date" value="' + esc(x && x.endDate || '') + '" style="max-width:200px">' : '') +
+          (kind === 'once' ? '<label class="field" for="tkF">Date</label><input class="input" id="tkF" type="date" value="' + esc(x ? x.startDate : '') + '" style="max-width:200px">' : '') +
+          '<div class="grid2"><div><label class="field" for="tkM">Estimated time per person (minutes)</label><input class="input" id="tkM" type="number" min="5" max="1440" step="5" value="' + (x ? x.minutes : 60) + '"></div>' +
+          '<div><label class="field" for="tkP">People needed</label><input class="input" id="tkP" type="number" min="1" max="100" value="' + (x ? x.people : 1) + '"></div></div>' +
+          '<label class="field" for="tkR">Job role (optional)</label><select class="input" id="tkR"><option value="">Anyone on the team</option>' + j.roles.map(function (y) { return '<option value="' + esc(y.id) + '"' + (x && x.roleId === y.id ? ' selected' : '') + '>' + esc(y.name) + '</option>'; }).join('') + '</select>' +
+          (x ? '<label class="check"><input type="checkbox" id="tkA"' + (x.active ? ' checked' : '') + '> Active</label>' : '') + '<p class="error" id="tkErr"></p>' +
+          '<div class="actions">' + (x ? '<button class="btn btn-ghost danger" id="tkDel" type="button">Delete</button>' : '') + '<button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" id="tkGo" type="button">Save</button></div>');
+        if (x) body.querySelector('#tkDel').onclick = function () { if (window.confirm('Delete “' + x.title + '”?')) S.api('DELETE', '/api/seva/templates/' + x.id).then(function () { closeSheet(); again('Deleted.'); }).catch(err); };
+        body.querySelector('#tkGo').onclick = function () {
+          var b2 = { kind: kind, title: $('tkT').value, description: $('tkD').value, minutes: Number($('tkM').value), people: Number($('tkP').value), roleId: $('tkR').value };
+          if (kind === 'event') { b2.seriesId = $('tkS').value; b2.offsetMin = Number($('tkO').value); }
+          if (kind === 'repeat') { b2.every = $('tkE').value; b2.startDate = $('tkF').value; b2.endDate = $('tkU').value; }
+          if (kind === 'once') b2.startDate = $('tkF').value;
+          if (x) b2.active = $('tkA').checked;
+          S.api(x ? 'PATCH' : 'POST', x ? '/api/seva/templates/' + x.id : path + '/templates', b2).then(function () { closeSheet(); again('Saved.'); }).catch(function (e) { $('tkErr').textContent = e.message; });
+        };
+      };
+      app.querySelectorAll('[data-newtpl]').forEach(function (b) { b.onclick = function () { tplSheet(b.dataset.newtpl, null); }; });
+      app.querySelectorAll('[data-tpl]').forEach(function (b) { b.onclick = function () { var x = j.templates.filter(function (y) { return y.id === b.dataset.tpl; })[0]; tplSheet(x.kind, x); }; });
+    }).catch(fail);
   }
 
   /* ---------- layout switch + start ---------- */

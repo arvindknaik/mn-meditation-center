@@ -396,35 +396,45 @@ test('[newsletter] comms team: make drafts, write a note, publish; readers see i
   } catch (e) { await shot(r.p, 'FAILED-site-newsletter').catch(() => {}); throw e; } finally { await r.ctx.close(); }
 });
 
-test('[seva] team coordinator invites someone; they accept from the link and see their team', async () => {
-  const signInSite = async (p, url, email) => {
-    await p.goto(url, { waitUntil: 'networkidle' }); await p.click('#svSign'); await p.waitForSelector('#tEmail', { timeout: 15000 });
-    await p.fill('#tEmail', email); await p.click('#tBtn');
-  };
-  const a = await page(PHONE); let link;
+test('[seva] Seva Coordinator sets up a team in admin; the team coordinator ticks trainings in the portal', async () => {
+  const a = await page(DESKTOP);
+  a.p.on('dialog', (d) => d.accept());
   try {
-    await signInSite(a.p, SITE + '/seva/#team/langar', 'kim@example.com');
-    await a.p.waitForSelector('#svInvPick input', { timeout: 15000 });
-    assert.match(await a.p.textContent('#svBody'), /Sara Test[\s\S]*Server/, 'roster with role name');
-    assert.match(await a.p.textContent('#svBody'), /Free on Sundays/, 'interest shows');
-    await a.p.fill('#svInvPick input', 'mark'); await a.p.click('.sv-pick >> text=Mark Test');
-    await a.p.fill('#svInvRole', 'Cook'); await a.p.click('#svInvGo'); await a.p.waitForSelector('#svMsg', { timeout: 15000 });
-    const msg = await a.p.inputValue('#svMsg'); assert.match(msg, /Langar seva team/); assert.match(msg, /\(as Cook\)/);
-    link = /(http\S+\/seva\/#invite\/[0-9a-f]+)/.exec(msg)[1];
-    assert.ok(await a.p.$('.sv-share a[href^="https://wa.me/"]'), 'WhatsApp button');
-    await shot(a.p, 'seva-team-coordinator-phone');
+    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.fill('#tEmail', 'lena@example.com'); await a.p.click('#tBtn');
+    await a.p.waitForSelector('a.ad-row[href="#sv/langar"]', { timeout: 15000 });
+    assert.deepEqual(await a.p.$$eval('#admNav a', (x) => x.map((y) => y.textContent)), ['Seva'], 'a Seva Coordinator sees only the Seva tab');
+    await a.p.click('a.ad-row[href="#sv/langar"]'); await a.p.waitForSelector('#svTF', { timeout: 15000 });
+    assert.match(await a.p.textContent('#app'), /Kim Test[\s\S]*Sara Test/, 'coordinator and members');
+    assert.match(await a.p.textContent('#app'), /Free on Sundays/, 'interest shows');
+    // A required training (renewed every 12 months)
+    await a.p.fill('.sv-tr:last-child .sv-trn', 'Food safety'); await a.p.click('#svTF button[type="submit"]');
+    await a.p.waitForFunction(() => /Food safety/.test(document.querySelector('.sv-readies')?.textContent || ''), null, { timeout: 15000 });
+    // A job role and a one-time task
+    await a.p.click('[data-role=""]'); await a.p.fill('#jrN', 'Cook'); await a.p.fill('#jrK', '2'); await a.p.click('#jrGo');
+    await a.p.waitForFunction(() => /Cook[\s\S]*needs 2/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.click('[data-newtpl="once"]'); await a.p.fill('#tkT', 'Deep-clean the kitchen (test)'); await a.p.fill('#tkF', '2030-01-15'); await a.p.click('#tkGo');
+    await a.p.waitForFunction(() => /Deep-clean the kitchen \(test\)[\s\S]*On 2030-01-15/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    // Mark is a New seeker: a helper, not a member
+    await a.p.fill('#svHPick input', 'mark'); await a.p.click('#svHPick .sv-pick >> text=Mark Test'); await a.p.click('#svHGo');
+    await a.p.waitForFunction(() => /Helpers \(1\)/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    assert.equal(await a.p.$('#svTDel'), null, 'a team that has people can’t be deleted');
+    await shot(a.p, 'admin-seva-team-desktop');
     assert.deepEqual(a.errors, []);
-  } catch (e) { await shot(a.p, 'FAILED-seva-tc').catch(() => {}); throw e; } finally { await a.ctx.close(); }
+  } catch (e) { await shot(a.p, 'FAILED-admin-seva').catch(() => {}); throw e; } finally { await a.ctx.close(); }
   const b = await page(PHONE);
   try {
-    await signInSite(b.p, link, 'mark@example.com');
-    await b.p.waitForSelector('#svYes', { timeout: 15000 }); await b.p.click('#svYes');
-    await b.p.waitForFunction(() => /^#team\/langar/.test(location.hash) && /Team/.test(document.getElementById('svBody')?.textContent || ''), null, { timeout: 15000 });
-    assert.match(await b.p.textContent('#svBody'), /mark[\s\S]*Member · Cook/i);
-    assert.equal(await b.p.$('#svInvPick'), null, 'members can’t invite');
-    await b.p.goto(SITE + '/seva/', { waitUntil: 'networkidle' }); await b.p.waitForSelector('.sv-team-row', { timeout: 15000 });
-    await shot(b.p, 'seva-my-seva-phone');
+    await b.p.goto(SITE + '/seva/#team/langar', { waitUntil: 'networkidle' }); await b.p.click('#svSign'); await b.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await b.p.fill('#tEmail', 'kim@example.com'); await b.p.click('#tBtn');
+    await b.p.waitForSelector('[data-ready]', { timeout: 15000 });
+    const body = await b.p.textContent('#svBody');
+    assert.match(body, /Food safety training \(renewed every 12 months\)/, 'required trainings listed');
+    assert.match(body, /Cook/, 'job roles listed');
+    assert.equal(await b.p.$('#svInvPick'), null, 'team coordinators no longer invite or add people');
+    await b.p.check('label.sv-ready:has-text("Food safety") >> nth=0 >> input');
+    await b.p.waitForFunction(() => /Food safety done/.test(document.getElementById('svBody')?.textContent || ''), null, { timeout: 15000 });
+    await shot(b.p, 'seva-team-coordinator-phone');
     assert.deepEqual(b.errors, []);
-  } catch (e) { await shot(b.p, 'FAILED-seva-member').catch(() => {}); throw e; } finally { await b.ctx.close(); }
+  } catch (e) { await shot(b.p, 'FAILED-seva-tc').catch(() => {}); throw e; } finally { await b.ctx.close(); }
 });
 

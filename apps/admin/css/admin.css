@@ -172,3 +172,15 @@ html.mc-desktop .nl-preview { position: sticky; top: 12px; max-height: calc(100v
 .nl-edit .check > span { flex: 1; min-width: 0; }
 .ev-more { margin: 4px 0 8px; }
 .ev-more summary { cursor: pointer; color: var(--navy); }
+
+/* Seva set-up (v0.27) */
+.sv-found { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
+.sv-pick { text-align: left; background: var(--card, #fff); border: 1px solid var(--line, #ddd); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; }
+.sv-pick:hover, .sv-pick:focus { border-color: var(--gold, #b8860b); }
+.sv-mrow { align-items: flex-start; flex-wrap: wrap; }
+.sv-acts { display: flex; flex-wrap: wrap; gap: 4px; }
+.sv-readies { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: .88rem; }
+.sv-ready { display: inline-flex; align-items: center; gap: 4px; }
+.sv-ready small.warn { margin: 0; font-weight: 600; }
+.sv-tr { margin: 4px 0; }
+.sv-tr .sv-trn { flex: 1; min-width: 160px; }
