@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.27-b5 | 2026-12-01 | e1501ba | 61/61 | Seva: delete a team once nobody is on it |
 | v0.27-b4 | 2026-12-01 | ece3bf9 | 61/61 | Seva set-up in the admin site: teams, trainings, job roles, coordinators, typical tasks; simpler Seva Portal |
 | v0.27-b3 | 2026-12-01 | 5af27c6 | 61/61 | Steadier newsletter end-to-end test (no app changes) |
 | v0.27-b2 | 2026-12-01 | 4aec630 | 61/61 | Build v0.27-b1 |
