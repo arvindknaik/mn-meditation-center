@@ -123,7 +123,17 @@ test('[srm] admin: local test sign-in, follow-ups and journey', async () => {
     await p.goto(ADMIN + '/#journey');
     await p.waitForFunction(() => /Drifted/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 20000 }).catch(() => {});
     assert.match(await p.textContent('#app'), /Drifted/);
-    await shot(p, 'admin-journey-desktop'); assert.deepEqual(errors, []);
+    await shot(p, 'admin-journey-desktop');
+    // Duplicate an event: a new draft with the same details, a week later; nothing saved until Create
+    await p.goto(ADMIN + '/#events'); await p.waitForSelector('a.adm-ev', { timeout: 15000 });
+    await p.click('a.adm-ev >> nth=0'); await p.waitForSelector('#aDup', { timeout: 15000 });
+    const srcId = decodeURIComponent(await p.evaluate(() => location.hash.split('/')[1]));
+    await p.click('#aDup'); await p.waitForSelector('#ef', { timeout: 15000 });
+    assert.match(await p.textContent('.sheet-title'), /copy of/);
+    const srcTitle = await p.inputValue('#fTitle'); assert.ok(srcTitle.length > 0, 'title copied');
+    await p.fill('#fTitle', srcTitle + ' (copy test)'); await p.click('#ef button[type="submit"]');
+    await p.waitForFunction((id) => /^#event\//.test(location.hash) && !location.hash.includes(encodeURIComponent(id)) && /\(copy test\)/.test(document.getElementById('app')?.textContent || ''), srcId, { timeout: 15000 });
+    assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-admin').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
 
@@ -415,6 +425,11 @@ test('[seva] Seva Coordinator sets up a team in admin; the team coordinator tick
     await a.p.waitForFunction(() => /Cook[\s\S]*needs 2/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
     await a.p.click('[data-newtpl="once"]'); await a.p.fill('#tkT', 'Deep-clean the kitchen (test)'); await a.p.fill('#tkF', '2030-01-15'); await a.p.click('#tkGo');
     await a.p.waitForFunction(() => /Deep-clean the kitchen \(test\)[\s\S]*On 2030-01-15/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    // Add someone first, then choose their job role (and team role) in the row
+    await a.p.fill('#svMPick input', 'asha'); await a.p.click('#svMPick .sv-pick >> text=Asha Test'); await a.p.click('#svMGo');
+    await a.p.waitForSelector('select[data-jrole="dev:asha@example.com"]', { timeout: 15000 });
+    await a.p.selectOption('select[data-jrole="dev:asha@example.com"]', 'Cook');
+    await a.p.waitForFunction(() => document.querySelector('select[data-jrole="dev:asha@example.com"]')?.value === 'Cook' && /Saved/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });
     // Mark is a New seeker: a helper, not a member
     await a.p.fill('#svHPick input', 'mark'); await a.p.click('#svHPick .sv-pick >> text=Mark Test'); await a.p.click('#svHGo');
     await a.p.waitForFunction(() => /Helpers \(1\)/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
@@ -433,6 +448,10 @@ test('[seva] Seva Coordinator sets up a team in admin; the team coordinator tick
     assert.equal(await b.p.$('#svInvPick'), null, 'team coordinators no longer invite or add people');
     await b.p.check('label.sv-ready:has-text("Food safety") >> nth=0 >> input');
     await b.p.waitForFunction(() => /Food safety done/.test(document.getElementById('svBody')?.textContent || ''), null, { timeout: 15000 });
+    // The team coordinator creates a task and assigns a member
+    await b.p.click('#svNewTask'); await b.p.fill('#tkT', 'Serve langar (e2e)'); await b.p.check('.sv-assign label:has-text("Sara Test") input');
+    await b.p.click('#svTF button[type="submit"]');
+    await b.p.waitForFunction(() => /Serve langar \(e2e\)[\s\S]*Sara Test[\s\S]*Assigned/.test(document.getElementById('svTasks')?.textContent || ''), null, { timeout: 15000 });
     await shot(b.p, 'seva-team-coordinator-phone');
     assert.deepEqual(b.errors, []);
   } catch (e) { await shot(b.p, 'FAILED-seva-tc').catch(() => {}); throw e; } finally { await b.ctx.close(); }

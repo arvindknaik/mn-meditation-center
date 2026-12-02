@@ -371,7 +371,43 @@ test('[seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helpe
   assert.equal((await c.call('POST', '/api/seva/teams/langar/templates', lena, { kind: 'once', title: 'Deep-clean the kitchen' })).status, 400, 'one-time needs a date');
   assert.equal((await c.call('POST', '/api/seva/teams/langar/templates', lena, { kind: 'once', title: 'Deep-clean the kitchen', startDate: '2027-01-10' })).status, 201);
   assert.equal((await c.call('GET', '/api/seva/teams/langar', lena)).templates.length, 3);
-  assert.equal((await c.call('GET', '/api/seva/teams/langar', kim)).templates, undefined, 'templates are set up in admin');
+  assert.equal((await c.call('GET', '/api/seva/teams/langar', kim)).templates.length, 3, 'team coordinators see typical tasks (to make tasks from them)');
+  assert.equal((await c.call('GET', '/api/seva/teams/langar', asha)).templates, undefined, 'members don’t');
+  // Job roles for team coordinators only; stepping down drops it
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/roles', lena, { name: 'Kitchen lead', tcOnly: true })).status, 201);
+  assert.equal((await c.call('GET', '/api/seva/teams/langar', lena)).roles.find((x) => x.name === 'Kitchen lead').tcOnly, true);
+  assert.match((await c.call('PATCH', '/api/seva/teams/langar/members/' + id('asha@example.com'), lena, { roleName: 'Kitchen lead' })).error, /team coordinators only/);
+  assert.equal((await c.call('PATCH', '/api/seva/teams/langar/members/' + id('kim@example.com'), lena, { roleName: 'Kitchen lead' })).ok, true);
+  assert.equal((await c.call('PATCH', '/api/seva/teams/langar/members/' + id('kim@example.com'), lena, { role: 'tm' })).ok, true);
+  let kimRow = (await c.call('GET', '/api/seva/teams/langar', lena)).members.find((x) => x.userId === 'dev:kim@example.com');
+  assert.equal(kimRow.role, 'tm'); assert.equal(kimRow.roleName, '', 'coordinators-only job role dropped');
+  assert.equal((await c.call('PATCH', '/api/seva/teams/langar/members/' + id('kim@example.com'), lena, { role: 'tc' })).ok, true);
+  // Add first, then set the job role
+  assert.equal((await c.call('PATCH', '/api/seva/teams/langar/members/' + id('asha@example.com'), lena, { roleName: 'Server' })).ok, true);
+  // Tasks: the team coordinator creates and assigns (members and helpers); the person marks done; the coordinator confirms the hours
+  const sara = await c.login('sara@example.com', 'Sara Test');
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const ago = (n) => { const d = new Date(today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/tasks', asha, { title: 'x', date: today })).status, 403, 'members don’t create tasks');
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/tasks', kim, { title: 'Serve', date: today, assign: ['dev:mark@example.com'] })).status, 400, 'only people on the team');
+  const tk = await c.call('POST', '/api/seva/teams/langar/tasks', kim, { title: 'Serve langar (test)', date: today, time: '11:30', minutes: 120, people: 2, assign: ['dev:sara@example.com'] });
+  assert.equal(tk.status, 201);
+  assert.equal((await c.call('POST', '/api/seva/tasks/' + tk.id + '/people', kim, { userId: 'dev:priya@example.com' })).ok, true, 'helpers can be assigned');
+  assert.equal((await c.call('DELETE', '/api/seva/tasks/' + tk.id + '/people/' + id('priya@example.com'), kim)).ok, true);
+  const mine = (await c.call('GET', '/api/seva/me', sara)).tasks; assert.equal(mine.length, 1); assert.equal(mine[0].status, 'assigned');
+  assert.equal((await c.call('POST', '/api/seva/tasks/' + tk.id + '/done', asha, {})).status, 403, 'only the person assigned');
+  assert.equal((await c.call('POST', '/api/seva/tasks/' + tk.id + '/done', sara, { minutes: 90, note: 'Left early' })).ok, true);
+  assert.equal((await c.call('POST', '/api/seva/tasks/' + tk.id + '/confirm', asha, { userId: 'dev:sara@example.com' })).status, 403);
+  assert.equal((await c.call('POST', '/api/seva/tasks/' + tk.id + '/confirm', kim, { userId: 'dev:sara@example.com' })).ok, true);
+  let tasks = (await c.call('GET', '/api/seva/teams/langar', sara)).tasks, me1 = tasks.find((x) => x.id === tk.id).assigned[0];
+  assert.equal(me1.status, 'confirmed'); assert.equal(me1.minutes, 90); assert.equal(me1.mine, true);
+  // Overdue after 7 days; from a typical task
+  const tpl = (await c.call('GET', '/api/seva/teams/langar', kim)).templates.find((x) => x.kind === 'repeat');
+  const old = await c.call('POST', '/api/seva/teams/langar/tasks', kim, { templateId: tpl.id, date: ago(10), assign: ['dev:sara@example.com'] });
+  assert.equal(old.status, 201);
+  const o2 = (await c.call('GET', '/api/seva/me', sara)).tasks.find((x) => x.id === old.id); assert.equal(o2.status, 'overdue'); assert.equal(o2.title, 'Check the pantry'); assert.equal(o2.minutes, 30);
+  assert.equal((await c.call('PATCH', '/api/seva/tasks/' + old.id, kim, { status: 'cancelled' })).ok, true);
+  assert.ok(!(await c.call('GET', '/api/seva/me', sara)).tasks.some((x) => x.id === old.id), 'cancelled tasks disappear');
   // Delete a team once nobody is on it now (its only coordinator was removed)
   const nt = await c.call('POST', '/api/seva/teams', lena, { name: 'Made-up Parking' });
   assert.equal((await c.call('POST', '/api/seva/teams/' + nt.id + '/coordinators', lena, { userId: 'dev:mark@example.com', override: 'test' })).status, 201);

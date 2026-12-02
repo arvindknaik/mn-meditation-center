@@ -179,7 +179,7 @@
         '<div class="kpis"><span><b>' + n(e.headcount) + '</b>going<small>' + people(going.length, sum(going, 'guests')) + '</small></span><span><b>' + n(maybe.length + sum(maybe, 'guests')) + '</b>maybe</span>' +
         '<span><b>' + n(inRows.length + sum(inRows, 'checkedInGuests')) + '</b>checked in<small>' + people(inRows.length, sum(inRows, 'checkedInGuests')) + '</small></span><span><b>' + n(e.views) + '</b>page views</span></div></div>' +
         '<div class="adm-actions">' +
-          (admin ? '<button class="btn btn-ghost btn-sm" id="aEdit" type="button">✎ Edit</button>' : '') +
+          (admin ? '<button class="btn btn-ghost btn-sm" id="aEdit" type="button">✎ Edit</button><button class="btn btn-ghost btn-sm" id="aDup" type="button">⧉ Duplicate</button>' : '') +
           (admin && !cx ? '<button class="btn btn-ghost btn-sm" id="aHero" type="button">' + (e.hero ? '★ Featured' : '☆ Feature') + '</button>' : '') +
           '<a class="btn btn-ghost btn-sm" href="' + esc(eventLink(e)) + '" target="_blank" rel="noopener">View on sosmn.org ↗</a>' +
           '<button class="btn btn-ghost btn-sm" id="aDoor" type="button">🔢 Door code &amp; QR</button>' +
@@ -193,6 +193,7 @@
     if (!admin) sub = 'checkin';
     app.querySelectorAll('[data-sub]').forEach(function (b) { b.onclick = function () { sub = b.dataset.sub; history.replaceState(null, '', '#event/' + encodeURIComponent(e.id) + '/' + sub); paintEvent(); }; });
     if ($('aEdit')) $('aEdit').onclick = function () { eventForm(e); };
+    if ($('aDup')) $('aDup').onclick = function () { eventForm(e, true); };
     if ($('aHero')) $('aHero').onclick = function () {
       S.api(e.hero ? 'DELETE' : 'POST', '/api/admin/events/' + encodeURIComponent(e.id) + '/hero').then(function () { toast(e.hero ? 'No longer featured.' : '★ Featured: shown first on the home page and Today, and under Recent events after it’s over, until you remove it.', 5000); drawEvent(e.id); }).catch(function (x) { toast(x.message); });
     };
@@ -386,10 +387,13 @@
   }
 
   /* ---------- event form ---------- */
-  function eventForm(e) {
+  // e: the event to edit; with dup, a copy of e is opened as a new draft (nothing is saved until Create), a week later by default
+  function eventForm(e, dup) {
+    var ed = e && !dup;
     var st = e ? parts(e.startsAt) : null, en = e ? parts(e.endsAt) : null;
+    if (dup) { var nd = new Date(st.date + 'T12:00:00Z'); nd.setUTCDate(nd.getUTCDate() + 7); st.date = nd.toISOString().slice(0, 10); }   // same time, a week later
     var d0 = new Date(Date.now() + 86400000), defDate = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-' + String(d0.getDate()).padStart(2, '0');
-    var b = sheet('<h2 class="sheet-title">' + (e ? 'Edit event' : 'New event') + '</h2><form id="ef">' +
+    var b = sheet('<h2 class="sheet-title">' + (ed ? 'Edit event' : dup ? 'New event (copy of “' + esc(e.title) + '”)' : 'New event') + '</h2><form id="ef">' +
       '<label class="field" for="fTitle">Title</label><input class="input" id="fTitle" required maxlength="120" value="' + esc(e ? e.title : '') + '">' +
       '<div class="grid2"><div><label class="field" for="fFormat">Format</label><select class="input" id="fFormat">' + Object.keys(FORMAT).map(function (k) { return '<option value="' + k + '"' + ((e ? e.format : 'in_person') === k ? ' selected' : '') + '>' + FORMAT[k] + '</option>'; }).join('') + '</select></div>' +
       '<div><label class="field" for="fKind">Type</label><select class="input" id="fKind">' + T.order.map(function (k) { return '<option value="' + k + '"' + ((e ? e.kind : 'workshop') === k ? ' selected' : '') + '>' + KIND[k] + '</option>'; }).join('') + '</select></div></div>' +
@@ -406,10 +410,11 @@
       '<label class="field" for="fDesc">Description</label><textarea class="input" id="fDesc" rows="5" maxlength="4000">' + esc(e ? e.description || '' : '') + '</textarea>' +
       '<label class="field" for="fFlyer">Flyer image <span class="muted">(optional, JPG or PNG)</span></label><input class="input" id="fFlyer" type="file" accept="image/jpeg,image/png">' +
       '<div id="fFlyerPrev"' + (e && e.flyerId ? '' : ' hidden') + '><img id="fFlyerImg" alt="" src="' + (e && e.flyerId ? esc(S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(e.flyerId) + '?size=thumb') : '') + '"><button type="button" class="btn btn-ghost btn-sm" id="fFlyerRm">Remove flyer</button></div>' +
-      (e ? '' : '<label class="field" for="fRepeat">Repeats</label><select class="input" id="fRepeat"><option value="">Does not repeat</option><option value="weekly">Every week</option><option value="biweekly">Every other week</option><option value="monthly">Monthly (same weekday)</option></select>' +
+      (dup ? '<p class="small muted">A copy, as a draft: change what you need (the date is a week later), then Create. RSVPs, check-ins and the door code aren’t copied.</p>' : '') +
+      (ed ? '' : '<label class="field" for="fRepeat">Repeats</label><select class="input" id="fRepeat"><option value="">Does not repeat</option><option value="weekly">Every week</option><option value="biweekly">Every other week</option><option value="monthly">Monthly (same weekday)</option></select>' +
         '<div id="fRepeatMore" hidden><label class="field" for="fUntil">Until</label><input class="input" id="fUntil" type="date"><p class="small" id="fRepSum"></p><div class="chips" id="fDates"></div></div>') +
-      (e && e.seriesId ? '<label class="field">Apply changes to</label><div class="radio-row"><label><input type="radio" name="fScope" value="this" checked> This date</label><label><input type="radio" name="fScope" value="future"> This and later</label><label><input type="radio" name="fScope" value="all"> All dates</label></div>' : '') +
-      '<p class="error" id="fErr"></p><div class="actions"><button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" type="submit">' + (e ? 'Save' : 'Create') + '</button></div></form>');
+      (ed && e.seriesId ? '<label class="field">Apply changes to</label><div class="radio-row"><label><input type="radio" name="fScope" value="this" checked> This date</label><label><input type="radio" name="fScope" value="future"> This and later</label><label><input type="radio" name="fScope" value="all"> All dates</label></div>' : '') +
+      '<p class="error" id="fErr"></p><div class="actions"><button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" type="submit">' + (ed ? 'Save' : 'Create') + '</button></div></form>');
     function syncFormat() { var f = $('fFormat').value; $('fPlace').hidden = f === 'online'; $('fOnline').hidden = f === 'in_person'; }
     $('fFormat').onchange = syncFormat; syncFormat();
     var flyer = null, flyerRemove = false, skipped = {};
@@ -460,7 +465,7 @@
       var f = $('fFormat').value;
       var payload = { title: $('fTitle').value, format: f, access: $('fAccess').value, kind: $('fKind').value, children: $('fKids').checked, startsAt: startsAt, endsAt: endsAt, timezone: TZ,
         venue: f === 'online' ? '' : $('fVenue').value, address: f === 'online' ? '' : $('fAddr').value, onlineUrl: f === 'in_person' ? '' : $('fUrl').value, description: $('fDesc').value };
-      var freq = !e && $('fRepeat') && $('fRepeat').value;
+      var freq = !ed && $('fRepeat') && $('fRepeat').value;
       if (freq) {
         var dur = endsAt - startsAt;
         payload.repeat = { freq: freq };
@@ -472,7 +477,7 @@
       $('fErr').textContent = flyer ? 'Uploading flyer…' : 'Saving…';
       var up = flyer ? S.api('POST', '/api/admin/flyers', { mime: 'image/jpeg', full: flyer.full, thumb: flyer.thumb }).then(function (j) { return j.flyerId; }) : Promise.resolve(null);
       up.then(function (flyerId) {
-        if (!e) { if (flyerId) payload.flyerId = flyerId; return S.api('POST', '/api/admin/events', payload); }
+        if (!ed) { var fid = flyerId || (dup && !flyerRemove && e.flyerId) || null; if (fid) payload.flyerId = fid; return S.api('POST', '/api/admin/events', payload); }
         return S.api('PATCH', '/api/admin/events/' + encodeURIComponent(e.id) + scope, payload).then(function (j) {
           var fl = flyerId ? S.api('PUT', '/api/admin/events/' + encodeURIComponent(e.id) + '/flyer' + scope, { flyerId: flyerId })
             : flyerRemove && e.flyerId ? S.api('DELETE', '/api/admin/events/' + encodeURIComponent(e.id) + '/flyer' + scope) : Promise.resolve();
@@ -480,9 +485,9 @@
         });
       }).then(function (j) {
         closeSheet();
-        toast(e ? 'Saved.' : (j.count > 1 ? j.count + ' events created.' : 'Event created.'));
+        toast(ed ? 'Saved.' : (j.count > 1 ? j.count + ' events created.' : 'Event created.'));
         location.hash = '#event/' + encodeURIComponent((j.event && j.event.id) || e.id);
-        if (e) drawEvent(e.id);
+        if (ed) drawEvent(e.id);
       }).catch(function (x) { $('fErr').textContent = x.message; });
     };
   }
@@ -1536,12 +1541,14 @@
     };
   }
   // A seva action that may need an exception: if the server explains why not, offer to go ahead with a reason
-  function svTry(method, path, body, done) {
+  // undo: called when it didn't happen (e.g. to put a dropdown back)
+  function svTry(method, path, body, done, undo) {
+    undo = undo || function () {};
     S.api(method, path, body).then(done).catch(function (x) {
       if (/add a reason/i.test(x.message)) {
         var why = window.prompt(x.message.replace(/ ?(To make an exception, add a reason\.|Add a reason to add someone anyway\.)/, '') + '\n\nTo make an exception, write the reason (it’s kept in Activity):', '');
-        if (why && why.trim()) { body.override = why.trim(); S.api(method, path, body).then(done).catch(function (y) { toast(y.message, 6000); }); }
-      } else toast(x.message, 6000);
+        if (why && why.trim()) { body.override = why.trim(); S.api(method, path, body).then(done).catch(function (y) { toast(y.message, 6000); undo(); }); } else undo();
+      } else { toast(x.message, 6000); undo(); }
     });
   }
   function drawSeva(sub) {
@@ -1640,12 +1647,19 @@
       var row = function (x) {
         return '<div class="ad-row sv-mrow"><span class="ag-main"><b>' + esc(x.name) + '</b> <span class="tag">' + SV_ROLE[x.role] + (x.roleName ? ' · ' + esc(x.roleName) : '') + (x.role === 'th' && x.until ? ' · until ' + esc(svIso(x.until)) : '') + '</span>' +
           '<small>' + esc(x.email || '') + (x.phone ? ' · ' + esc(x.phone) : '') + ' · since ' + esc(svIso(x.joinedAt)) + '</small>' + readyTag(x) + '</span>' +
-          '<span class="sv-acts">' + (x.role !== 'th' ? '<button class="btn btn-ghost btn-sm" type="button" data-rn="' + esc(x.userId) + '">Job role</button>' : '<button class="btn btn-ghost btn-sm" type="button" data-until="' + esc(x.userId) + '">End date</button>') +
-          (x.role === 'tc' ? '<button class="btn btn-ghost btn-sm" type="button" data-swap="' + esc(x.userId) + '">Change</button><button class="btn btn-ghost btn-sm" type="button" data-to="tm" data-u="' + esc(x.userId) + '">Make member</button>'
-            : x.role === 'tm' ? '<button class="btn btn-ghost btn-sm" type="button" data-to="tc" data-u="' + esc(x.userId) + '">Make coordinator</button>' : '') +
+          '<span class="sv-acts">' + (x.role !== 'th'
+            ? '<select class="input sv-sel" data-trole="' + esc(x.userId) + '" aria-label="Team role for ' + esc(x.name) + '"><option value="tm"' + (x.role === 'tm' ? ' selected' : '') + '>Member</option><option value="tc"' + (x.role === 'tc' ? ' selected' : '') + '>Coordinator</option></select>' +
+              '<select class="input sv-sel" data-jrole="' + esc(x.userId) + '" aria-label="Job role for ' + esc(x.name) + '">' + jobOpts(x) + '</select>'
+            : '<button class="btn btn-ghost btn-sm" type="button" data-until="' + esc(x.userId) + '">End date</button><button class="btn btn-ghost btn-sm" type="button" data-to="tm" data-u="' + esc(x.userId) + '">Make member</button>') +
           '<button class="btn btn-ghost btn-sm danger" type="button" data-rm="' + esc(x.userId) + '">Remove</button></span></div>';
       };
-      var roleOpts = '<option value="">—</option>' + j.roles.map(function (x) { return '<option>' + esc(x.name) + '</option>'; }).join('');
+      // Job roles for one person: coordinators-only roles are offered to coordinators
+      var jobOpts = function (x) {
+        var l = j.roles.filter(function (y) { return !y.tcOnly || x.role === 'tc' || y.name === x.roleName; });
+        var known = l.some(function (y) { return y.name === x.roleName; });
+        return '<option value="">No job role</option>' + l.map(function (y) { return '<option' + (y.name === x.roleName ? ' selected' : '') + '>' + esc(y.name) + '</option>'; }).join('') +
+          (x.roleName && !known ? '<option selected>' + esc(x.roleName) + '</option>' : '');
+      };
       var tpl = function (kind) { return (j.templates || []).filter(function (x) { return x.kind === kind; }); };
       var seriesName = function (sid) { var x = series.filter(function (y) { return y.id === sid; })[0]; return x ? x.title : 'a series that ended'; };
       var roleName = function (rid) { var x = j.roles.filter(function (y) { return y.id === rid; })[0]; return x ? x.name : ''; };
@@ -1675,7 +1689,7 @@
         (noPeople ? '<button class="btn btn-ghost btn-sm danger" type="button" id="svTDel">Delete team</button>' : '<span class="small muted">To delete the team, first remove everyone on it. Or pause it (untick Active).</span>') + '</div></form>' +
         // Job roles
         '<div class="card"><h2>Job roles</h2>' + (j.roles.length ? j.roles.map(function (x) {
-          return '<div class="ad-row"><span class="ag-main"><b>' + esc(x.name) + '</b><small>' + (x.minStatus === 'initiate' ? 'Initiates' : 'Satsangis and initiates') + (x.needed ? ' · needs ' + x.needed : '') + (x.openSignup ? ' · open for sign-up' : '') + '</small>' + (x.description ? '<small class="muted">' + esc(x.description) + '</small>' : '') + '</span>' +
+          return '<div class="ad-row"><span class="ag-main"><b>' + esc(x.name) + '</b><small>' + (x.tcOnly ? 'Team coordinators only' : x.minStatus === 'initiate' ? 'Initiates' : 'Satsangis and initiates') + (x.needed ? ' · needs ' + x.needed : '') + (x.openSignup ? ' · open for sign-up' : '') + '</small>' + (x.description ? '<small class="muted">' + esc(x.description) + '</small>' : '') + '</span>' +
             '<button class="btn btn-ghost btn-sm" type="button" data-role="' + esc(x.id) + '">Edit</button></div>';
         }).join('') : '<p class="small muted">None yet, e.g. Server, Cook, Greeter.</p>') + '<button class="btn btn-soft btn-sm" type="button" data-role="">+ Add a job role</button></div>' +
         // Task templates
@@ -1686,10 +1700,10 @@
         '<p class="small muted">Team coordinators create each week’s tasks from these and assign them in the portal.</p></div>' +
         '</div><div>' +
         // People
-        '<div class="card"><h2>Coordinators</h2>' + (tcs.map(row).join('') || '<p class="small muted">No coordinator yet.</p>') + '<div id="svTcPick"></div><button class="btn btn-soft btn-sm" type="button" id="svTcGo">+ Add a coordinator</button></div>' +
-        '<div class="card"><h2>Members (' + mem.length + ')</h2>' + (mem.map(row).join('') || '<p class="small muted">Nobody yet.</p>') +
-        '<h3 class="h-sm">Add a member</h3><div id="svMPick"></div><div class="pic-row"><select class="input" id="svMRole" style="max-width:220px" aria-label="Job role">' + roleOpts + '</select><button class="btn btn-soft btn-sm" type="button" id="svMGo">Add member</button></div>' +
-        '<p class="small muted">Members are Satsangis or Initiates' + (t.initiateOnly ? ' (initiates only here)' : '') + '. Up to 3 teams each, 5 with helper spots.</p></div>' +
+        '<div class="card"><h2>Team (' + (tcs.length + mem.length) + ')</h2>' + (tcs.length ? '' : '<p class="notice warn small">No coordinator yet: choose “Coordinator” for someone below.</p>') +
+        (tcs.concat(mem).map(row).join('') || '<p class="small muted">Nobody yet.</p>') +
+        '<h3 class="h-sm">Add to the team</h3><div id="svMPick"></div><button class="btn btn-soft btn-sm" type="button" id="svMGo">Add</button>' +
+        '<p class="small muted">Add people first, then choose each one’s team role (Member or Coordinator; a team can have several coordinators) and job role. Team members are Satsangis or Initiates' + (t.initiateOnly ? ' (initiates only here)' : '') + '; New seekers can be helpers. Up to 3 teams each, 5 with helper spots.</p></div>' +
         '<div class="card"><h2>Helpers (' + hel.length + ')</h2>' + (hel.map(row).join('') || '<p class="small muted">Nobody now.</p>') +
         '<h3 class="h-sm">Add a helper</h3><div id="svHPick"></div><div class="pic-row"><input class="input" id="svHU" type="date" value="' + svIso(now + 30 * 86400000) + '" style="max-width:180px" aria-label="Until"><button class="btn btn-soft btn-sm" type="button" id="svHGo">Add helper</button></div>' +
         '<p class="small muted">Anyone signed in can help, New seekers too' + (t.initiateOnly ? ' (initiates only here)' : '') + '. The spot ends on its own.</p></div>' +
@@ -1706,19 +1720,13 @@
           requirements: $('svTA').checked ? [{ key: 'adult' }] : [], trainings: trs, folderUrl: $('svTF2').value.trim() }).then(function () { again('Saved.'); }).catch(err);
       };
       if ($('svTDel')) $('svTDel').onclick = function () { if (window.confirm('Delete the team “' + t.name + '” with its job roles, typical tasks and past-member list? This can’t be undone (Activity keeps a record).')) S.api('DELETE', path).then(function () { toast('Deleted.'); location.hash = '#seva'; }).catch(err); };
-      var tcP = null, mP = null, hP = null;
-      svPicker('svTcPick', function (p) { tcP = p; }); svPicker('svMPick', function (p) { mP = p; }); svPicker('svHPick', function (p) { hP = p; });
-      $('svTcGo').onclick = function () { if (!tcP) { toast('Find the person first.'); return; } svTry('POST', path + '/coordinators', { userId: tcP.userId }, function () { again('Added as coordinator.'); }); };
-      $('svMGo').onclick = function () { if (!mP) { toast('Find the person first.'); return; } svTry('POST', path + '/members', { userId: mP.userId, roleName: $('svMRole').value }, function () { again('Added.'); }); };
+      var mP = null, hP = null;
+      svPicker('svMPick', function (p) { mP = p; }); svPicker('svHPick', function (p) { hP = p; });
+      $('svMGo').onclick = function () { if (!mP) { toast('Find the person first.'); return; } svTry('POST', path + '/members', { userId: mP.userId }, function () { again(mP.name + ' added. Now choose their team role and job role.'); }); };
+      app.querySelectorAll('[data-trole]').forEach(function (c) { c.onchange = function () { svTry('PATCH', mpath(c.dataset.trole), { role: c.value }, function () { again(c.value === 'tc' ? 'Now a coordinator.' : 'Now a member.'); }, function () { again(); }); }; });
+      app.querySelectorAll('[data-jrole]').forEach(function (c) { c.onchange = function () { svTry('PATCH', mpath(c.dataset.jrole), { roleName: c.value }, function () { again('Saved.'); }, function () { again(); }); }; });
       $('svHGo').onclick = function () { if (!hP) { toast('Find the person first.'); return; } svTry('POST', path + '/helpers', { userId: hP.userId, until: $('svHU').value }, function () { again('Added as a helper.'); }); };
       app.querySelectorAll('[data-rd]').forEach(function (c) { c.onchange = function () { var o = {}; o[c.value] = c.checked; S.api('PATCH', mpath(c.dataset.rd), { ready: o }).then(function () { again(); }).catch(err); }; });
-      app.querySelectorAll('[data-rn]').forEach(function (b) {
-        b.onclick = function () {
-          var x = byId(b.dataset.rn), names = j.roles.map(function (y) { return y.name; });
-          var v = window.prompt('Job role for ' + x.name + (names.length ? ' (' + names.join(', ') + ')' : '') + '. Leave empty for none.', x.roleName || ''); if (v === null) return;
-          S.api('PATCH', mpath(x.userId), { roleName: v }).then(function () { again('Saved.'); }).catch(err);
-        };
-      });
       app.querySelectorAll('[data-until]').forEach(function (b) { b.onclick = function () { var x = byId(b.dataset.until), v = window.prompt('Helping until (YYYY-MM-DD)', x.until ? svIso(x.until) : ''); if (v) S.api('PATCH', mpath(x.userId), { until: v }).then(function () { again('Saved.'); }).catch(err); }; });
       app.querySelectorAll('[data-to]').forEach(function (b) { b.onclick = function () { svTry('PATCH', mpath(b.dataset.u), { role: b.dataset.to }, function () { again('Saved.'); }); }; });
       app.querySelectorAll('[data-rm]').forEach(function (b) {
@@ -1728,33 +1736,19 @@
           S.api('DELETE', mpath(x.userId), { note: note }).then(function () { again('Removed.'); }).catch(err);
         };
       });
-      app.querySelectorAll('[data-swap]').forEach(function (b) {
-        b.onclick = function () {
-          var x = byId(b.dataset.swap);
-          var body = sheet('<h2 class="sheet-title">Change coordinator</h2><p>Who takes over from <b>' + esc(x.name) + '</b>?</p><div id="swPick"></div>' +
-            '<label class="check"><input type="radio" name="swTo" value="member" checked> ' + esc(x.name) + ' stays on the team as a member</label><label class="check"><input type="radio" name="swTo" value="remove"> ' + esc(x.name) + ' leaves the team</label>' +
-            '<input class="input" id="swNote" placeholder="Why (needed if they leave the team)" maxlength="300"><p class="error" id="swErr"></p><div class="actions"><button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" id="swGo" type="button">Change</button></div>');
-          var np = null; svPicker('swPick', function (p) { np = p; });
-          body.querySelector('#swGo').onclick = function () {
-            if (!np) { $('swErr').textContent = 'Find the new coordinator first.'; return; }
-            var to = body.querySelector('input[name="swTo"]:checked').value;
-            svTry('POST', path + '/coordinators', { userId: np.userId, replace: x.userId, oldTo: to, note: $('swNote').value }, function () { closeSheet(); again('Coordinator changed.'); });
-          };
-        };
-      });
       // Job role sheet
       app.querySelectorAll('[data-role]').forEach(function (b) {
         b.onclick = function () {
           var x = j.roles.filter(function (y) { return y.id === b.dataset.role; })[0];
           var body = sheet('<h2 class="sheet-title">' + (x ? 'Edit job role' : 'New job role') + '</h2><label class="field" for="jrN">Name</label><input class="input" id="jrN" maxlength="60" value="' + esc(x ? x.name : '') + '" placeholder="e.g. Server">' +
             '<label class="field" for="jrD">Description</label><textarea class="input" id="jrD" rows="2" maxlength="500">' + esc(x ? x.description : '') + '</textarea>' +
-            '<div class="grid2"><div><label class="field" for="jrS">Who can take it</label><select class="input" id="jrS"><option value="satsangi">Satsangis and initiates</option><option value="initiate"' + (x && x.minStatus === 'initiate' ? ' selected' : '') + '>Initiates only</option></select></div>' +
+            '<div class="grid2"><div><label class="field" for="jrS">Who can take it</label><select class="input" id="jrS"><option value="satsangi">Satsangis and initiates</option><option value="initiate"' + (x && x.minStatus === 'initiate' && !x.tcOnly ? ' selected' : '') + '>Initiates only</option><option value="tc"' + (x && x.tcOnly ? ' selected' : '') + '>Team coordinators only</option></select></div>' +
             '<div><label class="field" for="jrK">How many needed</label><input class="input" id="jrK" type="number" min="0" max="200" value="' + (x ? x.needed : 0) + '"></div></div>' +
             '<label class="check"><input type="checkbox" id="jrO"' + (x && x.openSignup ? ' checked' : '') + '> Open for sign-up in the portal</label><p class="error" id="jrErr"></p>' +
             '<div class="actions">' + (x ? '<button class="btn btn-ghost danger" id="jrDel" type="button">Delete</button>' : '') + '<button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" id="jrGo" type="button">Save</button></div>');
           if (x) body.querySelector('#jrDel').onclick = function () { if (window.confirm('Delete the job role “' + x.name + '”?')) S.api('DELETE', '/api/seva/roles/' + x.id).then(function () { closeSheet(); again('Deleted.'); }).catch(err); };
           body.querySelector('#jrGo').onclick = function () {
-            S.api(x ? 'PATCH' : 'POST', x ? '/api/seva/roles/' + x.id : path + '/roles', { name: $('jrN').value, description: $('jrD').value, minStatus: $('jrS').value, needed: Number($('jrK').value), openSignup: $('jrO').checked })
+            S.api(x ? 'PATCH' : 'POST', x ? '/api/seva/roles/' + x.id : path + '/roles', { name: $('jrN').value, description: $('jrD').value, minStatus: $('jrS').value === 'tc' ? (x && x.minStatus || 'satsangi') : $('jrS').value, tcOnly: $('jrS').value === 'tc', needed: Number($('jrK').value), openSignup: $('jrO').checked })
               .then(function () { closeSheet(); again('Saved.'); }).catch(function (e) { $('jrErr').textContent = e.message; });
           };
         };

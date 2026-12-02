@@ -23,6 +23,23 @@
     var due = tr.renewMonths && d.at + tr.renewMonths * 30.44 * 86400000 < Date.now();
     return { ok: !due, due: due, text: due ? 'due for renewal' : 'done ' + day(d.at) };
   }
+  // Tasks
+  var TST = { assigned: 'Assigned', done: 'Done · waiting for the coordinator', confirmed: 'Confirmed ✓', overdue: 'Overdue', not_done: 'Not done' };
+  function todayIso() { return iso(Date.now()); }
+  function when(x) { return new Date(x.date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) + (x.time ? ' · ' + tm12(x.time) : ''); }
+  function tm12(hm) { var p = hm.split(':').map(Number); return ((p[0] + 11) % 12 + 1) + ':' + String(p[1]).padStart(2, '0') + (p[0] < 12 ? ' am' : ' pm'); }
+  function mins(m) { m = Number(m) || 0; return m >= 60 ? (Math.round(m / 6) / 10) + ' h' : m + ' min'; }
+  function stTag(st) { return '<span class="tag' + (st === 'confirmed' ? ' ok' : st === 'overdue' || st === 'not_done' ? ' cx' : '') + '">' + TST[st] + '</span>'; }
+  // Mark my task done (time spent, a note), or undo
+  function markDone(x, undo, then) {
+    var body = { undo: !!undo };
+    if (!undo) {
+      var v = window.prompt('Thank you! How long did it take (minutes)? The estimate was ' + x.minutes + '.', String(x.myMinutes || x.minutes)); if (v === null) return;
+      var note = window.prompt('Anything the coordinator should know? (optional)', ''); if (note === null) return;
+      body.minutes = v; body.note = note;
+    }
+    S.api('POST', '/api/seva/tasks/' + encodeURIComponent(x.id) + '/done', body).then(function () { toast(undo ? 'Marked as not done yet.' : 'Marked done. Your coordinator will confirm it. 🙏'); then(); }).catch(function (e) { toast(e.message); });
+  }
   function asksFor(t) {
     var a = [];
     if (t.initiateOnly) a.push('Initiates only');
@@ -59,6 +76,12 @@
         return '<a class="sv-team-row" href="#team/' + encodeURIComponent(t.id) + '"><b>' + esc(t.name) + '</b>' + roleTag(t.role, t.roleName, t.until) + '</a>';
       }).join('') : '<p class="muted">You’re not on a seva team yet. You can let a team know you’d like to help below; the Seva Coordinator adds people to teams.</p>') +
         (me.teams.length ? '<p class="small muted">On ' + me.limits.member + ' of ' + me.limits.maxMember + ' teams as a member · ' + me.limits.total + ' of ' + me.limits.maxTotal + ' in all.</p>' : '') + '</section>';
+      if (me.tasks && me.tasks.length) h += '<section class="card"><h2>My tasks</h2>' + me.tasks.map(function (x, i) {
+        var open = x.status === 'assigned' || x.status === 'overdue';
+        return '<div class="sv-task"><div><b>' + esc(x.title) + '</b> ' + stTag(x.status) + '<small class="muted">' + esc(when(x)) + ' · ' + esc(x.teamName) + ' · about ' + mins(x.minutes) + '</small>' +
+          (x.description ? '<small>' + esc(x.description) + '</small>' : '') + '</div>' +
+          (open ? '<button class="btn btn-soft btn-sm" type="button" data-mydone="' + i + '">Mark done</button>' : x.status === 'done' ? '<button class="btn btn-ghost btn-sm" type="button" data-myundo="' + i + '">Undo</button>' : '') + '</div>';
+      }).join('') + '</section>';
       h += '<h2 class="sv-h2">All seva</h2>' + groups(all.teams.filter(function (t) { return t.active; }), function (t) {
         var on = me.teams.some(function (x) { return x.id === t.id; }), want = me.interest.indexOf(t.id) >= 0;
         return '<article class="card sv-card"><a href="#team/' + encodeURIComponent(t.id) + '"><h3>' + esc(t.name) + '</h3></a><p class="small muted">' + esc(KIND[t.kind]) + ' · ' + esc(where(t)) +
@@ -67,6 +90,8 @@
           (on ? '<span class="tag ok">You’re on this team</span>' : t.openStatus !== 'open' && !want ? '' : '<button class="btn ' + (want ? 'btn-ghost' : 'btn-soft') + ' btn-sm" type="button" data-want="' + esc(t.id) + '" data-on="' + (want ? 1 : 0) + '">' + (want ? '✓ You offered to help' : 'I’d like to help') + '</button>') + '</article>';
       });
       box.innerHTML = h;
+      box.querySelectorAll('[data-mydone]').forEach(function (b) { b.onclick = function () { markDone(me.tasks[Number(b.dataset.mydone)], false, drawHome); }; });
+      box.querySelectorAll('[data-myundo]').forEach(function (b) { b.onclick = function () { markDone(me.tasks[Number(b.dataset.myundo)], true, drawHome); }; });
       box.querySelectorAll('[data-want]').forEach(function (b) {
         b.onclick = function () {
           var on = b.dataset.on === '1';
@@ -125,6 +150,28 @@
       }).join('') + '</section>';
       if ((j.onTeam || M) && folder) h += '<section class="card"><h2>Documents</h2><p><a class="btn btn-soft btn-sm" href="' + esc(folder) + '" target="_blank" rel="noopener">📁 Open the team folder ↗</a></p>' +
         '<p class="small muted">Opens in OneDrive / SharePoint with your own Microsoft account. If it says you don’t have access, ask your coordinator.</p></section>';
+      // Tasks: everyone on the team sees them; coordinators create, assign and confirm
+      if (j.tasks) {
+        var td = todayIso(), up = j.tasks.filter(function (x) { return x.date >= td; }), past = j.tasks.filter(function (x) { return x.date < td; }).reverse();
+        var taskHtml = function (x) {
+          var free = M ? j.members.filter(function (p) { return !x.assigned.some(function (a) { return a.userId === p.userId; }); }) : [];
+          return '<div class="sv-task" data-task="' + esc(x.id) + '"><div><b>' + esc(x.title) + '</b><small class="muted">' + esc(when(x)) + ' · about ' + mins(x.minutes) + ' each · ' + x.assigned.length + ' of ' + x.people + ' assigned' +
+            (x.roleId ? ' · ' + esc((j.roles.filter(function (r) { return r.id === x.roleId; })[0] || {}).name || '') : '') + '</small>' + (x.description ? '<small>' + esc(x.description) + '</small>' : '') +
+            '<div class="sv-who">' + (x.assigned.length ? x.assigned.map(function (a) {
+              var mine = a.mine && (a.status === 'assigned' || a.status === 'overdue');
+              return '<span class="sv-person">' + esc(a.name) + ' ' + stTag(a.status) + (a.minutes && (a.status === 'done' || a.status === 'confirmed') ? ' <small class="muted">' + mins(a.minutes) + '</small>' : '') +
+                (a.note && M ? ' <small class="muted">“' + esc(a.note) + '”</small>' : '') +
+                (mine ? ' <button class="btn btn-soft btn-sm" type="button" data-tdone="' + esc(x.id) + '">Mark done</button>' : a.mine && a.status === 'done' ? ' <button class="btn btn-ghost btn-sm" type="button" data-tundo="' + esc(x.id) + '">Undo</button>' : '') +
+                (M && a.status !== 'confirmed' && (a.status === 'done' || x.date <= td) ? ' <button class="btn btn-ghost btn-sm" type="button" data-conf="' + esc(x.id) + '" data-u="' + esc(a.userId) + '">Confirm</button><button class="btn btn-ghost btn-sm" type="button" data-nd="' + esc(x.id) + '" data-u="' + esc(a.userId) + '">Not done</button>' : '') +
+                (M && a.status !== 'confirmed' ? ' <button class="sv-x" type="button" title="Take off this task" aria-label="Take ' + esc(a.name) + ' off this task" data-unas="' + esc(x.id) + '" data-u="' + esc(a.userId) + '">×</button>' : '') + '</span>';
+            }).join('') : '<span class="muted small">Nobody assigned yet.</span>') + '</div>' +
+            (M ? '<div class="sv-row">' + (free.length ? '<select class="input sv-sel" data-aspick="' + esc(x.id) + '" aria-label="Assign someone"><option value="">Assign…</option>' + free.map(function (p) { return '<option value="' + esc(p.userId) + '">' + esc(p.name) + (p.role === 'th' ? ' (helper)' : p.roleName ? ' (' + esc(p.roleName) + ')' : '') + '</option>'; }).join('') + '</select>' : '') +
+              '<button class="btn btn-ghost btn-sm danger" type="button" data-tcancel="' + esc(x.id) + '">Cancel task</button></div>' : '') + '</div></div>';
+        };
+        h += '<section class="card" id="svTasks"><h2>Tasks</h2>' + (M ? '<button class="btn btn-soft btn-sm" type="button" id="svNewTask">+ New task</button><div id="svTaskForm"></div>' : '') +
+          (up.length ? '<h3 class="sv-gh">Coming up</h3>' + up.map(taskHtml).join('') : '<p class="muted">No tasks coming up.</p>') +
+          (past.length ? '<h3 class="sv-gh">Recent</h3>' + past.map(taskHtml).join('') : '') + '</section>';
+      }
       // Team: names for team-mates; for coordinators, contact details and the readiness ticks (adult, trainings)
       h += '<section class="card"><h2>Team</h2>' + (j.members.length ? '<div class="sv-roster">' + j.members.map(function (x, i) {
         if (!M) return '<div class="sv-m"><b>' + esc(x.name) + '</b>' + roleTag(x.role, x.roleName) + '</div>';
@@ -153,6 +200,48 @@
       box.querySelectorAll('[data-ready]').forEach(function (c) {
         c.onchange = function () { var o = {}; o[c.value] = c.checked; S.api('PATCH', mem(Number(c.dataset.ready)), { ready: o }).then(function () { drawTeam(t.id); }).catch(function (x) { toast(x.message); }); };
       });
+      var again = function (msg) { if (msg) toast(msg); drawTeam(t.id); }, err = function (x) { toast(x.message); drawTeam(t.id); };
+      var task = function (id) { return j.tasks.filter(function (x) { return x.id === id; })[0]; }, tp = function (id) { return '/api/seva/tasks/' + encodeURIComponent(id); };
+      box.querySelectorAll('[data-tdone]').forEach(function (b) { b.onclick = function () { var x = task(b.dataset.tdone); markDone({ id: x.id, minutes: x.minutes }, false, again); }; });
+      box.querySelectorAll('[data-tundo]').forEach(function (b) { b.onclick = function () { markDone({ id: b.dataset.tundo }, true, again); }; });
+      box.querySelectorAll('[data-aspick]').forEach(function (c) { c.onchange = function () { if (c.value) S.api('POST', tp(c.dataset.aspick) + '/people', { userId: c.value }).then(function () { again('Assigned.'); }).catch(err); }; });
+      box.querySelectorAll('[data-unas]').forEach(function (b) { b.onclick = function () { S.api('DELETE', tp(b.dataset.unas) + '/people/' + encodeURIComponent(b.dataset.u)).then(function () { again('Taken off the task.'); }).catch(err); }; });
+      box.querySelectorAll('[data-conf]').forEach(function (b) {
+        b.onclick = function () {
+          var x = task(b.dataset.conf), a = x.assigned.filter(function (y) { return y.userId === b.dataset.u; })[0];
+          var v = window.prompt('Confirm ' + a.name + ' did “' + x.title + '”. Time to count (minutes):', String(a.minutes || x.minutes)); if (v === null) return;
+          S.api('POST', tp(x.id) + '/confirm', { userId: a.userId, minutes: v }).then(function () { again('Confirmed. Thank you!'); }).catch(err);
+        };
+      });
+      box.querySelectorAll('[data-nd]').forEach(function (b) {
+        b.onclick = function () { if (window.confirm('Close this as not done for this person? No hours count.')) S.api('POST', tp(b.dataset.nd) + '/confirm', { userId: b.dataset.u, done: false }).then(function () { again('Closed as not done.'); }).catch(err); };
+      });
+      box.querySelectorAll('[data-tcancel]').forEach(function (b) { b.onclick = function () { if (window.confirm('Cancel this task? It disappears from everyone’s list.')) S.api('PATCH', tp(b.dataset.tcancel), { status: 'cancelled' }).then(function () { again('Task cancelled.'); }).catch(err); }; });
+      if ($('svNewTask')) $('svNewTask').onclick = function () {
+        var tpl = j.templates || [];
+        $('svNewTask').hidden = true;
+        $('svTaskForm').innerHTML = '<form class="sv-new" id="svTF"><h3>New task</h3>' +
+          (tpl.length ? '<label class="field" for="tkTpl">From a typical task</label><select class="input" id="tkTpl"><option value="">— Something else —</option>' + tpl.filter(function (x) { return x.active; }).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.title) + '</option>'; }).join('') + '</select>' : '') +
+          '<label class="field" for="tkT">Task</label><input class="input" id="tkT" maxlength="120" required>' +
+          '<label class="field" for="tkD">Details (optional)</label><textarea class="input" id="tkD" rows="2" maxlength="1000"></textarea>' +
+          '<div class="sv-2"><div><label class="field" for="tkDate">Date</label><input class="input" id="tkDate" type="date" required value="' + todayIso() + '"></div><div><label class="field" for="tkTime">Time (optional)</label><input class="input" id="tkTime" type="time"></div></div>' +
+          '<div class="sv-2"><div><label class="field" for="tkM">Minutes per person</label><input class="input" id="tkM" type="number" min="5" max="1440" step="5" value="60"></div><div><label class="field" for="tkP">People needed</label><input class="input" id="tkP" type="number" min="1" max="100" value="1"></div></div>' +
+          '<label class="field">Assign (team members and helpers)</label><div class="sv-assign">' + j.members.map(function (p) { return '<label class="sv-ready"><input type="checkbox" value="' + esc(p.userId) + '"> ' + esc(p.name) + (p.role === 'th' ? ' <small class="muted">helper</small>' : p.roleName ? ' <small class="muted">' + esc(p.roleName) + '</small>' : '') + '</label>'; }).join('') + '</div>' +
+          '<div class="sv-row"><button class="btn btn-primary btn-sm" type="submit">Create task</button><button class="btn btn-ghost btn-sm" type="button" id="tkX">Cancel</button></div></form>';
+        if ($('tkTpl')) $('tkTpl').onchange = function () {
+          var x = tpl.filter(function (y) { return y.id === $('tkTpl').value; })[0]; if (!x) return;
+          $('tkT').value = x.title; $('tkD').value = x.description || ''; $('tkM').value = x.minutes; $('tkP').value = x.people;
+          if (x.kind === 'once' && x.startDate) $('tkDate').value = x.startDate;
+        };
+        $('tkX').onclick = function () { drawTeam(t.id); };
+        $('svTF').onsubmit = function (ev) {
+          ev.preventDefault();
+          var tid = $('tkTpl') ? $('tkTpl').value : '', x = tid ? tpl.filter(function (y) { return y.id === tid; })[0] : null;
+          S.api('POST', '/api/seva/teams/' + encodeURIComponent(t.id) + '/tasks', { templateId: tid || undefined, title: $('tkT').value, description: $('tkD').value, date: $('tkDate').value, time: $('tkTime').value,
+            minutes: Number($('tkM').value), people: Number($('tkP').value), roleId: x ? x.roleId : null, assign: [].map.call(box.querySelectorAll('.sv-assign input:checked'), function (c) { return c.value; }) })
+            .then(function () { again('Task created.'); }).catch(function (x) { toast(x.message); });
+        };
+      };
     }).catch(fail);
   }
   /* ---------- router ---------- */

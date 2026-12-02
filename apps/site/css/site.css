@@ -373,3 +373,14 @@ html.mc-desktop .recent-grid { grid-template-columns: 1fr 1fr; }
 .sv-share textarea { font-size: .9rem; }
 .sv-invite { border-left: 4px solid var(--gold); }
 .btn.danger { color: var(--danger); }
+/* Seva tasks (v0.27) */
+.sv-task { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.sv-task:first-of-type { border-top: 0; }
+.sv-task > div { min-width: 0; flex: 1; }
+.sv-task small { display: block; margin-top: 2px; }
+.sv-who { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; }
+.sv-person { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.sv-person small { display: inline; margin: 0; }
+.sv-x { border: 0; background: none; color: var(--muted, #667); font-size: 1.1rem; line-height: 1; cursor: pointer; padding: 2px 4px; }
+.sv-assign { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 8px; }
+.sv-sel { width: auto; max-width: 100%; padding: 6px 10px; font-size: .9rem; }
