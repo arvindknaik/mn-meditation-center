@@ -372,10 +372,14 @@ test('[seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helpe
   assert.equal((await c.call('POST', '/api/seva/teams/langar/templates', lena, { kind: 'once', title: 'Deep-clean the kitchen', startDate: '2027-01-10' })).status, 201);
   assert.equal((await c.call('GET', '/api/seva/teams/langar', lena)).templates.length, 3);
   assert.equal((await c.call('GET', '/api/seva/teams/langar', kim)).templates, undefined, 'templates are set up in admin');
-  // Delete a team only when nobody has been on it
+  // Delete a team once nobody is on it now (its only coordinator was removed)
   const nt = await c.call('POST', '/api/seva/teams', lena, { name: 'Made-up Parking' });
+  assert.equal((await c.call('POST', '/api/seva/teams/' + nt.id + '/coordinators', lena, { userId: 'dev:mark@example.com', override: 'test' })).status, 201);
+  assert.match((await c.call('DELETE', '/api/seva/teams/' + nt.id, lena)).error, /still has 1 person/);
+  assert.equal((await c.call('DELETE', '/api/seva/teams/' + nt.id + '/members/' + id('mark@example.com'), lena, { note: 'Team not needed' })).ok, true);
   assert.equal((await c.call('DELETE', '/api/seva/teams/' + nt.id, lena)).ok, true);
-  assert.match((await c.call('DELETE', '/api/seva/teams/langar', lena)).error, /Pause it instead/);
+  assert.equal((await c.call('GET', '/api/seva/teams/' + nt.id, lena)).status, 404);
+  assert.match((await c.call('DELETE', '/api/seva/teams/langar', lena)).error, /still has \d+ (person|people) on it/);
   // Remove from all seva
   assert.equal((await c.call('POST', '/api/seva/people/' + id('asha@example.com') + '/retire', lena, { note: 'Moved away' })).ok, true);
   assert.equal((await c.call('GET', '/api/seva/me', asha)).sevadar, false);

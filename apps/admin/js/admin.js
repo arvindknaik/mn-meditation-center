@@ -1655,7 +1655,7 @@
         return '<div class="ad-row"><span class="ag-main"><b>' + esc(x.title) + '</b><small>' + when + ' · ' + x.people + ' ' + (x.people === 1 ? 'person' : 'people') + (x.roleId ? ' (' + esc(roleName(x.roleId)) + ')' : '') + ' · ' + svMin(x.minutes) + ' each' + (x.active ? '' : ' · paused') + '</small>' +
           (x.description ? '<small class="muted">' + esc(x.description) + '</small>' : '') + '</span><button class="btn btn-ghost btn-sm" type="button" data-tpl="' + esc(x.id) + '">Edit</button></div>';
       };
-      var noPeople = !j.members.length && !(j.past || []).length;
+      var noPeople = !j.members.length;   // nobody on the team now
       app.innerHTML = '<p class="crumbs"><a href="#seva">‹ Seva</a></p><div class="sec-head page-head"><h1>' + esc(t.name) + '</h1><a class="btn btn-ghost btn-sm" href="' + SITE + '/seva/#team/' + encodeURIComponent(t.id) + '" target="_blank" rel="noopener">In the portal ↗</a></div>' +
         '<div class="grid2 top"><div>' +
         // Team details
@@ -1672,7 +1672,7 @@
         '<label class="field" for="svTF2">Team folder (its subfolder in the seva documents folder)</label><input class="input" id="svTF2" type="url" placeholder="Paste the link to the “' + esc(t.name) + '” folder" value="' + esc(t.folderUrl) + '">' +
         (!t.folderUrl && j.rootFolder ? '<p class="small muted">Until it’s set, the team sees the <a href="' + esc(j.rootFolder) + '" target="_blank" rel="noopener">root folder ↗</a>. Create a subfolder named “' + esc(t.name) + '”.</p>' : '') +
         '<div class="actions" style="justify-content:flex-start"><button class="btn btn-primary btn-sm" type="submit">Save</button>' +
-        (noPeople ? '<button class="btn btn-ghost btn-sm danger" type="button" id="svTDel">Delete team</button>' : '<span class="small muted">A team that has had people can be paused (untick Active), not deleted.</span>') + '</div></form>' +
+        (noPeople ? '<button class="btn btn-ghost btn-sm danger" type="button" id="svTDel">Delete team</button>' : '<span class="small muted">To delete the team, first remove everyone on it. Or pause it (untick Active).</span>') + '</div></form>' +
         // Job roles
         '<div class="card"><h2>Job roles</h2>' + (j.roles.length ? j.roles.map(function (x) {
           return '<div class="ad-row"><span class="ag-main"><b>' + esc(x.name) + '</b><small>' + (x.minStatus === 'initiate' ? 'Initiates' : 'Satsangis and initiates') + (x.needed ? ' · needs ' + x.needed : '') + (x.openSignup ? ' · open for sign-up' : '') + '</small>' + (x.description ? '<small class="muted">' + esc(x.description) + '</small>' : '') + '</span>' +
@@ -1705,7 +1705,7 @@
         S.api('PATCH', path, { name: $('svTN').value, description: $('svTD').value, satsangId: $('svTS').value, openStatus: $('svTO').value, initiateOnly: $('svTI').checked, active: $('svTP').checked,
           requirements: $('svTA').checked ? [{ key: 'adult' }] : [], trainings: trs, folderUrl: $('svTF2').value.trim() }).then(function () { again('Saved.'); }).catch(err);
       };
-      if ($('svTDel')) $('svTDel').onclick = function () { if (window.confirm('Delete the team “' + t.name + '” with its job roles and typical tasks?')) S.api('DELETE', path).then(function () { toast('Deleted.'); location.hash = '#seva'; }).catch(err); };
+      if ($('svTDel')) $('svTDel').onclick = function () { if (window.confirm('Delete the team “' + t.name + '” with its job roles, typical tasks and past-member list? This can’t be undone (Activity keeps a record).')) S.api('DELETE', path).then(function () { toast('Deleted.'); location.hash = '#seva'; }).catch(err); };
       var tcP = null, mP = null, hP = null;
       svPicker('svTcPick', function (p) { tcP = p; }); svPicker('svMPick', function (p) { mP = p; }); svPicker('svHPick', function (p) { hP = p; });
       $('svTcGo').onclick = function () { if (!tcP) { toast('Find the person first.'); return; } svTry('POST', path + '/coordinators', { userId: tcP.userId }, function () { again('Added as coordinator.'); }); };

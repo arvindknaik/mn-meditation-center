@@ -433,13 +433,13 @@ export async function sevaRoutes(request, env, path, url, J, h) {
     await log('seva_team_edit', r.id, r.name);
     return J({ ok: true });
   }
-  // Delete a team: only when nobody has ever been on it (otherwise pause it, so its history is kept)
+  // Delete a team: only when nobody is on it now (no coordinator, member or current helper). Past members go with it; Activity keeps the record.
   if ((m = /^\/api\/seva\/teams\/([\w-]+)$/.exec(path)) && method === 'DELETE') {
     mustCoord();
     const r = await team(m[1]);
-    if (await db.prepare('SELECT 1 FROM seva_members WHERE team_id = ?1 LIMIT 1').bind(r.id).first())
-      throw bad(`${r.name} has (or had) people on it. Pause it instead, so its history is kept.`);
-    await db.batch(['seva_task_templates', 'seva_roles', 'seva_invites', 'seva_interest'].map((tb) => db.prepare(`DELETE FROM ${tb} WHERE team_id = ?1`).bind(r.id))
+    const n = (await db.prepare(`SELECT COUNT(*) AS n FROM seva_members WHERE team_id = ?1 AND ${activeSql}`).bind(r.id).first()).n;
+    if (n) throw bad(`${r.name} still has ${n} ${n === 1 ? 'person' : 'people'} on it. Remove them first, or pause the team instead.`);
+    await db.batch(['seva_task_templates', 'seva_roles', 'seva_invites', 'seva_interest', 'seva_members'].map((tb) => db.prepare(`DELETE FROM ${tb} WHERE team_id = ?1`).bind(r.id))
       .concat([db.prepare('DELETE FROM seva_teams WHERE id = ?1').bind(r.id)]));
     await log('seva_team_delete', r.id, r.name);
     return J({ ok: true });
