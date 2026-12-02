@@ -1,6 +1,112 @@
 {
   "releases": [
     {
+      "version": "0.27.0",
+      "date": "2026-12-01",
+      "summary": "The Seva Portal at sosmn.org/seva, with seva set-up in the admin site: teams, job roles, trainings and typical tasks.",
+      "highlights": [
+        "New Seva Portal at sosmn.org/seva: see your seva teams, their job roles, trainings and documents, and offer to help a team.",
+        "Seva tasks: team coordinators assign tasks; you mark yours done and your coordinator confirms the hours."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "Seva Portal (sosmn.org/seva, same sign-in): seva teams for the center and each satsang (Inreach, Outreach, Langar, Operations, First Aid, Safety, Security…).",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "My seva: your teams and role, and \"I'd like to help\" for teams that are open to new members.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "A team page shows what the seva is about, what it asks for (initiates only, adults, required trainings and how often they're renewed), its job roles and a link to the team's documents folder.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Team coordinators see their team's contact details and tick each person's trainings; a training shows \"due for renewal\" after its renewal period (usually 12 months).",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Team members see their team-mates' names.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Tasks: team coordinators create tasks (from the team's typical tasks or new), with a date and time, and assign them to team members and helpers. Everyone on the team sees what's coming up.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "My tasks: your assigned tasks on My seva; mark one done with the time it took and a note. Your coordinator confirms it, and then the hours count. A task not done shows \"Overdue\" 7 days after its date and \"Not done\" after 30.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Who can do what: a New seeker can help as a Helper; a Satsangi can be a team member; initiate-only teams and roles are for initiates confirmed by a Comms Admin. The Seva Coordinator can make an exception with a reason.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Up to 3 teams as a member and 5 in all with helper spots, unless the Seva Coordinator makes an exception.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "New Seva tab for the Seva Coordinator: teams by center and satsang (name, description, initiates only, open / by invitation / full, pause), required trainings, job roles (who can take them, how many needed, open for sign-up), people: add someone to the team first, then choose their team role (Member or Coordinator; several coordinators allowed) and job role from dropdowns; helpers with an end date; remove with a note, and delete a team once nobody is on it (no coordinator, member or current helper).",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Job roles can be for team coordinators only (e.g. Kitchen lead).",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Duplicate an event: opens a new event with the same details a week later, as a draft until you press Create (RSVPs, check-ins and the door code aren't copied).",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Typical tasks per team: for every event of a series, repeating (daily to yearly, with dates) and one-time, each with time per person, people needed and job role. Team coordinators make tasks from them in the portal.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Seva settings: the root documents folder (OneDrive / SharePoint) with the subfolder name for each team, satsang groups, and Seva Coordinators (Super Admin).",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "People in seva: everyone's teams, exceptions to the 3 / 5 rule, remove from all seva.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "sosmn.org/seva-portal goes to sosmn.org/seva. \"Seva\" is in the site menu.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Activity shows every seva change (invitations, joins, removals, exceptions).",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Roles tidied: a Comms Admin sees only Newsletter, Follow-ups, People (approve Satsangi and Initiate status, download), Invite and Suggestions. Quotes \\& tips, Library and News are for admins only. A Seva Coordinator sees only the new Seva tab.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Test site and local computer only: a yellow \"🧪 Test as\" bar on sosmn.org, Copilot, the Seva Portal and the admin site to try every role (Guest, New seeker, Satsangi, Initiate, Team Coordinator, Seva Coordinator, Comms Admin, Super Admin). On the test site only admins can use it. Production never shows it.",
+          "audience": "all"
+        }
+      ]
+    },
+    {
       "version": "0.26.0",
       "date": "2026-11-30",
       "summary": "Send the newsletter by email through iContact, and download the people list.",
