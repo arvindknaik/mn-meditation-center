@@ -1,12 +1,12 @@
-# Test report — v0.27-b3 — ✅ passed
+# Test report — v0.27-b4 — ✅ passed
 
-Dec 1, 2026, 5:34 PM · commit 5af27c6 · suites: unit, api, e2e
+Dec 1, 2026, 7:00 PM · commit ece3bf9 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 24 | 0 | 5 s |
-| api | 20 | 0 | 35 s |
-| e2e | 17 | 0 | 149 s |
+| unit | 24 | 0 | 3 s |
+| api | 20 | 0 | 22 s |
+| e2e | 17 | 0 | 125 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -73,7 +73,7 @@ Dec 1, 2026, 5:34 PM · commit 5af27c6 · suites: unit, api, e2e
 - ✅ [newsletter] v0.24: comms role, quotes, news with photo consent, weekly drafts in two versions, publish and archive (api)
 - ✅ [newsletter] v0.24b: Copilot section, banner, tip of the day, testimonials, the news archive in the database (api)
 - ✅ [people] v0.25: admins can download everyone as CSV; others can’t (api)
-- ✅ [seva] v0.27: Seva Coordinator, teams, invitations, 3/5 rule and exceptions, helpers, removal with a note (api)
+- ✅ [seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helper only, initiate-only teams); coordinators; roles; trainings; task templates (api)
 - ✅ [test-as] v0.27: local and test only; each role is a real test account with that role (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
@@ -91,8 +91,8 @@ Dec 1, 2026, 5:34 PM · commit 5af27c6 · suites: unit, api, e2e
 - ✅ [site] after checking in: a private note for the center, and ☆ favourites (e2e)
 - ✅ [challenges] "Create your own" uses the same kind of sheet (Amrit Vela) (e2e)
 - ✅ [newsletter] comms team: make drafts, write a note, publish; readers see it on sosmn.org and in Copilot (e2e)
-- ✅ [seva] team coordinator invites someone; they accept from the link and see their team (e2e)
+- ✅ [seva] Seva Coordinator sets up a team in admin; the team coordinator ticks trainings in the portal (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (26 files, kept on this computer).
+Screenshots: reports/artifacts/ (27 files, kept on this computer).
