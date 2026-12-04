@@ -66,15 +66,18 @@ export async function sevaRoutes(request, env, path, url, J, h) {
     if (role !== 'th' && L.member + 1 > L.maxMember) throw bad(`${name} is already a member of ${L.member} teams (the most is ${L.maxMember}). The Seva Coordinator can make an exception.`);
     if (L.total + 1 > L.maxTotal) throw bad(`${name} already helps ${L.total} teams (the most is ${L.maxTotal}, counting temporary help). The Seva Coordinator can make an exception.`);
   };
-  const join = async (tid, uid, role, roleName, until, by) => {
+  // start: the day they start in the role (YYYY-MM-DD; past or future), empty = today. Re-joining after leaving asks them to accept again.
+  const join = async (tid, uid, role, roleName, until, by, start) => {
     await db.batch([
-      db.prepare(`INSERT INTO seva_members (team_id, user_id, role, role_name, status, until, joined_at, added_by) VALUES (?1, ?2, ?3, ?4, 'active', ?5, ?6, ?7)
+      db.prepare(`INSERT INTO seva_members (team_id, user_id, role, role_name, status, until, joined_at, added_by, start_date) VALUES (?1, ?2, ?3, ?4, 'active', ?5, ?6, ?7, ?8)
         ON CONFLICT(team_id, user_id) DO UPDATE SET role = ?3, role_name = CASE WHEN ?4 != '' THEN ?4 ELSE role_name END, status = 'active', until = ?5,
-          joined_at = CASE WHEN status = 'active' THEN joined_at ELSE ?6 END, added_by = ?7, removed_at = NULL, removed_by = NULL, removed_note = NULL`).bind(tid, uid, role, roleName || '', until || null, t, by),
+          accepted_at = CASE WHEN status = 'active' THEN accepted_at ELSE NULL END, start_date = CASE WHEN status = 'active' THEN COALESCE(?8, start_date) ELSE ?8 END,
+          joined_at = CASE WHEN status = 'active' THEN joined_at ELSE ?6 END, added_by = ?7, removed_at = NULL, removed_by = NULL, removed_note = NULL`).bind(tid, uid, role, roleName || '', until || null, t, by, start || null),
       db.prepare('UPDATE users SET sevadar = 1 WHERE id = ?1').bind(uid),   // stays on after leaving a team, until removed from all seva
       db.prepare('DELETE FROM seva_interest WHERE team_id = ?1 AND user_id = ?2').bind(tid, uid)
     ]);
   };
+  const startOk = (v) => { if (v === undefined || v === null || v === '') return null; v = String(v); if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v))) throw bad('Start date: choose a date'); return v; };
   const userOf = async (uid) => { const u = await h.loadUser(db, uid); if (!u) throw new h.HttpError(404, 'Person not found'); return u; };
   const teamOut = (r, extra) => ({ id: r.id, name: r.name, satsangId: r.satsang_id || null, kind: r.kind, description: r.description, requirements: J2(r.requirements) || [],
     trainings: J2(r.trainings) || [], initiateOnly: !!r.initiate_only, openStatus: r.open_status || 'open',
@@ -120,7 +123,9 @@ export async function sevaRoutes(request, env, path, url, J, h) {
 
   /* ---------- me ---------- */
   if (path === '/api/seva/me' && method === 'GET') {
-    const mine = (await db.prepare(`SELECT m.*, t.name, t.kind, t.satsang_id FROM seva_members m JOIN seva_teams t ON t.id = m.team_id WHERE m.user_id = ?1 AND ${act('m.')} ORDER BY t.priority, t.name`).bind(s.uid).all()).results;
+    const mine = (await db.prepare(`SELECT m.*, t.name, t.kind, t.satsang_id, t.description, t.requirements, t.trainings, t.initiate_only FROM seva_members m JOIN seva_teams t ON t.id = m.team_id
+      WHERE m.user_id = ?1 AND ${act('m.')} ORDER BY t.priority, t.name`).bind(s.uid).all()).results;
+    const roleDesc = mine.length ? (await db.prepare(`SELECT team_id, name, description FROM seva_roles WHERE team_id IN (${mine.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...mine.map((x) => x.team_id)).all()).results : [];
     const me = await h.loadUser(db, s.uid);
     const inv = (await db.prepare(`SELECT i.*, t.name AS team_name, u.name AS by_name FROM seva_invites i JOIN seva_teams t ON t.id = i.team_id LEFT JOIN users u ON u.id = i.created_by
       WHERE i.status = 'open' AND i.expires_at > ?3 AND (i.user_id = ?1 OR lower(i.email) = ?2) ORDER BY i.created_at DESC`).bind(s.uid, String(s.email || '').toLowerCase(), t).all()).results;
@@ -131,10 +136,34 @@ export async function sevaRoutes(request, env, path, url, J, h) {
       tasks: myTasks.map((x) => ({ id: x.id, teamId: x.team_id, teamName: x.team_name, title: x.title, description: x.description, date: x.task_date, time: x.task_time || '', minutes: x.minutes,
         status: stateOf({ status: x.pstatus }, x.task_date), myMinutes: x.pmin, note: x.note })),
       name: me ? me.name : '', isAdmin, isCoordinator: isCoord, sevadar: !!(me && me.sevadar),
-      teams: mine.map((r) => ({ id: r.team_id, name: r.name, kind: r.kind, satsangId: r.satsang_id || null, role: r.role, roleName: r.role_name, until: r.until || null, joinedAt: r.joined_at })),
+      teams: mine.map((r) => ({ id: r.team_id, name: r.name, kind: r.kind, satsangId: r.satsang_id || null, role: r.role, roleName: r.role_name, until: r.until || null, joinedAt: r.joined_at,
+        startDate: r.start_date || h.centerDay(r.joined_at), acceptedAt: r.accepted_at || null,
+        // What they're asked to read before accepting
+        description: r.description || '', requirements: J2(r.requirements) || [], trainings: J2(r.trainings) || [], initiateOnly: !!r.initiate_only,
+        roleDescription: (roleDesc.find((x) => x.team_id === r.team_id && x.name === r.role_name) || {}).description || '' })),
       invites: inv.map((r) => ({ token: r.id, teamId: r.team_id, teamName: r.team_name, roleName: r.role_name, from: first(r.by_name), expiresAt: r.expires_at })),
       interest, limits: await limitsOf(s.uid)
     });
+  }
+
+  /* ---------- accepting a seva role (the person, in the portal) ---------- */
+  if ((m = /^\/api\/seva\/teams\/([\w-]+)\/accept$/.exec(path)) && method === 'POST') {
+    const r = await team(m[1]), cur = await memberRow(r.id, s.uid);
+    if (!cur || cur.status !== 'active') throw new h.HttpError(404, 'You’re not on this team');
+    if (!cur.accepted_at) await db.prepare('UPDATE seva_members SET accepted_at = ?3 WHERE team_id = ?1 AND user_id = ?2').bind(r.id, s.uid, t).run();
+    return J({ ok: true, acceptedAt: cur.accepted_at || t });
+  }
+
+  /* ---------- the Seva Coordinator adds someone by email who hasn't signed in yet ---------- */
+  if (path === '/api/seva/people' && method === 'POST') {
+    mustCoord();
+    const b = await h.body(request), name = txt(b.name, 80);
+    if (!name) throw bad('Please enter their name');
+    const had = await db.prepare('SELECT id FROM users WHERE lower(email) = ?1 LIMIT 1').bind(String(b.email || '').trim().toLowerCase()).first();
+    const uid = await h.personByEmail(db, b.email, name);
+    const u = await userOf(uid);
+    if (!had) await log('people_add', '1', u.email + ' (from Seva)');
+    return J({ ok: true, person: { userId: u.id, name: u.name, email: u.email, signedIn: u.provider !== 'manual', initiate: u.category === 'initiate', teams: 0 }, added: !had }, had ? 200 : 201);
   }
 
   /* ---------- tasks (team coordinators in the portal) ---------- */
@@ -250,14 +279,16 @@ export async function sevaRoutes(request, env, path, url, J, h) {
     const r = await team(m[1]), manage = await canManage(r.id);
     const mine = await memberRow(r.id, s.uid), onTeam = !!(mine && mine.status === 'active');
     if (r.initiate_only && !manage && !onTeam && sevaStatus(await h.loadUser(db, s.uid)) !== 'initiate') throw new h.HttpError(404, 'Team not found');
-    const rows = (await db.prepare(`SELECT m.*, u.name, u.email, u.phone, u.category FROM seva_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = ?1 ORDER BY CASE m.role WHEN 'tc' THEN 0 WHEN 'tm' THEN 1 ELSE 2 END, u.name`).bind(r.id).all()).results;
+    const rows = (await db.prepare(`SELECT m.*, u.name, u.email, u.phone, u.category, u.provider FROM seva_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = ?1 ORDER BY CASE m.role WHEN 'tc' THEN 0 WHEN 'tm' THEN 1 ELSE 2 END, u.name`).bind(r.id).all()).results;
     const live = (x) => x.status === 'active' && (x.role !== 'th' || !x.until || x.until > t);
     // Names only for team-mates; contact details, requirements and history for those who manage the team
     const members = rows.filter(live).filter((x) => onTeam || manage || x.role === 'tc').map((x) => manage
-      ? { userId: x.user_id, name: x.name, email: x.email, phone: x.phone, initiate: x.category === 'initiate', role: x.role, roleName: x.role_name, until: x.until, joinedAt: x.joined_at, ready: J2(x.ready) || {} }
+      ? { userId: x.user_id, name: x.name, email: x.email, phone: x.phone, initiate: x.category === 'initiate', role: x.role, roleName: x.role_name, until: x.until, joinedAt: x.joined_at, ready: J2(x.ready) || {},
+          startDate: x.start_date || h.centerDay(x.joined_at), acceptedAt: x.accepted_at || null, signedIn: x.provider !== 'manual' }
       : { name: x.name, role: x.role, roleName: x.role_name });
     const roles = (await db.prepare('SELECT * FROM seva_roles WHERE team_id = ?1 ORDER BY priority, name').bind(r.id).all()).results.map(roleOut);
-    const out = { team: teamOut(r), canManage: manage, isSevaCoordinator: isCoord, onTeam, myRole: onTeam ? mine.role : null, members, roles, rootFolder: await rootFolder() };
+    const out = { team: teamOut(r), canManage: manage, isSevaCoordinator: isCoord, onTeam, myRole: onTeam ? mine.role : null, members,
+      mine: onTeam ? { role: mine.role, roleName: mine.role_name, startDate: mine.start_date || h.centerDay(mine.joined_at), acceptedAt: mine.accepted_at || null } : null, roles, rootFolder: await rootFolder() };
     if (manage) out.templates = (await db.prepare('SELECT * FROM seva_task_templates WHERE team_id = ?1 ORDER BY kind, title').bind(r.id).all()).results.map(tplOut);
     if (onTeam || manage) out.tasks = await tasksOf(r.id, manage);
     if (manage) {
@@ -348,11 +379,11 @@ export async function sevaRoutes(request, env, path, url, J, h) {
     if (!(isCoord || (tid && (await isTC(tid))))) deny();
     const q = (url.searchParams.get('q') || '').trim().toLowerCase();
     if (q.length < 2) return J({ people: [] });
-    const rows = (await db.prepare(`SELECT u.id, u.name, u.email, u.sevadar, u.category,
+    const rows = (await db.prepare(`SELECT u.id, u.name, u.email, u.sevadar, u.category, u.provider,
         (SELECT COUNT(*) FROM seva_members x WHERE x.user_id = u.id AND x.status = 'active' AND x.role IN ('tc','tm')) AS teams
       FROM users u WHERE u.blocked_at IS NULL AND (lower(u.name) LIKE ?1 OR lower(u.email) LIKE ?1) ORDER BY u.name COLLATE NOCASE LIMIT 20`).bind('%' + q + '%').all()).results;
     // Coordinators see the email; team coordinators see a shortened one (enough to pick the right person)
-    return J({ people: rows.map((r) => ({ userId: r.id, name: r.name, email: isCoord ? r.email : maskEmail(r.email), sevadar: !!r.sevadar, initiate: r.category === 'initiate', teams: r.teams })) });
+    return J({ people: rows.map((r) => ({ userId: r.id, name: r.name, email: isCoord ? r.email : maskEmail(r.email), sevadar: !!r.sevadar, initiate: r.category === 'initiate', teams: r.teams, signedIn: r.provider !== 'manual' })) });
   }
 
   /* ---------- members: temporary helpers, role names, requirements, removing ---------- */
@@ -394,6 +425,7 @@ export async function sevaRoutes(request, env, path, url, J, h) {
       const jr = await db.prepare('SELECT tc_only FROM seva_roles WHERE team_id = ?1 AND name = ?2').bind(r.id, cur.role_name).first();
       if (jr && jr.tc_only) o.role_name = '';
     }
+    if (b.startDate !== undefined) o.start_date = startOk(b.startDate);
     if (b.until !== undefined && cur.role === 'th') { const un = Date.parse(String(b.until) + 'T23:59:59'); if (!un || un < t) throw bad('Choose a future end date'); o.until = un; }
     if (b.ready !== undefined) {
       const reqs = (J2(r.requirements) || []).map((x) => x.key).concat((J2(r.trainings) || []).map((x) => 'tr:' + x.id)), ready = J2(cur.ready) || {};
@@ -411,7 +443,7 @@ export async function sevaRoutes(request, env, path, url, J, h) {
     }
     const k = Object.keys(o);
     if (k.length) await db.prepare(`UPDATE seva_members SET ${k.map((x, i) => x + ' = ?' + (i + 3)).join(', ')} WHERE team_id = ?1 AND user_id = ?2`).bind(r.id, uid, ...k.map((x) => o[x])).run();
-    await log('seva_member_edit', r.id, u.name + (b.role ? ' → ' + (b.role === 'tc' ? 'coordinator' : 'member') : '') + (o.role_name ? ' · ' + o.role_name : '') + (exc ? ' · exception: ' + txt(b.override, 300) : ''));
+    await log('seva_member_edit', r.id, u.name + (b.role ? ' → ' + (b.role === 'tc' ? 'coordinator' : 'member') : '') + (o.role_name ? ' · ' + o.role_name : '') + (o.start_date ? ' · starts ' + o.start_date : '') + (exc ? ' · exception: ' + txt(b.override, 300) : ''));
     return J({ ok: true });
   }
   // Seva Coordinator: appoint a team coordinator directly (no invitation needed)
@@ -445,7 +477,7 @@ export async function sevaRoutes(request, env, path, url, J, h) {
     const exc = await checkEligible(u, r, 'tm', roleName, override);
     if ((r.open_status || 'open') === 'full' && !override) throw bad(`${r.name} is set to “Full for now”. Add a reason to add someone anyway.`);
     await checkRoom(u.id, r.id, 'tm', u.name);
-    await join(r.id, u.id, 'tm', roleName, null, s.uid);
+    await join(r.id, u.id, 'tm', roleName, null, s.uid, startOk(b.startDate));
     await log('seva_add', r.id, u.name + (roleName ? ' as ' + roleName : '') + (exc || override ? ' · exception: ' + override : ''));
     return J({ ok: true }, 201);
   }
@@ -602,13 +634,13 @@ export async function sevaRoutes(request, env, path, url, J, h) {
   /* ---------- everyone in seva (Seva Coordinator) ---------- */
   if (path === '/api/seva/people/all' && method === 'GET') {
     if (!isCoord) deny();
-    const rows = (await db.prepare(`SELECT u.id, u.name, u.email, u.phone, u.sevadar, m.team_id, m.role, m.role_name, m.until, m.status, t.name AS team_name, l.max_member, l.max_total, l.note AS lnote
+    const rows = (await db.prepare(`SELECT u.id, u.name, u.email, u.phone, u.sevadar, u.provider, m.team_id, m.role, m.role_name, m.until, m.status, m.accepted_at, t.name AS team_name, l.max_member, l.max_total, l.note AS lnote
       FROM users u LEFT JOIN seva_members m ON m.user_id = u.id AND ${act('m.')} LEFT JOIN seva_teams t ON t.id = m.team_id
       LEFT JOIN seva_limits l ON l.user_id = u.id WHERE u.sevadar = 1 OR m.team_id IS NOT NULL OR l.user_id IS NOT NULL ORDER BY u.name COLLATE NOCASE`).all()).results;
     const by = new Map();
     for (const r of rows) {
-      if (!by.has(r.id)) by.set(r.id, { userId: r.id, name: r.name, email: r.email, phone: r.phone, sevadar: !!r.sevadar, teams: [], maxMember: r.max_member || 3, maxTotal: r.max_total || 5, exception: r.lnote || '' });
-      if (r.team_id) by.get(r.id).teams.push({ id: r.team_id, name: r.team_name, role: r.role, roleName: r.role_name, until: r.until });
+      if (!by.has(r.id)) by.set(r.id, { userId: r.id, name: r.name, email: r.email, phone: r.phone, sevadar: !!r.sevadar, signedIn: r.provider !== 'manual', teams: [], maxMember: r.max_member || 3, maxTotal: r.max_total || 5, exception: r.lnote || '' });
+      if (r.team_id) by.get(r.id).teams.push({ id: r.team_id, name: r.team_name, role: r.role, roleName: r.role_name, until: r.until, accepted: !!r.accepted_at });
     }
     const coords = (await db.prepare('SELECT c.email, c.added_at, u.name FROM seva_coordinators c LEFT JOIN users u ON lower(u.email) = c.email ORDER BY c.email').all()).results;
     return J({ people: [...by.values()], coordinators: coords.map((c) => ({ email: c.email, name: c.name || '', addedAt: c.added_at })), canAppoint: isAdmin });

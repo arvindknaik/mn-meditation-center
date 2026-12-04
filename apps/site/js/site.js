@@ -78,6 +78,9 @@
         (c.providerName && c.providerName !== nm ? '<p class="small muted" style="margin:4px 0 0">From ' + (s.provider === 'microsoft' ? 'Microsoft' : 'Google') + ': ' + esc(c.providerName) + '</p>' : '') +
         '<label class="field">Email</label><input class="input" value="' + esc(c.email || (s && s.user && s.user.email) || '') + '" disabled>' +
         '<label class="field" for="cZip">ZIP code <span class="muted">(optional)</span></label><input class="input" id="cZip" inputmode="numeric" autocomplete="postal-code" maxlength="10" placeholder="55421" value="' + esc(c.zip || '') + '">' +
+        '<label class="field" for="cCult">Primary culture <span class="muted">(optional)</span></label><select class="input" id="cCult"><option value="">Prefer not to say</option>' +
+          [['english', 'English'], ['indian', 'Indian'], ['spanish', 'Spanish'], ['other', 'Other']].map(function (o) { return '<option value="' + o[0] + '"' + (c.culture === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+        '<p class="small muted" style="margin:4px 0 0">Helps us plan satsangs and messages in the right language.</p>' +
         '<label class="field" for="cPhone">Mobile phone <span class="muted">(optional)</span></label><input class="input" id="cPhone" type="tel" autocomplete="tel" value="' + esc(c.phone || '') + '" placeholder="612-555-0100">' +
         '<label class="check" id="cSmsRow"' + (c.phone ? '' : ' hidden') + '><input type="checkbox" id="cSms"' + (c.smsOk || !c.phone ? ' checked' : '') + '> OK to send me event reminders by text or WhatsApp <span class="muted">(uncheck if you’d rather not)</span></label>' +
         '<label class="check"><input type="checkbox" id="cNoMsg"' + (c.noMessages ? ' checked' : '') + '> Please don’t send me any messages from the center</label>' +
@@ -94,7 +97,7 @@
       $('cNoMsg').addEventListener('change', function () { if (this.checked) $('cSms').checked = false; });
       $('cSave').onclick = function () {
         var phone = $('cPhone').value.trim() || null;
-        S.saveContact({ name: $('cName').value.trim(), zip: $('cZip').value.trim() || null, phone: phone, smsOk: !!phone && $('cSms').checked && !$('cNoMsg').checked, noMessages: $('cNoMsg').checked })
+        S.saveContact({ name: $('cName').value.trim(), zip: $('cZip').value.trim() || null, culture: $('cCult').value || null, phone: phone, smsOk: !!phone && $('cSms').checked && !$('cNoMsg').checked, noMessages: $('cNoMsg').checked })
           .then(function () { return S.refreshMe(); }).then(function () { closeSheet(); toast('Saved.'); res(S.session()); }, function (x) { $('cErr').textContent = x.message; });
       };
       $('sheet').addEventListener('close', function once() { if (!S.contactOk()) rej(new Error('cancelled')); }, { once: true });
@@ -109,6 +112,7 @@
     $('aOut').onclick = function () { S.signOut(); closeSheet(); toast('Signed out.'); if (page === 'event') loadEvent(); else if (page === 'home') loadHome(); };
   }
   S.onChange(paintAccount);
+  S.editContact = function () { return contactSheet(false); };   // used by the welcome page
 
   /* ---------- data ---------- */
   var cache = null, cacheAt = 0;
@@ -373,7 +377,8 @@
 
     // RSVP
     if (!cx && !past) {
-      html += '<section class="card" aria-labelledby="rsvpH"><h2 id="rsvpH">Will you join?</h2>';
+      html += '<section class="card" aria-labelledby="rsvpH"><div class="rsvp-head"><h2 id="rsvpH">Will you join?</h2>' +
+        (S.valid() && e.myRsvp ? '<span class="rsvp-saved" id="rsvpNote" title="You can change this any time."><span aria-hidden="true">✓</span> Saved</span>' : '') + '</div>';
       if (!S.valid()) html += '<p class="small">Sign in with Google or Microsoft to RSVP. It takes a few seconds.</p><button class="btn btn-primary" id="rsvpSign" type="button">Sign in to RSVP</button>';
       else {
         html += '<div class="rsvp" role="group" aria-label="RSVP">' + [['going', 'Going'], ['maybe', 'Maybe'], ['no', 'Can\u2019t go']].map(function (o) {
@@ -381,7 +386,7 @@
         }).join('') + '</div>' +
           '<div class="guests" id="guestsRow"' + (e.myRsvp === 'going' || e.myRsvp === 'maybe' ? '' : ' hidden') + '><span>Bringing anyone? <small class="muted">family or friends, not counting you</small></span>' +
           '<span class="stepper"><button type="button" class="step" data-g="-1" aria-label="One fewer guest">−</button><b id="gVal" aria-live="polite">' + guests + '</b><button type="button" class="step" data-g="1" aria-label="One more guest">+</button></span></div>' +
-          '<p class="small muted" id="rsvpNote">' + (e.myRsvp ? 'Saved. You can change this any time.' : '') + '</p>';
+          (e.myRsvp ? '<p class="small muted">You can change this any time.</p>' : '');
       }
       html += '</section>';
     }

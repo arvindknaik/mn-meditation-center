@@ -331,7 +331,7 @@ function normPhone(v) {
 }
 function contactOf(u) {
   return { email: u.email, phone: u.phone || null, smsOk: !!u.sms_ok, confirmedAt: u.contact_ack_at || null,
-    name: u.name, providerName: u.provider_name || u.name, zip: u.zip || null, noMessages: !!u.declined_at };
+    name: u.name, providerName: u.provider_name || u.name, zip: u.zip || null, noMessages: !!u.declined_at, culture: u.culture || null };
 }
 function normZip(v) {
   const z = String(v == null ? '' : v).trim();
@@ -360,6 +360,37 @@ async function checkInUser(db, e, uid, method, t, guests, byUser) {
   } else await db.prepare('UPDATE checkins SET guests = ?3 WHERE event_id = ?1 AND user_id = ?2').bind(e.id, uid, guests).run();
   return existing;
 }
+const CULTURES = ['english', 'indian', 'spanish', 'other'];   // primary culture (optional)
+function normCulture(v) { if (v === null || v === '') return null; if (!CULTURES.includes(v)) throw bad('Culture must be English, Indian, Spanish or Other'); return v; }
+
+// Move everything of one person (from) onto another (into), then remove "from". Used when someone an admin added by email
+// signs in, and by "Merge two people" in admin → People. "into" keeps its own name, email and sign-in; empty details come from "from",
+// and the higher status (Satsangi, Initiate) is kept.
+async function mergeUser(db, from, into) {
+  if (!from || !into || from === into) return;
+  const a = await db.prepare('SELECT * FROM users WHERE id = ?1').bind(from).first(), b = await db.prepare('SELECT * FROM users WHERE id = ?1').bind(into).first();
+  if (!a || !b) return;
+  const keyed = ['rsvps', 'checkins', 'likes', 'event_views', 'milestones', 'followups', 'challenge_shares', 'favorites', 'event_notes', 'presence',
+    'seva_members', 'seva_interest', 'seva_limits', 'seva_task_people'];   // tables where a person has at most one row per thing: theirs wins if both have one
+  const plain = ['messages', 'feedback', 'person_notes', 'seva_invites'];
+  const up = (CATEGORY_RANK[a.category] || 0) > (CATEGORY_RANK[b.category] || 0) && !(a.category === 'initiate' && b.initiate_revoked_at);
+  await db.batch([
+    ...keyed.map((x) => db.prepare(`UPDATE OR IGNORE ${x} SET user_id = ?2 WHERE user_id = ?1`).bind(from, into)),
+    ...keyed.map((x) => db.prepare(`DELETE FROM ${x} WHERE user_id = ?1`).bind(from)),
+    ...plain.map((x) => db.prepare(`UPDATE ${x} SET user_id = ?2 WHERE user_id = ?1`).bind(from, into)),
+    db.prepare('UPDATE checkins SET by_user = ?2 WHERE by_user = ?1').bind(from, into),
+    db.prepare('UPDATE buddies SET inviter_id = ?2 WHERE inviter_id = ?1').bind(from, into),
+    db.prepare('UPDATE buddies SET invitee_id = ?2 WHERE invitee_id = ?1').bind(from, into),
+    db.prepare('UPDATE users SET mentor_id = ?2 WHERE mentor_id = ?1').bind(from, into),
+    db.prepare(`UPDATE users SET phone = COALESCE(phone, ?2), zip = COALESCE(zip, ?3), culture = COALESCE(culture, ?4), mentor_id = COALESCE(mentor_id, ?5),
+      journey_level = COALESCE(journey_level, ?6), sevadar = MAX(sevadar, ?7), declined_at = COALESCE(declined_at, ?8), created_at = MIN(created_at, ?9),
+      initiate_confirmed_at = COALESCE(initiate_confirmed_at, ?10) WHERE id = ?1`)
+      .bind(into, a.phone, a.zip, a.culture, a.mentor_id === into ? null : a.mentor_id, a.journey_level, a.sevadar || 0, a.declined_at, a.created_at, a.initiate_confirmed_at),
+    ...(up ? [db.prepare('UPDATE users SET category = ?2, category_at = ?3 WHERE id = ?1').bind(into, a.category, now())] : []),
+    db.prepare('DELETE FROM users WHERE id = ?1').bind(from)
+  ]);
+}
+
 // Find a person by email, or add them (manual RSVP / check-in by an admin). Merged into their account when they sign in.
 async function personByEmail(db, email, name, phone) {
   email = String(email || '').trim().toLowerCase();
@@ -672,20 +703,10 @@ async function handle(request, env) {
     const t = now();
     await db.prepare(`INSERT INTO users (id, provider, email, name, provider_name, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?5)
       ON CONFLICT(id) DO UPDATE SET email = ?3, name = CASE WHEN name_edited = 1 THEN name ELSE ?4 END, provider_name = ?4, last_seen_at = ?5`).bind(u.id, u.provider, u.email, u.name, t).run();
-    // An admin may have added this person by email before they ever signed in: move those RSVPs and check-ins over
+    // An admin may have added this person by email before they ever signed in: move everything over
+    // (RSVPs, check-ins, status, culture, seva teams and tasks), so they arrive with it all in place
     const manual = 'manual:' + u.email;
-    if (u.id !== manual && await db.prepare('SELECT 1 FROM users WHERE id = ?1').bind(manual).first()) {
-      await db.batch([
-        db.prepare('UPDATE OR IGNORE rsvps SET user_id = ?2 WHERE user_id = ?1').bind(manual, u.id),
-        db.prepare('UPDATE OR IGNORE checkins SET user_id = ?2 WHERE user_id = ?1').bind(manual, u.id),
-        db.prepare('UPDATE OR IGNORE event_views SET user_id = ?2 WHERE user_id = ?1').bind(manual, u.id),
-        db.prepare('UPDATE users SET phone = COALESCE(phone, (SELECT phone FROM users WHERE id = ?1)) WHERE id = ?2').bind(manual, u.id),
-        db.prepare('DELETE FROM rsvps WHERE user_id = ?1').bind(manual),
-        db.prepare('DELETE FROM checkins WHERE user_id = ?1').bind(manual),
-        db.prepare('DELETE FROM event_views WHERE user_id = ?1').bind(manual),
-        db.prepare('DELETE FROM users WHERE id = ?1').bind(manual)
-      ]);
-    }
+    if (u.id !== manual && await db.prepare('SELECT 1 FROM users WHERE id = ?1').bind(manual).first()) await mergeUser(db, manual, u.id);
     const role = await roleOf(env, u.email);
     const exp = t + (STAFF_ROLES.includes(role) ? STAFF_SESSION_HOURS * 3600000 : SESSION_DAYS * 86400000);
     const token = await signSession(env, { uid: u.id, email: u.email, name: u.name, exp });
@@ -1018,6 +1039,7 @@ async function handle(request, env) {
     const st = [db.prepare('UPDATE users SET phone = ?2, sms_ok = ?3, sms_consent_at = ?4, contact_ack_at = ?5 WHERE id = ?1')
       .bind(s.uid, phone, smsOk ? 1 : 0, consentAt, u.contact_ack_at || t)];
     if (zip !== undefined) st.push(db.prepare('UPDATE users SET zip = ?2 WHERE id = ?1').bind(s.uid, zip));
+    if (b.culture !== undefined) st.push(db.prepare('UPDATE users SET culture = ?2 WHERE id = ?1').bind(s.uid, normCulture(b.culture)));
     if (noMessages !== undefined) st.push(db.prepare('UPDATE users SET declined_at = ?2 WHERE id = ?1').bind(s.uid, noMessages ? (u.declined_at || t) : null));
     if (name !== undefined && name !== u.name) st.push(db.prepare('UPDATE users SET name = ?2, name_edited = CASE WHEN ?2 = COALESCE(provider_name, name) THEN 0 ELSE 1 END WHERE id = ?1').bind(s.uid, name));
     await db.batch(st);
@@ -1035,6 +1057,84 @@ async function handle(request, env) {
   }
 
   /* ---- public: list and view events ---- */
+  /* ---- Public event pages (sosmn.org/public/...): public events only, no sign-in. RSVP and check in with an email.
+     Nothing about a person is ever shown back, and existing people's details are only filled in where empty. ---- */
+  if (path.startsWith('/api/public/')) {
+    const pubOut = (e) => ({ id: e.id, title: e.title, description: e.description, format: e.format, venue: e.venue, address: e.address, startsAt: e.starts_at, endsAt: e.ends_at,
+      timezone: e.timezone, status: e.status, kind: e.kind || 'workshop', children: !!e.children, flyerId: e.flyer_id || null, repeats: e.series_freq || null });
+    const pubEvent = async (id) => {
+      const e = await db.prepare(`SELECT e.*, (SELECT freq FROM series sr WHERE sr.id = e.series_id) AS series_freq FROM events e WHERE e.id = ?1`).bind(id).first();
+      if (!e || (e.access || 'public') !== 'public') throw new HttpError(404, 'Event not found');
+      return e;
+    };
+    // A few sends per device, so the forms can't be flooded
+    const limit = async () => {
+      const ip = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'local', t = now();
+      const k = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('sosmn-public:' + ip)))].slice(0, 12).map((x) => x.toString(16).padStart(2, '0')).join('');
+      await db.prepare('DELETE FROM public_hits WHERE at < ?1').bind(t - 3600000).run();
+      const n = (await db.prepare('SELECT COUNT(*) AS n FROM public_hits WHERE k = ?1 AND at > ?2').bind(k, t - 10 * MIN).first()).n;
+      if (n >= 20) throw new HttpError(429, 'Too many tries. Please wait a few minutes and try again.');
+      await db.prepare('INSERT INTO public_hits (k, at) VALUES (?1, ?2)').bind(k, t).run();
+    };
+    // The person: found by email or added as "Never signed in". Details are filled in (where empty) only for people
+    // who have never signed in; someone who has signed in keeps their own details, whatever is typed here.
+    const pubPerson = async (b) => {
+      const email = String(b.email || '').trim().toLowerCase();
+      const uid = await personByEmail(db, email, b.name);
+      const u = await loadUser(db, uid);
+      const phone = b.phone ? normPhone(b.phone) : null, zip = b.zip ? normZip(b.zip) : null;
+      if ((phone || zip) && u.provider === 'manual') await db.prepare('UPDATE users SET phone = COALESCE(phone, ?2), zip = COALESCE(zip, ?3) WHERE id = ?1').bind(uid, phone, zip).run();
+      if (b.noMessages && u.provider === 'manual') await db.prepare('UPDATE users SET declined_at = COALESCE(declined_at, ?2) WHERE id = ?1').bind(uid, now()).run();
+      return u;
+    };
+    if (path === '/api/public/events' && request.method === 'GET') {
+      const t = now();
+      const rows = (await db.prepare(`SELECT e.*, (SELECT freq FROM series sr WHERE sr.id = e.series_id) AS series_freq FROM events e
+        WHERE COALESCE(e.access, 'public') = 'public' AND e.ends_at >= ?1 AND e.starts_at <= ?2 ORDER BY e.starts_at LIMIT 200`).bind(t, t + 120 * 86400000).all()).results;
+      return J({ events: rows.map(pubOut) });
+    }
+    if ((m = /^\/api\/public\/events\/([\w-]+)$/.exec(path)) && request.method === 'GET') {
+      const e = await pubEvent(m[1]), [a, z] = windowFor(e);
+      return J({ event: pubOut(e), checkin: { opensAt: a, closesAt: z, needsCode: e.format !== 'online' } });
+    }
+    if ((m = /^\/api\/public\/events\/([\w-]+)\/rsvp$/.exec(path)) && request.method === 'POST') {
+      const b = await body(request);
+      if (b.website) return J({ ok: true, status: 'going' });                    // a robot filled the hidden field
+      await limit();
+      const e = await pubEvent(m[1]), st = b.status, guests = st === 'no' ? 0 : guestsOf(b.guests);
+      if (!['going', 'maybe', 'no'].includes(st)) throw bad('Please choose Going, Maybe or Can’t go.');
+      if (!str(b.name, 80)) throw bad('Please enter your name.');
+      if (e.status === 'cancelled') throw bad('This event was cancelled.');
+      if (e.ends_at < now()) throw bad('This event has ended.');
+      const u = await pubPerson(b);
+      if (!u.blocked_at) await db.prepare(`INSERT INTO rsvps (event_id, user_id, status, updated_at, guests, source) VALUES (?1, ?2, ?3, ?4, ?5, 'public')
+        ON CONFLICT(event_id, user_id) DO UPDATE SET status = ?3, updated_at = ?4, guests = ?5, source = 'public'`).bind(e.id, u.id, st, now(), guests).run();
+      return J({ ok: true, status: st, guests });
+    }
+    if ((m = /^\/api\/public\/events\/([\w-]+)\/checkin$/.exec(path)) && request.method === 'POST') {
+      const b = await body(request);
+      if (b.website) return J({ ok: true });
+      await limit();
+      const e = await pubEvent(m[1]), [a, z] = windowFor(e), t = now();
+      if (e.status === 'cancelled') throw bad('This event was cancelled.');
+      if (t < a) throw bad('Check-in opens 1 hour before the start.');
+      if (t > z) throw bad('Check-in for this event closed at the end of the day.');
+      const code = String(b.code || '').trim();
+      // At the venue: the door code shown there. Online: no code; they get the link after checking in.
+      const method = code ? 'code' : 'online';
+      if (method === 'online' && e.format === 'in_person') throw bad('Please enter the check-in code shown at the venue.');
+      if (method === 'code' && code !== e.checkin_code) throw bad('That check-in code is not correct.');
+      const u = await pubPerson(b);
+      let already = false;
+      if (!u.blocked_at) {
+        already = !!(await checkInUser(db, e, u.id, method, t, b.guests));
+        if (!already) await db.prepare("UPDATE checkins SET source = 'public' WHERE event_id = ?1 AND user_id = ?2").bind(e.id, u.id).run();
+      }
+      return J({ ok: true, onlineUrl: method === 'online' ? e.online_url || null : undefined });   // the same answer whether or not they were checked in already
+    }
+    throw new HttpError(404, 'Not found');
+  }
+
   if (path === '/api/events' && request.method === 'GET') {
     const s = await readSession(request, env);
     const u = s ? await loadUser(db, s.uid) : null;
@@ -1274,8 +1374,8 @@ async function handle(request, env) {
   if ((m = /^\/api\/admin\/events\/([\w-]+)\/attendees$/.exec(path)) && request.method === 'GET') {
     const sSt = await requireStaff(request, env);
     const hostOnly = sSt.role === 'host';
-    const rows = await db.prepare(`SELECT u.id AS userId, u.name, u.email, u.phone, u.sms_ok AS smsOk, u.category, u.provider, r.status AS rsvp, r.updated_at AS rsvpAt,
-        COALESCE(r.guests, 0) AS guests, c.checked_in_at AS checkedInAt, c.method, COALESCE(c.guests, 0) AS checkedInGuests,
+    const rows = await db.prepare(`SELECT u.id AS userId, u.name, u.email, u.phone, u.sms_ok AS smsOk, u.category, u.provider, r.status AS rsvp, r.updated_at AS rsvpAt, r.source AS rsvpSource,
+        COALESCE(r.guests, 0) AS guests, c.checked_in_at AS checkedInAt, c.method, c.source AS checkinSource, COALESCE(c.guests, 0) AS checkedInGuests,
         v.first_at AS viewedAt, v.views
       FROM users u
       LEFT JOIN event_views v ON v.user_id = u.id AND v.event_id = ?1
@@ -1321,11 +1421,12 @@ async function handle(request, env) {
   // Find registered people by name/email (for manual check-in of walk-ins who registered on the spot)
   if (path === '/api/admin/users' && request.method === 'GET') {
     const sSt = await requireRole(request, env, [...STAFF_ROLES, ...COMMS_ROLES], 'Center team only');
-    const q = '%' + (url.searchParams.get('q') || '').trim().toLowerCase() + '%';
+    const q = '%' + (url.searchParams.get('q') || '').trim().toLowerCase() + '%', never = url.searchParams.get('never') === '1';
     const rows = await db.prepare(`SELECT u.id AS userId, u.name, u.email, u.phone, u.category, u.blocked_at AS blockedAt, u.block_reason AS blockReason, u.created_at AS createdAt, u.last_seen_at AS lastSeenAt,
+        u.provider, u.culture, u.initiate_confirmed_at AS initiateConfirmedAt,
         (SELECT COUNT(*) FROM checkins c WHERE c.user_id = u.id) AS visits,
         (SELECT MAX(checked_in_at) FROM checkins c WHERE c.user_id = u.id) AS lastVisitAt
-      FROM users u WHERE lower(u.name) LIKE ?1 OR lower(u.email) LIKE ?1 OR u.phone LIKE ?2 ORDER BY u.name COLLATE NOCASE LIMIT 30`)
+      FROM users u WHERE (lower(u.name) LIKE ?1 OR lower(u.email) LIKE ?1 OR u.phone LIKE ?2) ${never ? "AND u.provider = 'manual'" : ''} ORDER BY u.name COLLATE NOCASE LIMIT ${never ? 500 : 30}`)
       .bind(q, (() => { const d = (url.searchParams.get('q') || '').replace(/\D/g, '').slice(-10); return d.length >= 4 ? '%' + d + '%' : '\u0000'; })()).all();
     if (sSt.role === 'host') rows.results.forEach((r) => { r.email = null; r.phone = null; r.blockReason = null; });
     return J({ users: rows.results });
@@ -1334,16 +1435,64 @@ async function handle(request, env) {
   // People: download everyone as a spreadsheet (CSV), admins only. Every download is recorded in Activity.
   if (path === '/api/admin/people/export' && request.method === 'GET') {
     const s = await requireComms(request, env);
-    const rows = (await db.prepare(`SELECT name, email, zip, phone, provider, created_at, last_seen_at, points, declined_at, blocked_at FROM users ORDER BY name COLLATE NOCASE`).all()).results;
+    const rows = (await db.prepare(`SELECT name, email, zip, phone, provider, created_at, last_seen_at, points, declined_at, blocked_at, category, initiate_confirmed_at, culture FROM users ORDER BY name COLLATE NOCASE`).all()).results;
     const dayOf = (ms) => (ms ? centerDay(ms) : '');
     const phone = (p) => { const d = String(p || '').replace(/\D/g, ''); return /^1\d{10}$/.test(d) ? d.slice(1, 4) + '-' + d.slice(4, 7) + '-' + d.slice(7) : p || ''; };
     // Quote every value; a value starting with = + - @ gets a leading ' so a spreadsheet never runs it as a formula
     const cell = (v) => { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
-    const head = ['Name', 'Email', 'Zip code', 'Phone number', 'Join date', 'Last login date', 'Reward points', 'OK to send messages'];
+    const head = ['Name', 'Email', 'Zip code', 'Phone number', 'Join date', 'Last login date', 'Reward points', 'OK to send messages', 'Status', 'Culture'];
+    const status = (r) => r.category === 'initiate' ? (r.initiate_confirmed_at ? 'Initiate' : 'Initiate (not confirmed)') : r.category === 'friend' ? 'Satsangi' : 'New seeker';
+    const CULT = { english: 'English', indian: 'Indian', spanish: 'Spanish', other: 'Other' };
     const lines = [head.map(cell).join(',')].concat(rows.map((r) => [r.name, r.email, r.zip, phone(r.phone), dayOf(r.created_at),
-      r.provider === 'manual' ? '' : dayOf(r.last_seen_at), r.points ?? 0, r.declined_at || r.blocked_at ? 'No' : 'Yes'].map(cell).join(',')));
+      r.provider === 'manual' ? '' : dayOf(r.last_seen_at), r.points ?? 0, r.declined_at || r.blocked_at ? 'No' : 'Yes', status(r), CULT[r.culture] || ''].map(cell).join(',')));
     await logAdmin(env, s, 'people_export', String(rows.length));
     return J({ filename: 'sosmn-people-' + centerDay(now()) + '.csv', rows: rows.length, csv: '\ufeff' + lines.join('\r\n') + '\r\n' });
+  }
+
+  // People: add people by email before they sign in (one, or a pasted list), with their status and culture.
+  // They show as "Never signed in" until they sign in with that email; then everything moves to their account.
+  if (path === '/api/admin/people' && request.method === 'POST') {
+    const s = await requireComms(request, env);
+    const list = (await body(request)).people;
+    if (!Array.isArray(list) || !list.length) throw bad('Add at least one person');
+    if (list.length > 300) throw bad('Up to 300 people at a time');
+    const STATUS_CAT = { seeker: 'seeker', satsangi: 'friend', initiate: 'initiate' }, t = now(), out = [];
+    for (const x of list) {
+      const email = String(x.email || '').trim().toLowerCase();
+      try {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('not a valid email address');
+        const status = x.status ? String(x.status).toLowerCase() : '';
+        if (status && !STATUS_CAT[status]) throw bad('status must be New seeker, Satsangi or Initiate');
+        const culture = x.culture === undefined || x.culture === '' ? undefined : normCulture(String(x.culture).toLowerCase());
+        const had = await db.prepare('SELECT id FROM users WHERE lower(email) = ?1 LIMIT 1').bind(email).first();
+        const uid = await personByEmail(db, email, x.name);
+        const u = await loadUser(db, uid), st = [], notes = [];
+        if (status) {
+          const cat = STATUS_CAT[status];
+          // Status only goes up here (an Initiate in the list confirms it); lowering it is done on the person's page
+          if ((CATEGORY_RANK[cat] || 0) > (CATEGORY_RANK[u.category] || 0)) st.push(db.prepare('UPDATE users SET category = ?2, category_at = ?3 WHERE id = ?1').bind(uid, cat, t));
+          else if (cat !== u.category) notes.push('kept ' + (u.category === 'initiate' ? 'Initiate' : u.category === 'friend' ? 'Satsangi' : 'New seeker'));
+          if (cat === 'initiate') st.push(db.prepare('UPDATE users SET initiate_confirmed_at = COALESCE(initiate_confirmed_at, ?2), initiate_revoked_at = NULL WHERE id = ?1').bind(uid, t));
+        }
+        if (culture !== undefined) st.push(db.prepare('UPDATE users SET culture = ?2 WHERE id = ?1').bind(uid, culture));
+        if (st.length) await db.batch(st);
+        out.push({ email, userId: uid, name: u.name, added: !had, signedIn: u.provider !== 'manual', note: notes.join('; ') });
+      } catch (e) { out.push({ email: email || String(x.email || ''), error: e.message }); }
+    }
+    await logAdmin(env, s, 'people_add', String(out.filter((x) => x.added).length), out.filter((x) => !x.error).map((x) => x.email).join(', ').slice(0, 500));
+    return J({ results: out, added: out.filter((x) => x.added).length, found: out.filter((x) => !x.error && !x.added).length, errors: out.filter((x) => x.error).length });
+  }
+  // Merge two people: someone an admin added by email signed in with a different email. Everything moves to the person who signed in.
+  if (path === '/api/admin/people/merge' && request.method === 'POST') {
+    const s = await requireComms(request, env);
+    const b = await body(request), from = str(b.from, 200), into = str(b.into, 200);
+    if (!from || !into || from === into) throw bad('Choose two different people');
+    const a = await loadUser(db, from), c = await loadUser(db, into);
+    if (!a || !c) throw new HttpError(404, 'Person not found');
+    if (a.provider !== 'manual') throw bad(`${a.name} has signed in, so their account can’t be merged away. Merge the one who has never signed in into the other.`);
+    await mergeUser(db, from, into);
+    await logAdmin(env, s, 'people_merge', into, `${a.name} <${a.email}> → ${c.name} <${c.email}>`);
+    return J({ ok: true, userId: into });
   }
 
   // People admin: set category (seeker ↔ friend; initiate is self-declared but can be corrected) and block / unblock
@@ -1568,7 +1717,7 @@ async function handle(request, env) {
         (SELECT COUNT(*) FROM feedback WHERE user_id = ?1) AS feedback,
         (SELECT COUNT(*) FROM buddies WHERE status = 'accepted' AND (inviter_id = ?1 OR invitee_id = ?1)) AS buddies`).bind(uid).first();
     await logAdmin(env, s, 'person_view', uid, u.name);
-    return J({ person: { userId: u.id, name: u.name, email: u.email, phone: u.phone || null, smsOk: !!u.sms_ok, provider: u.provider,
+    return J({ person: { userId: u.id, name: u.name, email: u.email, phone: u.phone || null, smsOk: !!u.sms_ok, provider: u.provider, culture: u.culture || null,
       category: u.category, createdAt: u.created_at, lastSeenAt: u.last_seen_at, blockedAt: u.blocked_at, blockReason: u.block_reason,
       points: u.points, pointsLevel: u.points_level, pointsAt: u.points_at, role: await roleOf(env, u.email), ...extra }, history });
   }
@@ -1655,6 +1804,7 @@ async function handle(request, env) {
       stmts.push(db.prepare('UPDATE users SET passive_at = ?2, passive_reason = ?3 WHERE id = ?1').bind(uid, b.passive ? t : null, reason)); what.push(b.passive ? 'passive' : 'not passive');
     }
     if (b.sevadar !== undefined) { stmts.push(db.prepare('UPDATE users SET sevadar = ?2 WHERE id = ?1').bind(uid, b.sevadar ? 1 : 0)); what.push(b.sevadar ? 'sevadar' : 'not sevadar'); }
+    if (b.culture !== undefined) { stmts.push(db.prepare('UPDATE users SET culture = ?2 WHERE id = ?1').bind(uid, normCulture(b.culture))); what.push('culture ' + (b.culture || 'none')); }
     if (b.declined !== undefined) {   // e.g. they asked in person or by email to receive nothing
       stmts.push(db.prepare('UPDATE users SET declined_at = ?2, sms_ok = CASE WHEN ?2 IS NULL THEN sms_ok ELSE 0 END WHERE id = ?1').bind(uid, b.declined ? t : null)); what.push(b.declined ? 'declined' : 'not declined');
     }
@@ -1801,7 +1951,7 @@ async function handle(request, env) {
     const s = await requireStaff(request, env);
     const b = await body(request);
     const action = esc(b.action);
-    if (!['email_rsvps', 'copy_emails', 'whatsapp_demo', 'invite_email', 'invite_copy'].includes(action)) throw bad('Unknown action');
+    if (!['email_rsvps', 'copy_emails', 'whatsapp_demo', 'invite_email', 'invite_copy', 'welcome_email', 'welcome_copy'].includes(action)) throw bad('Unknown action');
     await logAdmin(env, s, action, str(b.target, 100), str(b.detail, 300));
     return J({ ok: true });
   }
@@ -1816,7 +1966,7 @@ async function handle(request, env) {
   throw new HttpError(404, 'Not found');
 }
 // Helpers shared with api/src/newsletter.js
-const H = { bad, HttpError, body, now, str, requireUser, readSession, roleOf, loadUser, logAdmin, centerDay, centerDayStart, youtubeId };
+const H = { personByEmail, bad, HttpError, body, now, str, requireUser, readSession, roleOf, loadUser, logAdmin, centerDay, centerDayStart, youtubeId };
 
 // For unit tests (tests/unit). Not used by the Worker runtime.
 export { calcJourney, calcStage, calcStatus, validateChallenge, challengeOut, validateEvent, centerDayStart, windowFor, validateLibrary, validateQuiz, checkApproval, libraryOut, TOPICS, bookRef, fromGoogleBooks, fromOpenLibrary };

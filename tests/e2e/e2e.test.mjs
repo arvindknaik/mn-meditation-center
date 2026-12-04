@@ -457,3 +457,79 @@ test('[seva] Seva Coordinator sets up a team in admin; the team coordinator tick
   } catch (e) { await shot(b.p, 'FAILED-seva-tc').catch(() => {}); throw e; } finally { await b.ctx.close(); }
 });
 
+
+test('[people] admin adds someone by email and puts them on a team; they sign in at /welcome, add their culture and accept the seva role', async () => {
+  const a = await page(DESKTOP);
+  a.p.on('dialog', (d) => d.accept());
+  try {
+    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
+    await a.p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
+    await a.p.goto(ADMIN + '/#people'); await a.p.waitForSelector('#pAdd', { timeout: 15000 });
+    await a.p.click('#pAdd'); await a.p.fill('#apN', 'Neha Welcome'); await a.p.fill('#apE', 'neha.welcome@example.com');
+    await a.p.selectOption('#apS', 'satsangi'); await a.p.selectOption('#apC', 'indian'); await a.p.click('#apGo');
+    await a.p.waitForFunction(() => /1 added/.test(document.getElementById('apOut')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.click('[data-close]');
+    await a.p.check('#pNever');
+    await a.p.waitForFunction(() => /Neha Welcome[\s\S]*Never signed in/.test(document.getElementById('pList')?.textContent || ''), null, { timeout: 15000 });
+    // On a team, with a job role, before she ever signs in
+    await a.p.goto(ADMIN + '/#sv/langar'); await a.p.waitForSelector('#svMPick input', { timeout: 15000 });
+    await a.p.fill('#svMPick input', 'neha'); await a.p.click('#svMPick .sv-pick >> text=Neha Welcome'); await a.p.click('#svMGo');
+    await a.p.waitForSelector('select[data-jrole="manual:neha.welcome@example.com"]', { timeout: 15000 });
+    await a.p.selectOption('select[data-jrole="manual:neha.welcome@example.com"]', 'Server');
+    await a.p.waitForFunction(() => document.querySelector('select[data-jrole="manual:neha.welcome@example.com"]')?.value === 'Server' && /Saved/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });
+    assert.match(await a.p.textContent('#app'), /Neha Welcome[\s\S]*Never signed in/);
+    // The welcome email for iContact is ready in the Invite tab
+    await a.p.goto(ADMIN + '/#invite'); await a.p.waitForSelector('#wlHtml', { timeout: 15000 });
+    const [dl] = await Promise.all([a.p.waitForEvent('download'), a.p.click('#wlHtml')]);
+    assert.equal(dl.suggestedFilename(), 'sosmn-welcome-email.html');
+    assert.deepEqual(a.errors, []);
+  } catch (e) { await shot(a.p, 'FAILED-people-add').catch(() => {}); throw e; } finally { await a.ctx.close(); }
+  const b = await page(PHONE);
+  try {
+    await b.p.goto(SITE + '/welcome/', { waitUntil: 'networkidle' }); await b.p.waitForSelector('#wSign', { timeout: 15000 });
+    await shot(b.p, 'welcome-signed-out-phone');
+    await b.p.click('#wSign'); await b.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await b.p.fill('#tEmail', 'neha.welcome@example.com'); await b.p.click('#tBtn');
+    // First sign-in: her details, with her primary culture already there (an admin set it)
+    await b.p.waitForSelector('#cCult', { timeout: 15000 });
+    assert.equal(await b.p.inputValue('#cCult'), 'indian');
+    await b.p.click('#cSave');
+    await b.p.waitForFunction(() => /Welcome, [\s\S]*Satsangi[\s\S]*Langar[\s\S]*Please review and accept/.test(document.getElementById('wBody')?.textContent || ''), null, { timeout: 15000 });
+    await shot(b.p, 'welcome-signed-in-phone');
+    await b.p.click('#wBody a[href="/seva/"]');
+    await b.p.waitForSelector('[data-accept="langar"]', { timeout: 15000 });
+    assert.match(await b.p.textContent('.sv-accept'), /Server[\s\S]*Food safety training/, 'what she accepts: job role and trainings');
+    await shot(b.p, 'seva-accept-phone');
+    await b.p.click('[data-accept="langar"]');
+    await b.p.waitForFunction(() => !document.querySelector('[data-accept]') && /Langar/.test(document.getElementById('svBody')?.textContent || ''), null, { timeout: 15000 });
+    assert.deepEqual(b.errors, []);
+  } catch (e) { await shot(b.p, 'FAILED-welcome').catch(() => {}); throw e; } finally { await b.ctx.close(); }
+});
+
+test('[public] public calendar and program page: thin header, no sign-in or counts; RSVP with an email', async () => {
+  const b = await page(PHONE);
+  try {
+    await b.p.goto(SITE + '/public/calendar/', { waitUntil: 'networkidle' });
+    await b.p.waitForSelector('a.pub-ev', { timeout: 15000 });
+    assert.equal(await b.p.$('#signInBtn'), null, 'no sign-in'); assert.equal(await b.p.$('nav'), null, 'no menu');
+    assert.equal(await b.p.$('#taBar, .ta-bar'), null, 'no Test as bar');
+    assert.equal(await b.p.getAttribute('meta[name="robots"]', 'content'), 'noindex');
+    assert.doesNotMatch(await b.p.textContent('#pubBody'), /going|checked in/i, 'no counts');
+    await shot(b.p, 'public-calendar-phone');
+    await b.p.click('a.pub-ev >> nth=0');
+    await b.p.waitForSelector('#pRsvp', { timeout: 15000 });
+    assert.match(b.p.url(), /\/public\/event\/\?id=/);
+    assert.equal(await b.p.$('.fav-row, [data-fav]'), null, 'no favourites');
+    assert.ok(await b.p.$('a[href="/public/calendar/"]'), 'back to the public list only');
+    await b.p.click('[data-st="going"]');
+    await b.p.waitForFunction(() => /Please enter your name/.test(document.getElementById('pErr')?.textContent || ''), null, { timeout: 15000 });
+    await b.p.fill('#pName', 'Riya Public'); await b.p.fill('#pEmail', 'riya.public@example.com'); await b.p.fill('#pZip', '55421');
+    await b.p.click('[data-st="going"]');
+    await b.p.waitForSelector('#pSaved:not([hidden])', { timeout: 15000 });
+    await b.p.click('[data-g="1"]');
+    await b.p.waitForFunction(() => document.getElementById('pGuests')?.textContent === '1', null, { timeout: 15000 });
+    await shot(b.p, 'public-event-phone');
+    assert.deepEqual(b.errors, []);
+  } catch (e) { await shot(b.p, 'FAILED-public').catch(() => {}); throw e; } finally { await b.ctx.close(); }
+});

@@ -40,6 +40,25 @@
     }
     S.api('POST', '/api/seva/tasks/' + encodeURIComponent(x.id) + '/done', body).then(function () { toast(undo ? 'Marked as not done yet.' : 'Marked done. Your coordinator will confirm it. 🙏'); then(); }).catch(function (e) { toast(e.message); });
   }
+  // A seva role to read and accept: team and job role descriptions, what the seva asks for, the start date
+  function acceptCard(t) {
+    var asks = asksFor({ initiateOnly: t.initiateOnly, requirements: t.requirements || [], trainings: t.trainings || [] });
+    var start = t.startDate, future = start > todayIso();
+    return '<div class="card sv-accept" data-acc="' + esc(t.id) + '"><h3>Please review and accept: ' + esc(t.name) + '</h3>' +
+      '<p class="small muted">' + (t.role === 'tc' ? 'Team coordinator' : 'Team member') + (t.roleName ? ' · ' + esc(t.roleName) : '') + ' · ' + (future ? 'starts ' : 'since ') + esc(dayIso(start)) + '</p>' +
+      (t.description ? '<p>' + esc(t.description) + '</p>' : '') +
+      (t.roleName && t.roleDescription ? '<p><b>' + esc(t.roleName) + ':</b> ' + esc(t.roleDescription) + '</p>' : '') +
+      (asks.length ? '<p class="small"><b>This seva asks for:</b></p><ul class="small sv-asks">' + asks.map(function (a) { return '<li>' + a + '</li>'; }).join('') + '</ul>' +
+        (t.trainings && t.trainings.length ? '<p class="small muted">Your coordinator will help you with the trainings and tick them when they’re done.</p>' : '') : '') +
+      '<div class="sv-row"><button class="btn btn-primary btn-sm" type="button" data-accept="' + esc(t.id) + '">I’ve read this and accept</button>' +
+      '<span class="small muted">Questions? Ask your team coordinator or the Seva Coordinator before accepting.</span></div></div>';
+  }
+  function dayIso(d) { return d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : ''; }
+  function bindAccept(then) {
+    box.querySelectorAll('[data-accept]').forEach(function (b) {
+      b.onclick = function () { b.disabled = true; S.api('POST', '/api/seva/teams/' + encodeURIComponent(b.dataset.accept) + '/accept').then(function () { toast('Thank you! 🙏 Welcome to the team.'); then(); }).catch(function (x) { b.disabled = false; toast(x.message); }); };
+    });
+  }
   function asksFor(t) {
     var a = [];
     if (t.initiateOnly) a.push('Initiates only');
@@ -72,8 +91,10 @@
         h += '<div class="card sv-invite"><p><b>' + esc(i.from || 'A coordinator') + '</b> invited you to join <b>' + esc(i.teamName) + '</b>' + (i.roleName ? ' as ' + esc(i.roleName) : '') + '.</p>' +
           '<p class="small muted">Open until ' + esc(day(i.expiresAt)) + '.</p><div class="sv-row"><a class="btn btn-primary btn-sm" href="#invite/' + esc(i.token) + '">See the invitation</a></div></div>';
       });
+      me.teams.filter(function (t) { return t.role !== 'th' && !t.acceptedAt; }).forEach(function (t) { h += acceptCard(t); });
       h += '<section class="card"><h2>My seva</h2>' + (me.teams.length ? me.teams.map(function (t) {
-        return '<a class="sv-team-row" href="#team/' + encodeURIComponent(t.id) + '"><b>' + esc(t.name) + '</b>' + roleTag(t.role, t.roleName, t.until) + '</a>';
+        return '<a class="sv-team-row" href="#team/' + encodeURIComponent(t.id) + '"><b>' + esc(t.name) + '</b>' + roleTag(t.role, t.roleName, t.until) +
+          (t.role !== 'th' && !t.acceptedAt ? ' <span class="tag warn">Please accept</span>' : '') + (t.startDate > todayIso() ? ' <span class="tag">Starts ' + esc(dayIso(t.startDate)) + '</span>' : '') + '</a>';
       }).join('') : '<p class="muted">You’re not on a seva team yet. You can let a team know you’d like to help below; the Seva Coordinator adds people to teams.</p>') +
         (me.teams.length ? '<p class="small muted">On ' + me.limits.member + ' of ' + me.limits.maxMember + ' teams as a member · ' + me.limits.total + ' of ' + me.limits.maxTotal + ' in all.</p>' : '') + '</section>';
       if (me.tasks && me.tasks.length) h += '<section class="card"><h2>My tasks</h2>' + me.tasks.map(function (x, i) {
@@ -90,6 +111,7 @@
           (on ? '<span class="tag ok">You’re on this team</span>' : t.openStatus !== 'open' && !want ? '' : '<button class="btn ' + (want ? 'btn-ghost' : 'btn-soft') + ' btn-sm" type="button" data-want="' + esc(t.id) + '" data-on="' + (want ? 1 : 0) + '">' + (want ? '✓ You offered to help' : 'I’d like to help') + '</button>') + '</article>';
       });
       box.innerHTML = h;
+      bindAccept(drawHome);
       box.querySelectorAll('[data-mydone]').forEach(function (b) { b.onclick = function () { markDone(me.tasks[Number(b.dataset.mydone)], false, drawHome); }; });
       box.querySelectorAll('[data-myundo]').forEach(function (b) { b.onclick = function () { markDone(me.tasks[Number(b.dataset.myundo)], true, drawHome); }; });
       box.querySelectorAll('[data-want]').forEach(function (b) {
@@ -144,6 +166,8 @@
         '<div class="sec-head page-head"><h1>' + esc(t.name) + '</h1>' + (t.active ? '' : '<span class="tag cx">Paused</span>') + '</div>' +
         '<p class="muted">' + esc(where(t)) + (j.myRole ? ' · ' + roleTag(j.myRole) : '') + (OPEN[t.openStatus] ? ' · ' + OPEN[t.openStatus] : '') + '</p>' + (t.description ? '<p>' + esc(t.description) + '</p>' : '') +
         (asks.length ? '<p class="small"><b>This seva asks for:</b> ' + asks.join(' · ') + '</p>' : '');
+      if (j.mine && j.mine.role !== 'th' && !j.mine.acceptedAt) h += acceptCard({ id: t.id, name: t.name, role: j.mine.role, roleName: j.mine.roleName, startDate: j.mine.startDate, description: '',
+        roleDescription: ((j.roles.filter(function (r) { return r.name === j.mine.roleName; })[0]) || {}).description || '', requirements: [], trainings: [], initiateOnly: false });
       if (j.roles.length) h += '<section class="card"><h2>Job roles</h2>' + j.roles.map(function (x) {
         return '<div class="sv-m"><div><b>' + esc(x.name) + '</b>' + (x.minStatus === 'initiate' ? ' <span class="tag">Initiates</span>' : '') + (x.description ? '<small class="muted">' + esc(x.description) + '</small>' : '') + '</div>' +
           (x.needed ? '<small class="muted">' + x.needed + ' needed</small>' : '') + '</div>';
@@ -184,6 +208,8 @@
         });
         var allReady = (!adult || x.ready.adult) && t.trainings.every(function (tr) { return trainingState(tr, x.ready['tr:' + tr.id]).ok; });
         return '<div class="sv-m sv-m-full"><div><b>' + esc(x.name) + '</b>' + roleTag(x.role, x.roleName, x.until) + (ticks.length ? (allReady ? ' <span class="tag ok">Ready</span>' : ' <span class="tag">Not ready yet</span>') : '') +
+          (x.signedIn === false ? ' <span class="tag warn">Never signed in</span>' : x.role !== 'th' && !x.acceptedAt ? ' <span class="tag warn">Not accepted yet</span>' : '') +
+          (x.startDate > todayIso() ? ' <span class="tag">Starts ' + esc(dayIso(x.startDate)) + '</span>' : '') +
           '<small class="muted">' + esc(x.email || '') + (x.phone ? ' · ' + esc(x.phone) : '') + '</small>' + (ticks.length ? '<div class="sv-readies">' + ticks.join('') + '</div>' : '') + '</div></div>';
       }).join('') + '</div>' : '<p class="muted">Nobody on this team yet.</p>') +
         (M && (adult || t.trainings.length) ? '<p class="small muted">Tick a training when it’s done; tick it again after a refresher to renew it. The Seva Coordinator adds and removes people (admin site → Seva).</p>' : '') + '</section>';
@@ -197,6 +223,7 @@
       }
       box.innerHTML = h;
       var mem = function (i) { return '/api/seva/teams/' + encodeURIComponent(t.id) + '/members/' + encodeURIComponent(j.members[i].userId); };
+      bindAccept(function () { drawTeam(t.id); });
       box.querySelectorAll('[data-ready]').forEach(function (c) {
         c.onchange = function () { var o = {}; o[c.value] = c.checked; S.api('PATCH', mem(Number(c.dataset.ready)), { ready: o }).then(function () { drawTeam(t.id); }).catch(function (x) { toast(x.message); }); };
       });

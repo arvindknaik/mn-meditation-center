@@ -312,7 +312,7 @@ test('[people] v0.25: admins can download everyone as CSV; others can’t', asyn
   const r = await c.call('GET', '/api/admin/people/export', owner);
   assert.match(r.filename, /^sosmn-people-\d{4}-\d{2}-\d{2}\.csv$/);
   const lines = r.csv.replace(/^\ufeff/, '').trim().split('\r\n');
-  assert.equal(lines[0], '"Name","Email","Zip code","Phone number","Join date","Last login date","Reward points","OK to send messages"');
+  assert.equal(lines[0], '"Name","Email","Zip code","Phone number","Join date","Last login date","Reward points","OK to send messages","Status","Culture"');
   assert.equal(lines.length, r.rows + 1);
   assert.ok(lines.slice(1).every((l) => /^"[^"]*(""[^"]*)*",/.test(l)), 'every value quoted');
   assert.ok(!lines.some((l) => /^"=/.test(l)), 'no value starts a formula');
@@ -320,6 +320,102 @@ test('[people] v0.25: admins can download everyone as CSV; others can’t', asyn
   assert.ok(JSON.stringify(act).includes('people_export'), 'the download is recorded');
 });
 
+
+test('[people] v0.27: add people by email before they sign in; status, culture and seva carry over; merge two people; accept a seva role', async () => {
+  const lena = await c.login('lena@example.com', 'Lena Test'), comms = await c.login('comms@example.com', 'Comms Test');
+  // Comms Admins add people (one or a list); seekers can't
+  assert.equal((await c.call('POST', '/api/admin/people', seeker, { people: [{ email: 'x@example.com' }] })).status, 403);
+  const add = await c.call('POST', '/api/admin/people', comms, { people: [
+    { name: 'Gita New', email: 'Gita.New@Example.com', status: 'initiate', culture: 'indian' },
+    { name: 'Raul New', email: 'raul.new@example.com', status: 'satsangi', culture: 'spanish' },
+    { name: 'Owner again', email: 'owner@example.com', status: 'satsangi' },
+    { name: 'Bad', email: 'not-an-email' }] });
+  assert.equal(add.added, 2); assert.equal(add.found, 1); assert.equal(add.errors, 1);
+  assert.match(add.results.find((x) => x.email === 'owner@example.com').note, /kept Initiate/, 'status only goes up here');
+  const gita = add.results.find((x) => x.email === 'gita.new@example.com');
+  assert.equal(gita.userId, 'manual:gita.new@example.com'); assert.equal(gita.signedIn, false);
+  const never = (await c.call('GET', '/api/admin/users?never=1&q=', comms)).users;
+  assert.ok(never.some((x) => x.email === 'gita.new@example.com' && x.provider === 'manual' && x.culture === 'indian' && x.category === 'initiate' && x.initiateConfirmedAt));
+  // The Seva Coordinator puts her on a team (an initiate-only one), with a start date in the past
+  await c.call('PATCH', '/api/seva/teams/first-aid', lena, { initiateOnly: true });
+  assert.equal((await c.call('POST', '/api/seva/teams/first-aid/members', lena, { userId: gita.userId, roleName: 'Responder', startDate: '2024-03-01' })).status, 201);
+  let row = (await c.call('GET', '/api/seva/teams/first-aid', lena)).members.find((x) => x.userId === gita.userId);
+  assert.equal(row.signedIn, false); assert.equal(row.startDate, '2024-03-01'); assert.equal(row.acceptedAt, null);
+  // The Seva Coordinator can also add someone by email from the Seva tab
+  const sp = await c.call('POST', '/api/seva/people', lena, { name: 'Tom New', email: 'tom.new@example.com' });
+  assert.equal(sp.status, 201); assert.equal(sp.person.signedIn, false);
+  assert.equal((await c.call('POST', '/api/seva/people', seeker, { name: 'x', email: 'y@example.com' })).status, 403);
+  // She signs in with that email: status, culture and her team are there
+  const g = await c.login('gita.new@example.com', 'Gita N');
+  assert.equal((await c.call('GET', '/api/admin/users?never=1&q=gita', comms)).users.length, 0, 'no longer "never signed in"');
+  const me = await c.call('GET', '/api/me', g);
+  assert.equal(me.user.category, 'initiate'); assert.equal(me.user.initiateConfirmed, true); assert.equal(me.contact.culture, 'indian');
+  const sm = await c.call('GET', '/api/seva/me', g), ft = sm.teams.find((x) => x.id === 'first-aid');
+  assert.ok(ft, 'her team is there'); assert.equal(ft.acceptedAt, null); assert.equal(ft.startDate, '2024-03-01'); assert.ok(ft.trainings.length, 'what to read before accepting');
+  // She accepts the role
+  assert.equal((await c.call('POST', '/api/seva/teams/first-aid/accept', g)).ok, true);
+  assert.ok((await c.call('GET', '/api/seva/me', g)).teams.find((x) => x.id === 'first-aid').acceptedAt);
+  assert.equal((await c.call('POST', '/api/seva/teams/langar/accept', g)).status, 404, 'only your own teams');
+  // Her culture: she can change it; an admin can correct it
+  assert.equal((await c.call('PUT', '/api/me/contact', g, { culture: 'english' })).contact.culture, 'english');
+  assert.equal((await c.call('PUT', '/api/me/contact', g, { culture: 'french' })).status, 400);
+  const gid = me.user.id || 'dev:gita.new@example.com';
+  assert.equal((await c.call('PATCH', '/api/admin/users/' + encodeURIComponent(gid) + '/journey', comms, { culture: 'indian' })).journey ? true : false, true);
+  assert.equal((await c.call('GET', '/api/admin/users/' + encodeURIComponent(gid), comms)).person.culture, 'indian');
+  // Raul signs in with a different email: merge the one added by an admin into the one who signed in
+  const r2 = await c.login('raul.personal@example.com', 'Raul P');
+  const rid = 'dev:raul.personal@example.com';
+  assert.equal((await c.call('POST', '/api/admin/people/merge', comms, { from: rid, into: 'manual:raul.new@example.com' })).status, 400, 'can’t merge away someone who signed in');
+  assert.equal((await c.call('POST', '/api/admin/people/merge', comms, { from: 'manual:raul.new@example.com', into: rid })).ok, true);
+  const rm = await c.call('GET', '/api/me', r2);
+  assert.equal(rm.user.category, 'friend', 'Satsangi carried over'); assert.equal(rm.contact.culture, 'spanish');
+  assert.equal((await c.call('GET', '/api/admin/users/' + encodeURIComponent('manual:raul.new@example.com'), comms)).status, 404);
+  const log = JSON.stringify(await c.call('GET', '/api/admin/log', owner));
+  assert.ok(log.includes('people_add') && log.includes('people_merge'), 'recorded in Activity');
+});
+
+test('[public] v0.28: public event pages — public programs only, RSVP and check-in with an email, nothing shown back', async () => {
+  const H = 3600000, st = Date.now() + 30 * 60000;
+  const pub = (await c.call('POST', '/api/admin/events', owner, { title: 'Public Intro (test)', format: 'in_person', access: 'public', kind: 'intro', startsAt: st, endsAt: st + H, timezone: 'America/Chicago' })).event;
+  const priv = (await c.call('POST', '/api/admin/events', owner, { title: 'Initiates Only (test)', format: 'in_person', access: 'initiates', kind: 'satsang', startsAt: st, endsAt: st + H, timezone: 'America/Chicago' })).event;
+  const list = (await c.call('GET', '/api/public/events')).events;
+  assert.ok(list.some((x) => x.id === pub.id)); assert.ok(!list.some((x) => x.id === priv.id), 'public programs only');
+  const one = list.find((x) => x.id === pub.id);
+  assert.equal(one.going, undefined); assert.equal(one.checkinCode, undefined, 'no counts, no code');
+  assert.equal((await c.call('GET', '/api/public/events/' + priv.id)).status, 404);
+  const ev = await c.call('GET', '/api/public/events/' + pub.id);
+  assert.equal(ev.event.title, 'Public Intro (test)'); assert.equal(ev.checkin.needsCode, true);
+  // RSVP with an email: a new person is added as "Never signed in"
+  const r1 = await c.call('POST', '/api/public/events/' + pub.id + '/rsvp', null, { name: 'Pat Public', email: 'Pat.Public@example.com', phone: '612-555-0199', zip: '55421', status: 'going', guests: 2 });
+  assert.equal(r1.ok, true); assert.equal(r1.guests, 2);
+  const pat = await c.call('GET', '/api/admin/users/' + encodeURIComponent('manual:pat.public@example.com'), owner);
+  assert.equal(pat.person.provider, 'manual'); assert.ok(pat.person.phone, 'phone kept');
+  let people = (await c.call('GET', '/api/admin/events/' + pub.id + '/attendees', owner)).attendees;
+  const pp = people.find((x) => x.email === 'pat.public@example.com'); assert.equal(pp.rsvp, 'going'); assert.equal(pp.rsvpSource, 'public');
+  // Changing the answer: same email again
+  assert.equal((await c.call('POST', '/api/public/events/' + pub.id + '/rsvp', null, { name: 'Pat', email: 'pat.public@example.com', status: 'no' })).status, 'no');
+  // An existing member's email: RSVP is added, but their details aren't changed
+  const before = (await c.call('GET', '/api/admin/users/' + encodeURIComponent('dev:kim@example.com'), owner)).person;
+  await c.call('POST', '/api/public/events/' + pub.id + '/rsvp', null, { name: 'Someone Else', email: 'kim@example.com', phone: '999-999-9999', status: 'maybe', noMessages: true });
+  const after = (await c.call('GET', '/api/admin/users/' + encodeURIComponent('dev:kim@example.com'), owner)).person;
+  assert.equal(after.name, before.name); assert.equal(after.phone, before.phone); assert.equal(after.category, before.category);
+  // Bad input, robots, ended / members-only events
+  assert.equal((await c.call('POST', '/api/public/events/' + pub.id + '/rsvp', null, { name: 'x', email: 'nope', status: 'going' })).status, 400);
+  assert.equal((await c.call('POST', '/api/public/events/' + pub.id + '/rsvp', null, { name: '', email: 'a@example.com', status: 'going' })).status, 400);
+  assert.equal((await c.call('POST', '/api/public/events/' + pub.id + '/rsvp', null, { name: 'Bot', email: 'bot@example.com', status: 'going', website: 'http://spam' })).ok, true);
+  assert.equal((await c.call('GET', '/api/admin/users/' + encodeURIComponent('manual:bot@example.com'), owner)).status, 404, 'the hidden field catches robots');
+  assert.equal((await c.call('POST', '/api/public/events/' + priv.id + '/rsvp', null, { name: 'x', email: 'x@example.com', status: 'going' })).status, 404);
+  // Check-in: needs the code at the venue
+  assert.match((await c.call('POST', '/api/public/events/' + pub.id + '/checkin', null, { name: 'Pat', email: 'pat.public@example.com' })).error, /check-in code/);
+  assert.match((await c.call('POST', '/api/public/events/' + pub.id + '/checkin', null, { name: 'Pat', email: 'pat.public@example.com', code: '0000' })).error, /not correct/);
+  const ck = await c.call('POST', '/api/public/events/' + pub.id + '/checkin', null, { name: 'Pat', email: 'pat.public@example.com', code: pub.checkinCode });
+  assert.equal(ck.ok, true);
+  people = (await c.call('GET', '/api/admin/events/' + pub.id + '/attendees', owner)).attendees;
+  const pc = people.find((x) => x.email === 'pat.public@example.com'); assert.ok(pc.checkedInAt); assert.equal(pc.checkinSource, 'public'); assert.equal(pc.rsvp, 'going');
+  // Later she signs in with that email: it's all hers
+  const p2 = await c.login('pat.public@example.com', 'Pat P');
+  assert.equal((await c.call('GET', '/api/events/' + pub.id, p2)).event.myCheckin ? true : false, true);
+});
 
 test('[seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helper only, initiate-only teams); coordinators; roles; trainings; task templates', async () => {
   const kim = await c.login('kim@example.com', 'Kim Test'), lena = await c.login('lena@example.com', 'Lena Test'), asha = await c.login('asha@example.com', 'Asha Test');

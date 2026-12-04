@@ -269,6 +269,8 @@ write(OUT, '_headers', `/news/media/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(), camera=(), microphone=()${env.robots ? '' : '\n  X-Robots-Tag: noindex, nofollow'}
+/public/*
+  X-Robots-Tag: noindex
 /sw.js
   Cache-Control: no-cache
 /copilot/sw.js

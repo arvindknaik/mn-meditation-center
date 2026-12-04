@@ -6,6 +6,13 @@
 (function () {
   'use strict';
   var S = window.SOS, esc = S.esc, TZ = 'America/Chicago', SITE = S.CFG.siteUrl, COPILOT = S.CFG.copilotUrl;
+  // A page still loading must not draw over the page someone has since opened: data asked for (GET) before they
+  // moved to another page is dropped. Saves (POST, PATCH…) always finish.
+  var navSeq = 0, rawApi = S.api;
+  S.api = function (method) {
+    var seq = navSeq, pr = rawApi.apply(S, arguments), stale = function () { return new Promise(function () {}); };
+    return method !== 'GET' ? pr : pr.then(function (v) { return seq === navSeq ? v : stale(); }, function (e) { if (seq === navSeq) throw e; return stale(); });
+  };
   var $ = function (id) { return document.getElementById(id); };
   var app = $('app');
   var FORMAT = { in_person: 'In person', online: 'Online', hybrid: 'In person & online' };
@@ -13,6 +20,7 @@
   var ACCESS = T.AUDIENCE;                                     // public · satsang = Community (by invitation) · initiates
   var KIND = {}; T.order.forEach(function (k) { KIND[k] = T.label(k); });
   var CATEGORY = { seeker: 'Seeker', friend: 'Satsangi', initiate: 'Initiate' };
+  var CULTURE = { english: 'English', indian: 'Indian', spanish: 'Spanish', other: 'Other' };
   // People: stage (only moves up) and status (see SOSMN-SRM.md)
   var LEVEL = { potential: 'Potential', 'new': 'New', seeker: 'Seeker', satsangi: 'Satsangi', initiate: 'Initiate' };
   var LEVEL_HINT = { potential: 'We have their details; announcements only if they agreed', 'new': 'Interested: signed up for an event, hasn’t come yet',
@@ -33,12 +41,14 @@
     event_cancel: 'Cancelled an event', event_restore: 'Restored an event', event_new_code: 'New check-in code', event_delete: 'Removed an event', hero_set: 'Featured an event', hero_clear: 'Unfeatured an event',
     rsvp_manual: 'Added a person to an event', person_view: 'Viewed a person', person_edit: 'Changed a person', settings: 'Changed settings', team_add: 'Added to team', team_remove: 'Removed from team',
     export_csv: 'Downloaded attendee CSV', contact_list: 'Opened a contact list', email_rsvps: 'Opened reminder email', copy_emails: 'Copied email addresses', whatsapp_demo: 'Opened WhatsApp reminder',
-    invite_email: 'Opened invitation email', invite_copy: 'Copied invitation', journey_edit: 'Changed a journey', note_add: 'Added a note', note_delete: 'Removed a note',
+    invite_email: 'Opened invitation email', invite_copy: 'Copied invitation', welcome_email: 'Downloaded the welcome email', welcome_copy: 'Copied the welcome message', journey_edit: 'Changed a journey', note_add: 'Added a note', note_delete: 'Removed a note',
     followup_done: 'Did a follow-up', followup_skipped: 'Skipped a follow-up', challenge_create: 'Created a challenge', challenge_edit: 'Changed a challenge', challenge_delete: 'Removed a challenge',
     note_review: 'Reviewed a visitor note', suggestion_review: 'Reviewed a suggestion', library_create: 'Added to the library', library_edit: 'Changed the library', library_delete: 'Removed from the library',
     newsletter_draft: 'Made newsletter drafts', newsletter_edit: 'Changed a newsletter', newsletter_publish: 'Published a newsletter', newsletter_unpublish: 'Unpublished a newsletter',
     newsletter_rebuild: 'Started a newsletter over', newsletter_delete: 'Removed a newsletter draft', news_create: 'Added a news story', news_edit: 'Changed a news story', news_delete: 'Removed a news story',
-    people_export: 'Downloaded everyone (CSV)',
+    people_export: 'Downloaded everyone (CSV)', people_add: 'Added people by email', people_merge: 'Merged two people',
+    seva_tasks_add: 'Seva: created a task', seva_tasks_edit: 'Seva: changed a task', seva_tasks_cancel: 'Seva: cancelled a task', seva_task_assign: 'Seva: assigned a task',
+    seva_task_unassign: 'Seva: took someone off a task', seva_task_confirm: 'Seva: confirmed a task (hours)', seva_task_notdone: 'Seva: closed a task as not done',
     seva_join: 'Seva: joined a team', seva_decline: 'Seva: declined an invitation', seva_invite: 'Seva: invited someone', seva_invite_cancel: 'Seva: cancelled an invitation', seva_interest: 'Seva: offered to help',
     seva_helper: 'Seva: added a temporary helper', seva_member_edit: 'Seva: changed a team member', seva_remove: 'Seva: removed someone from a team', seva_tc: 'Seva: appointed a team coordinator',
     seva_team_edit: 'Seva: changed a team', seva_team_add: 'Seva: added a team', seva_satsang_add: 'Seva: added a satsang', seva_satsang_edit: 'Seva: changed a satsang',
@@ -70,7 +80,7 @@
   function isAdmin() { return role === 'owner' || role === 'admin'; }
   // Which tabs a role sees: hosts → events; communications team → newsletter, news, quotes & tips, library; admins → everything
   function canSee(level) { return isAdmin() || (level === 'host' && role === 'host') || (level === 'comms' && role === 'comms') || (level === 'seva' && sevaCoord); }
-  function homeTab() { return role === 'comms' ? 'newsletter' : role === 'host' ? 'events' : sevaCoord ? 'seva' : 'events'; }
+  function homeTab() { return isAdmin() ? 'events' : role === 'comms' ? 'newsletter' : role === 'host' ? 'events' : sevaCoord ? 'seva' : 'events'; }
   // Wall-clock time in Minneapolis → epoch ms (works whatever time zone this computer is in)
   function centerTime(y, mo, d, h, mi) {
     var guess = Date.UTC(y, mo, d, h, mi);
@@ -112,7 +122,8 @@
 
   /* ---------- router ---------- */
   function route() {
-    if (!me) return;
+    if (!me) return;   // still signing in: nothing is drawn yet
+    navSeq++;
     var h = (location.hash || '#' + homeTab()).slice(1), p = h.split('/');
     document.querySelectorAll('[data-nav]').forEach(function (a) { a.setAttribute('aria-current', a.dataset.nav === p[0] || (p[0] === 'event' && a.dataset.nav === 'events') || (p[0] === 'person' && a.dataset.nav === 'journey') ? 'page' : 'false'); });
     var tab = TABS.filter(function (t) { return t[0] === (p[0] === 'event' ? 'events' : p[0] === 'person' ? 'people' : p[0] === 'nl' ? 'newsletter' : p[0] === 'sv' ? 'seva' : p[0]); })[0];
@@ -180,6 +191,7 @@
         '<span><b>' + n(inRows.length + sum(inRows, 'checkedInGuests')) + '</b>checked in<small>' + people(inRows.length, sum(inRows, 'checkedInGuests')) + '</small></span><span><b>' + n(e.views) + '</b>page views</span></div></div>' +
         '<div class="adm-actions">' +
           (admin ? '<button class="btn btn-ghost btn-sm" id="aEdit" type="button">✎ Edit</button><button class="btn btn-ghost btn-sm" id="aDup" type="button">⧉ Duplicate</button>' : '') +
+          ((e.access || 'public') === 'public' ? '<button class="btn btn-ghost btn-sm" id="aPub" type="button" title="A page without sign-in or menus, for sharing on other sites">🔗 Copy public link</button>' : '') +
           (admin && !cx ? '<button class="btn btn-ghost btn-sm" id="aHero" type="button">' + (e.hero ? '★ Featured' : '☆ Feature') + '</button>' : '') +
           '<a class="btn btn-ghost btn-sm" href="' + esc(eventLink(e)) + '" target="_blank" rel="noopener">View on sosmn.org ↗</a>' +
           '<button class="btn btn-ghost btn-sm" id="aDoor" type="button">🔢 Door code &amp; QR</button>' +
@@ -194,6 +206,7 @@
     app.querySelectorAll('[data-sub]').forEach(function (b) { b.onclick = function () { sub = b.dataset.sub; history.replaceState(null, '', '#event/' + encodeURIComponent(e.id) + '/' + sub); paintEvent(); }; });
     if ($('aEdit')) $('aEdit').onclick = function () { eventForm(e); };
     if ($('aDup')) $('aDup').onclick = function () { eventForm(e, true); };
+    if ($('aPub')) $('aPub').onclick = function () { copy(SITE + '/public/event/?id=' + encodeURIComponent(e.id), 'Public link copied. All public programs: ' + SITE.replace('https://', '') + '/public/calendar/'); };
     if ($('aHero')) $('aHero').onclick = function () {
       S.api(e.hero ? 'DELETE' : 'POST', '/api/admin/events/' + encodeURIComponent(e.id) + '/hero').then(function () { toast(e.hero ? 'No longer featured.' : '★ Featured: shown first on the home page and Today, and under Recent events after it’s over, until you remove it.', 5000); drawEvent(e.id); }).catch(function (x) { toast(x.message); });
     };
@@ -254,7 +267,7 @@
     list.sort(function (a, b) { return (order[a.rsvp] - order[b.rsvp]) || (a.rsvpAt - b.rsvpAt); });
     $('subBody').innerHTML = '<div class="card">' + (list.length ? list.map(function (x) {
       return '<div class="ad-row">' + personLine(x, '<b>' + { going: 'Going', maybe: 'Maybe', no: 'Can’t go' }[x.rsvp] + '</b>' + (x.guests ? ' + ' + x.guests + (x.guests === 1 ? ' guest' : ' guests') : '') +
-        ' · RSVP’d ' + esc(when(x.rsvpAt)) + (x.checkedInAt ? ' · ✓ checked in' : '')) + '<a class="btn btn-ghost btn-sm" href="#person/' + encodeURIComponent(x.userId) + '">Profile</a></div>';
+        ' · RSVP’d ' + esc(when(x.rsvpAt)) + (x.rsvpSource === 'public' ? ' on the public page' : '') + (x.checkedInAt ? ' · ✓ checked in' + (x.checkinSource === 'public' ? ' (public page)' : '') : '')) + '<a class="btn btn-ghost btn-sm" href="#person/' + encodeURIComponent(x.userId) + '">Profile</a></div>';
     }).join('') : '<p class="muted">No RSVPs yet.</p>') + '</div>';
   }
   function subCheckin() {
@@ -515,6 +528,29 @@
   /* =====================================================================
    * Invite
    * ===================================================================== */
+  // The welcome email: one HTML file with built-in styles for iContact (or any email service). Plain and readable on phones.
+  function welcomeEmailHtml(link) {
+    var navy = '#043a5b', gold = '#b8860b';
+    var step = function (n, title, txt) { return '<tr><td style="padding:8px 0;vertical-align:top;width:36px"><div style="width:28px;height:28px;border-radius:14px;background:' + navy + ';color:#fff;font:bold 14px/28px Arial,sans-serif;text-align:center">' + n + '</div></td>' +
+      '<td style="padding:8px 0 8px 8px;font:16px/1.5 Arial,sans-serif;color:#222"><b>' + title + '</b><br>' + txt + '</td></tr>'; };
+    return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Welcome to sosmn.org</title></head>' +
+      '<body style="margin:0;padding:0;background:#f6f1e7"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f1e7"><tr><td align="center" style="padding:24px 12px">' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px">' +
+      '<tr><td style="padding:28px 28px 8px;text-align:center"><img src="' + SITE + '/img/sos-logo-192.png" width="96" height="60" alt="Science of Spirituality" style="display:inline-block">' +
+        '<h1 style="font:bold 26px/1.3 Georgia,serif;color:' + navy + ';margin:12px 0 4px">Welcome to sosmn.org</h1><p style="font:15px/1.5 Arial,sans-serif;color:#555;margin:0">Science of Spirituality · Minneapolis Meditation Center</p></td></tr>' +
+      '<tr><td style="padding:16px 28px;font:16px/1.6 Arial,sans-serif;color:#222"><p style="margin:0 0 12px">Namaste,</p>' +
+        '<p style="margin:0 0 12px">Our center now has its own site for programs and satsangs, the weekly newsletter, seva teams and Meditation Copilot. Please sign in once so we can stay in touch and, if you do seva, so you can see your team.</p>' +
+        '<table role="presentation" cellpadding="0" cellspacing="0" width="100%">' +
+          step(1, 'Sign in with this email address', 'Use the email this message came to, with Google or Microsoft. (Not Gmail or Outlook? Google lets you sign in with your current email address too.)') +
+          step(2, 'Check your details', 'Your name, phone, ZIP code and primary culture. Kept confidential by the center’s volunteers.') +
+          step(3, 'See your seva', 'If you’re on a seva team, read your role and press <i>Accept</i>.') +
+        '</table></td></tr>' +
+      '<tr><td align="center" style="padding:8px 28px 24px"><a href="' + link + '" style="display:inline-block;background:' + navy + ';color:#ffffff;font:bold 17px Arial,sans-serif;text-decoration:none;padding:14px 32px;border-radius:30px">Sign in to sosmn.org</a>' +
+        '<p style="font:13px/1.5 Arial,sans-serif;color:#777;margin:10px 0 0">Or open ' + link.replace(/\?.*$/, '') + '</p></td></tr>' +
+      '<tr><td style="padding:16px 28px 28px;border-top:3px solid ' + gold + ';font:14px/1.6 Arial,sans-serif;color:#555">Questions? Reply to this email, write to <a href="mailto:MinneapolisCenter@sos.org" style="color:' + navy + '">MinneapolisCenter@sos.org</a>, or message us on WhatsApp # 612-216-4444.<br><br>' +
+        'With warm regards,<br>Science of Spirituality Minneapolis Meditation Center<br>4054 Van Buren St NE, Columbia Heights, MN 55421</td></tr>' +
+      '</table></td></tr></table></body></html>';
+  }
   function drawInvite() {
     loading();
     S.api('GET', '/api/events?from=' + Date.now() + '&to=' + (Date.now() + 120 * 86400000)).then(function (j) {
@@ -530,7 +566,14 @@
         '<label class="field" for="ivBody">Message</label><textarea class="input" id="ivBody" rows="11"></textarea>' +
         '<div class="adm-actions"><button class="btn btn-primary" id="ivEmail" type="button">Open in my email app</button><button class="btn btn-ghost" id="ivCopy" type="button">Copy message (WhatsApp, text)</button></div>' +
         '<p class="small muted">Addresses go in Bcc and the email is sent from your own account. Only invite people who are happy to hear from the center.</p></div>' +
-        '<div class="card"><h2>Preview</h2><div class="wa-preview"><div class="wa-bubble" id="ivPrev"></div></div></div></div>';
+        '<div class="card"><h2>Preview</h2><div class="wa-preview"><div class="wa-bubble" id="ivPrev"></div></div></div></div>' +
+        // First sign-in for satsang members, initiates and sevadars
+        '<div class="card"><h2>Welcome satsang members to sosmn.org</h2><p class="small">For people who come to satsang or do seva but haven’t signed in yet. ' +
+          '<b>1.</b> Add them in <a href="#people">People → Add people</a> (status, culture, teams) so everything is ready. <b>2.</b> Send the welcome: they sign in with <b>the same email</b> at ' + esc(SITE.replace('https://', '')) + '/welcome. ' +
+          '<b>3.</b> A week later, filter People by <i>Never signed in</i> and remind them.</p>' +
+          '<div class="adm-actions"><button class="btn btn-primary btn-sm" id="wlHtml" type="button">⬇ Welcome email (HTML for iContact)</button><button class="btn btn-ghost btn-sm" id="wlWa" type="button">Copy WhatsApp message</button>' +
+          '<button class="btn btn-ghost btn-sm" id="wlPoster" type="button">🖨 Sign-in poster (QR)</button></div>' +
+          '<p class="small muted">In iContact: create a message from the HTML file and send it to your satsang list (iContact adds the unsubscribe link). Use the same email list you added in People, so the emails match.</p></div>';
       var byId = {}; list.forEach(function (e) { byId[e.id] = e; });
       var touched = false;
       function build() {
@@ -558,15 +601,89 @@
         location.href = href;
       };
       $('ivCopy').onclick = function () { copy($('ivBody').value, 'Invitation copied. Paste it into WhatsApp or a text.'); report('invite_copy', $('ivEvent').value || 'site', $('ivCopilot').checked ? 'with Copilot' : ''); };
+      var wl = SITE + '/welcome/?ref=welcome';
+      $('wlHtml').onclick = function () { saveFile('sosmn-welcome-email.html', welcomeEmailHtml(wl), 'text/html;charset=utf-8'); report('welcome_email', 'site', 'downloaded'); };
+      $('wlWa').onclick = function () {
+        copy('Namaste 🙏\n\nThe Minneapolis Meditation Center now has its own site for programs, satsangs, the newsletter and seva: sosmn.org.\n\n' +
+          'Please sign in once, using the email address the center sends you messages to (with Google or Microsoft), and check your details:\n' + wl + '\n\n' +
+          'If you do seva, you’ll see your team there. Questions? Reply here or write to MinneapolisCenter@sos.org.\n\nWith warm regards,\nScience of Spirituality Minneapolis Meditation Center', 'Copied. Paste it into the WhatsApp group.');
+        report('welcome_copy', 'site', 'WhatsApp');
+      };
+      $('wlPoster').onclick = function () { printPage('Sign in to sosmn.org', '<div style="font-size:48px">🙏</div><h1>Welcome to sosmn.org</h1><p>Scan to sign in, check your details and see your seva teams</p><div class="qr">' + qrSvg(wl) + '</div>' +
+        '<p>Sign in with the email the center sends you messages to.</p><p class="small">' + esc(SITE.replace('https://', '')) + '/welcome</p>'); };
     }).catch(fail);
   }
 
   /* =====================================================================
    * People
    * ===================================================================== */
-  var pq = '';
+  var pq = '', pNever = false;
+  // Add people by email before they sign in: one person, or a pasted list (from a spreadsheet: name, email, status, culture, team, job role).
+  // Status and culture are set here; teams (Seva Coordinator) are added in the Seva section's way, with its rules.
+  var ST_IN = { 'new seeker': 'seeker', seeker: 'seeker', satsangi: 'satsangi', initiate: 'initiate' };
+  function addPeople() {
+    var b = sheet('<h2 class="sheet-title">Add people</h2><p class="small muted">Add people by email before they sign in. They show as <b>Never signed in</b> until they sign in to sosmn.org with <b>that email</b>; then their status, culture and seva teams are all there.</p>' +
+      '<div class="grid2"><div><label class="field" for="apN">Name</label><input class="input" id="apN" maxlength="80"></div><div><label class="field" for="apE">Email</label><input class="input" id="apE" type="email"></div></div>' +
+      '<div class="grid2"><div><label class="field" for="apS">Status</label><select class="input" id="apS"><option value="">New seeker</option><option value="satsangi">Satsangi</option><option value="initiate">Initiate (confirmed)</option></select></div>' +
+      '<div><label class="field" for="apC">Primary culture</label><select class="input" id="apC"><option value="">—</option>' + Object.keys(CULTURE).map(function (k) { return '<option value="' + k + '">' + CULTURE[k] + '</option>'; }).join('') + '</select></div></div>' +
+      '<details class="how" id="apMore"><summary>Or paste a list</summary><p class="small muted">One person per line, from a spreadsheet or typed with commas: <b>name, email, status, culture, team, job role</b>. Only name and email are needed. ' +
+      'Status: New seeker, Satsangi or Initiate. Culture: English, Indian, Spanish or Other.' + (sevaCoord ? ' Team: as named in Seva (they join as a member).' : ' (Teams are added by the Seva Coordinator.)') + '</p>' +
+      '<textarea class="input" id="apL" rows="7" placeholder="Gita Sharma, gita@example.com, Initiate, Indian, Langar, Cook&#10;Raul Diaz, raul@example.com, Satsangi, Spanish"></textarea></details>' +
+      '<div id="apOut"></div><p class="error" id="apErr"></p>' +
+      '<div class="actions"><button class="btn btn-ghost" data-close type="button">Close</button><button class="btn btn-primary" id="apGo" type="button">Add</button></div>');
+    var teams = null;
+    var parse = function () {
+      var rows = [];
+      if ($('apL').value.trim()) $('apL').value.split(/\r?\n/).forEach(function (line) {
+        var c = line.split(line.indexOf('\t') >= 0 ? '\t' : ',').map(function (x) { return x.trim(); });
+        if (!c.join('') || /^name$/i.test(c[0]) && /mail/i.test(c[1] || '')) return;   // empty line or a header row
+        var st = ST_IN[(c[2] || '').toLowerCase()];
+        rows.push({ name: c[0], email: c[1] || '', status: st === 'seeker' ? '' : st || '', statusText: c[2] || '', culture: (c[3] || '').toLowerCase(), team: c[4] || '', jobRole: c[5] || '' });
+      });
+      else if ($('apE').value.trim()) rows.push({ name: $('apN').value.trim(), email: $('apE').value.trim(), status: $('apS').value, culture: $('apC').value, team: '', jobRole: '' });
+      return rows;
+    };
+    b.querySelector('#apGo').onclick = function () {
+      var rows = parse(), go = this; $('apErr').textContent = '';
+      if (!rows.length) { $('apErr').textContent = 'Enter a name and email, or paste a list.'; return; }
+      var bad = rows.filter(function (r) { return r.statusText && !ST_IN[r.statusText.toLowerCase()] || r.culture && !CULTURE[r.culture]; });
+      if (bad.length) { $('apErr').textContent = 'Check status / culture on: ' + bad.map(function (r) { return r.email || r.name; }).join(', '); return; }
+      go.disabled = true;
+      var withTeam = rows.filter(function (r) { return r.team; });
+      (withTeam.length && sevaCoord ? S.api('GET', '/api/seva/teams?all=1').then(function (j) { teams = j.teams; }) : Promise.resolve()).then(function () {
+        return S.api('POST', '/api/admin/people', { people: rows.map(function (r) { return { name: r.name, email: r.email, status: r.status, culture: r.culture }; }) });
+      }).then(function (j) {
+        // Then the teams, one by one (the Seva rules apply: e.g. a New seeker can only help)
+        var res = j.results, chain = Promise.resolve();
+        rows.forEach(function (r, i) {
+          var x = res[i]; x.teamNote = '';
+          if (!r.team || x.error) return;
+          if (!sevaCoord) { x.teamNote = 'team not added (Seva Coordinator only)'; return; }
+          var tm = (teams || []).filter(function (t) { return t.name.toLowerCase() === r.team.toLowerCase(); })[0];
+          if (!tm) { x.teamNote = 'no team called “' + r.team + '”'; return; }
+          chain = chain.then(function () { return S.api('POST', '/api/seva/teams/' + encodeURIComponent(tm.id) + '/members', { userId: x.userId, roleName: r.jobRole })
+            .then(function () { x.teamNote = 'on ' + tm.name + (r.jobRole ? ' as ' + r.jobRole : ''); }, function (e) { x.teamNote = tm.name + ': ' + e.message; }); });
+        });
+        return chain.then(function () {
+          $('apOut').innerHTML = '<div class="notice small"><b>' + j.added + ' added</b>' + (j.found ? ', ' + j.found + ' already here' : '') + (j.errors ? ', <b>' + j.errors + ' not added</b>' : '') + '.</div>' +
+            '<div class="tbl-wrap"><table class="tbl"><tbody>' + res.map(function (x) {
+              return '<tr><td>' + (x.userId ? '<a href="#person/' + encodeURIComponent(x.userId) + '">' + esc(x.name || x.email) + '</a>' : esc(x.email)) + '<br><small class="muted">' + esc(x.email) + '</small></td><td>' +
+                (x.error ? '<span class="tag cx">' + esc(x.error) + '</span>' : (x.added ? 'Added' : x.signedIn ? 'Already here (signed in)' : 'Already added') + (x.note ? ' · ' + esc(x.note) : '')) +
+                (x.teamNote ? '<br><small>' + esc(x.teamNote) + '</small>' : '') + '</td></tr>';
+            }).join('') + '</tbody></table></div><p class="small muted">Next: send them the welcome message (Invite tab).</p>';
+          $('apN').value = $('apE').value = $('apL').value = '';
+          if ($('pList')) search();
+        });
+      }).catch(function (x) { $('apErr').textContent = x.message; }).then(function () { go.disabled = false; });
+    };
+  }
   function drawPeople() {
-    app.innerHTML = '<div class="sec-head page-head"><h1>People</h1>' + (isAdmin() || role === 'comms' ? '<button class="btn btn-soft btn-sm" id="pCsv" type="button">⬇ Download all (CSV)</button>' : '') + '</div><div class="card"><input type="search" class="input" id="pFind" placeholder="Search by name, email or phone" value="' + esc(pq) + '" autocomplete="off"><div id="pList" style="margin-top:10px"></div></div>';
+    var cm = isAdmin() || role === 'comms';
+    app.innerHTML = '<div class="sec-head page-head"><h1>People</h1><span class="adm-actions">' + (cm ? '<button class="btn btn-primary btn-sm" id="pAdd" type="button">+ Add people</button><button class="btn btn-soft btn-sm" id="pCsv" type="button">⬇ Download all (CSV)</button>' : '') + '</span></div>' +
+      '<div class="card"><div class="filters"><input type="search" class="input" id="pFind" placeholder="Search by name, email or phone" value="' + esc(pq) + '" autocomplete="off">' +
+      (cm ? '<label class="chk"><input type="checkbox" id="pNever"' + (pNever ? ' checked' : '') + '> Never signed in</label>' : '') + '</div><div id="pList" style="margin-top:10px"></div></div>';
+    if ($('pNever')) $('pNever').onchange = function () { pNever = this.checked; search(); };
+    if ($('pAdd')) $('pAdd').onclick = addPeople;
     var t = null;
     $('pFind').oninput = function () { clearTimeout(t); t = setTimeout(function () { pq = $('pFind').value.trim(); search(); }, 250); };
     if ($('pCsv')) $('pCsv').onclick = function () {
@@ -584,13 +701,16 @@
     a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 2000);
   }
   function search() {
-    S.api('GET', '/api/admin/users?q=' + encodeURIComponent(pq)).then(function (j) {
+    S.api('GET', '/api/admin/users?q=' + encodeURIComponent(pq) + (pNever ? '&never=1' : '')).then(function (j) {
+      if (!$('pList')) return;   // they've moved on meanwhile
       var u = j.users || [];
-      $('pList').innerHTML = u.length ? u.map(function (x) {
+      $('pList').innerHTML = (pNever ? '<p class="small muted">' + u.length + ' added by email who haven’t signed in yet. Send them the welcome message (Invite tab), or merge someone who signed in with another email (open their page).</p>' : '') + (u.length ? u.map(function (x) {
+        var never = x.provider === 'manual';
         return '<a class="ad-row link-row" href="#person/' + encodeURIComponent(x.userId) + '"><span class="ag-main"><b>' + esc(x.name || '(no name)') + '</b> <span class="tag">' + esc(CATEGORY[x.category] || 'Seeker') + '</span>' +
-          (x.blockedAt ? ' <span class="tag cx">Blocked</span>' : '') + '<small>' + esc(x.email || '') + ' · ' + x.visits + (x.visits === 1 ? ' check-in' : ' check-ins') + ' · last seen ' + esc(day(x.lastSeenAt)) + '</small></span><span class="muted">›</span></a>';
-      }).join('') + (u.length >= 30 ? '<p class="small muted">Showing the first 30. Type more to narrow down.</p>' : '') : '<p class="muted">Nobody found.</p>';
-    }).catch(function (x) { $('pList').innerHTML = '<p>' + esc(x.message) + '</p>'; });
+          (never ? ' <span class="tag warn">Never signed in</span>' : '') + (x.culture ? ' <span class="tag">' + esc(CULTURE[x.culture]) + '</span>' : '') +
+          (x.blockedAt ? ' <span class="tag cx">Blocked</span>' : '') + '<small>' + esc(x.email || '') + ' · ' + x.visits + (x.visits === 1 ? ' check-in' : ' check-ins') + (never ? ' · added ' + esc(day(x.createdAt)) : ' · last seen ' + esc(day(x.lastSeenAt))) + '</small></span><span class="muted">›</span></a>';
+      }).join('') + (!pNever && u.length >= 30 ? '<p class="small muted">Showing the first 30. Type more to narrow down.</p>' : '') : '<p class="muted">Nobody found.</p>');
+    }).catch(function (x) { if ($('pList')) $('pList').innerHTML = '<p>' + esc(x.message) + '</p>'; });
   }
   /* =====================================================================
    * Seeker Relationship Management (admins only) — see SOSMN-SRM.md
@@ -717,7 +837,9 @@
         '<span>ZIP code</span><span>' + esc(J.zip || '—') + '</span>' +
         '<span>Phone</span><span>' + (p.phone ? '<a href="tel:' + esc(p.phone) + '">' + esc(phone(p.phone)) + '</a>' + (p.smsOk ? ' · <a href="https://wa.me/' + digits + '" target="_blank" rel="noopener">WhatsApp</a> <small class="muted">(allowed messages)</small>' : ' <small class="muted">(no messages)</small>') : '—') + '</span>' +
 
-        '<span>Account</span><span>' + esc({ google: 'Google', microsoft: 'Microsoft', manual: 'Added by an admin (not signed in yet)' }[p.provider] || p.provider) + '</span>' +
+        '<span>Account</span><span>' + esc({ google: 'Google', microsoft: 'Microsoft', manual: 'Added by an admin: never signed in' }[p.provider] || p.provider) +
+          (p.provider === 'manual' ? ' <button class="btn btn-ghost btn-sm" id="pMerge" type="button">Signed in with another email? Merge…</button>' : '') + '</span>' +
+        '<span>Primary culture</span><span><select class="input sv-sel" id="pCult" aria-label="Primary culture"><option value="">—</option>' + Object.keys(CULTURE).map(function (k) { return '<option value="' + k + '"' + (p.culture === k ? ' selected' : '') + '>' + CULTURE[k] + '</option>'; }).join('') + '</select></span>' +
         '<span>Joined</span><span>' + esc(day(p.createdAt)) + '</span><span>Last seen</span><span>' + esc(when(p.lastSeenAt)) + '</span>' +
         '<span>Copilot points</span><span>' + (p.points == null ? '—' : n(p.points) + (p.pointsLevel ? ' · ' + esc(p.pointsLevel) : '')) + '</span></div>' +
         '<div class="adm-actions"><button class="btn btn-ghost btn-sm' + (p.blockedAt ? '' : ' danger') + '" id="pBlock" type="button">' + (p.blockedAt ? 'Unblock' : 'Block from events') + '</button></div>' +
@@ -754,6 +876,20 @@
         if (!window.confirm('Revoke ' + first(p.name) + '’s Initiate status? They become a Seeker again (Initiates-only events and the 10,000-hour journey are hidden), and they can’t declare it again in Copilot.')) return;
         patch({ stage: 'seeker' }, 'Initiate status revoked.'); };
       $('pSev').onchange = function () { patch({ sevadar: this.checked }, this.checked ? 'Marked as Sevadar.' : 'Sevadar removed.'); };
+      $('pCult').onchange = function () { patch({ culture: this.value || null }, 'Culture saved.'); };
+      // Someone added by email signed in with a different email: move everything to the account they use
+      if ($('pMerge')) $('pMerge').onclick = function () {
+        var b = sheet('<h2 class="sheet-title">Merge ' + esc(p.name) + ' into…</h2><p class="small muted">If ' + esc(first(p.name)) + ' signed in with another email, find that account. Their status, culture, seva teams, RSVPs and check-ins move there, and this entry (' + esc(p.email) + ') goes away.</p>' +
+          '<input type="search" class="input" id="mgQ" placeholder="Search by name or email" autocomplete="off"><div id="mgL" style="margin-top:10px"></div><div class="actions"><button class="btn btn-ghost" data-close type="button">Cancel</button></div>');
+        var go = function () { S.api('GET', '/api/admin/users?q=' + encodeURIComponent($('mgQ').value.trim())).then(function (j) {
+          $('mgL').innerHTML = (j.users || []).filter(function (u) { return u.userId !== uid && u.provider !== 'manual'; }).slice(0, 12).map(function (u) {
+            return '<button type="button" class="ad-row link-row pick" data-u="' + esc(u.userId) + '"><span class="ag-main"><b>' + esc(u.name || '(no name)') + '</b><small>' + esc(u.email || '') + ' · last seen ' + esc(day(u.lastSeenAt)) + '</small></span></button>'; }).join('') || '<p class="small muted">Nobody who has signed in matches.</p>';
+          b.querySelectorAll('[data-u]').forEach(function (x) { x.onclick = function () {
+            if (!window.confirm('Merge ' + p.name + ' (' + p.email + ') into ' + x.querySelector('b').textContent + '? This can’t be undone.')) return;
+            S.api('POST', '/api/admin/people/merge', { from: uid, into: x.dataset.u }).then(function () { closeSheet(); toast('Merged.'); location.hash = '#person/' + encodeURIComponent(x.dataset.u); }).catch(function (e) { toast(e.message); }); }; });
+        }); };
+        var t; $('mgQ').oninput = function () { clearTimeout(t); t = setTimeout(go, 250); }; $('mgQ').value = first(p.name); go(); $('mgQ').focus();
+      };
       $('pPas').onchange = function () {
         if (!this.checked) { patch({ passive: false }, 'No longer Passive.'); return; }
         var r = window.prompt('Why is ' + first(p.name) + ' away? (short, admins only, no health or personal details)', '');
@@ -1533,9 +1669,22 @@
       t = setTimeout(function () {
         S.api('GET', '/api/seva/people?q=' + encodeURIComponent(q)).then(function (j) {
           out.innerHTML = j.people.length ? j.people.map(function (p, i) {
-            return '<button type="button" class="sv-pick" data-i="' + i + '"><b>' + esc(p.name || '(no name)') + '</b> <small>' + esc(p.email || '') + (p.initiate ? ' · initiate' : '') + (p.teams ? ' · on ' + p.teams + ' team' + (p.teams === 1 ? '' : 's') : '') + '</small></button>';
-          }).join('') : '<p class="small muted">Nobody found. They need to sign in to sosmn.org once.</p>';
+            return '<button type="button" class="sv-pick" data-i="' + i + '"><b>' + esc(p.name || '(no name)') + '</b> <small>' + esc(p.email || '') + (p.initiate ? ' · initiate' : '') + (p.signedIn === false ? ' · never signed in' : '') + (p.teams ? ' · on ' + p.teams + ' team' + (p.teams === 1 ? '' : 's') : '') + '</small></button>';
+          }).join('') + '<button type="button" class="btn btn-ghost btn-sm sv-addmail">Not here? Add someone by email</button>' : '<p class="small muted">Nobody found.</p><button type="button" class="btn btn-soft btn-sm sv-addmail">Add someone by email</button>';
           out.querySelectorAll('.sv-pick').forEach(function (b) { b.onclick = function () { var p = j.people[Number(b.dataset.i)]; out.innerHTML = ''; inp.value = p.name; onPick(p); }; });
+          // Add someone who hasn't signed in yet: they show as "Never signed in" until they sign in with that email
+          out.querySelector('.sv-addmail').onclick = function () {
+            var isMail = /@/.test(q);
+            out.innerHTML = '<div class="sv-new"><p class="small muted">They’ll show as <b>Never signed in</b> until they sign in to sosmn.org with this email. A Comms Admin confirms their status (Satsangi / Initiate) in People.</p>' +
+              '<div class="pic-row"><input class="input" placeholder="Name" maxlength="80" value="' + esc(isMail ? '' : q) + '"><input class="input" type="email" placeholder="Email" value="' + esc(isMail ? q : '') + '">' +
+              '<button class="btn btn-soft btn-sm" type="button">Add</button></div><p class="error"></p></div>';
+            var f = out.querySelectorAll('input');
+            out.querySelector('button').onclick = function () {
+              S.api('POST', '/api/seva/people', { name: f[0].value, email: f[1].value }).then(function (r) {
+                out.innerHTML = '<p class="small">' + (r.added ? 'Added ' : 'Found ') + '<b>' + esc(r.person.name) + '</b>. Now press the button below.</p>'; inp.value = r.person.name; onPick(r.person);
+              }).catch(function (e) { out.querySelector('.error').textContent = e.message; });
+            };
+          };
         }).catch(function (x) { out.innerHTML = '<p class="small">' + esc(x.message) + '</p>'; });
       }, 300);
     };
@@ -1559,6 +1708,7 @@
     if (sub === 'people') return S.api('GET', '/api/seva/people/all').then(function (P) { svPeople(head, P); }).catch(fail);
     if (sub === 'settings') return Promise.all([S.api('GET', '/api/seva/settings'), S.api('GET', '/api/seva/people/all'), S.api('GET', '/api/seva/teams?all=1')]).then(function (r) { svSettings(head, r[0], r[1], r[2]); }).catch(fail);
     S.api('GET', '/api/seva/teams?all=1').then(function (all) {
+      if (location.hash && location.hash.indexOf('#seva') !== 0) return;   // they've moved on meanwhile
       var sec = [{ id: null, name: 'Center' }].concat(all.satsangs);
       app.innerHTML = head + '<div class="card" style="margin-top:12px">' + sec.map(function (g) {
         var l = all.teams.filter(function (t) { return (t.satsangId || null) === g.id; });
@@ -1580,7 +1730,7 @@
       var q = ($('svPQ').value || '').toLowerCase();
       $('svPL').innerHTML = P.people.filter(function (p) { return !q || (p.name + ' ' + p.email).toLowerCase().indexOf(q) >= 0; }).map(function (p) {
         var mem = p.teams.filter(function (x) { return x.role !== 'th'; }).length;
-        return '<div class="ad-row"><span class="ag-main"><b>' + esc(p.name) + '</b><small>' + esc(p.email || '') + (p.phone ? ' · ' + esc(p.phone) : '') + ' · ' + mem + ' of ' + p.maxMember + ' as member · ' + p.teams.length + ' of ' + p.maxTotal + ' in all</small>' +
+        return '<div class="ad-row"><span class="ag-main"><b>' + esc(p.name) + '</b>' + (p.signedIn === false ? ' <span class="tag warn">Never signed in</span>' : '') + '<small>' + esc(p.email || '') + (p.phone ? ' · ' + esc(p.phone) : '') + ' · ' + mem + ' of ' + p.maxMember + ' as member · ' + p.teams.length + ' of ' + p.maxTotal + ' in all</small>' +
           (p.teams.length ? '<small>' + p.teams.map(function (x) { return '<a href="#sv/' + encodeURIComponent(x.id) + '">' + esc(x.name) + '</a> (' + SV_ROLE[x.role] + (x.roleName ? ', ' + esc(x.roleName) : '') + ')'; }).join(' · ') + '</small>' : '<small>Sevadar, not on a team now</small>') +
           (p.exception ? '<small>Exception ' + p.maxMember + ' / ' + p.maxTotal + ': ' + esc(p.exception) + '</small>' : '') + '</span>' +
           '<button class="btn btn-ghost btn-sm" type="button" data-lim="' + esc(p.userId) + '">Exception</button><button class="btn btn-ghost btn-sm danger" type="button" data-ret="' + esc(p.userId) + '">Remove from all seva</button></div>';
@@ -1630,6 +1780,7 @@
   function drawSevaTeam(id) {
     loading();
     Promise.all([S.api('GET', '/api/seva/teams/' + encodeURIComponent(id)), S.api('GET', '/api/seva/teams?all=1'), S.api('GET', '/api/seva/series')]).then(function (r) {
+      if (location.hash.indexOf('#sv/') !== 0) return;   // they've moved on to another page meanwhile
       var j = r[0], all = r[1], series = r[2].series, t = j.team, path = '/api/seva/teams/' + encodeURIComponent(t.id);
       var tcs = j.members.filter(function (x) { return x.role === 'tc'; }), mem = j.members.filter(function (x) { return x.role === 'tm'; }), hel = j.members.filter(function (x) { return x.role === 'th'; });
       var adult = t.requirements.some(function (q) { return q.key === 'adult'; });
@@ -1646,7 +1797,11 @@
       };
       var row = function (x) {
         return '<div class="ad-row sv-mrow"><span class="ag-main"><b>' + esc(x.name) + '</b> <span class="tag">' + SV_ROLE[x.role] + (x.roleName ? ' · ' + esc(x.roleName) : '') + (x.role === 'th' && x.until ? ' · until ' + esc(svIso(x.until)) : '') + '</span>' +
-          '<small>' + esc(x.email || '') + (x.phone ? ' · ' + esc(x.phone) : '') + ' · since ' + esc(svIso(x.joinedAt)) + '</small>' + readyTag(x) + '</span>' +
+          (x.signedIn === false ? ' <span class="tag warn">Never signed in</span>' : '') +
+          (x.role !== 'th' ? (x.acceptedAt ? ' <span class="tag ok" title="Accepted in the Seva Portal">Accepted ' + esc(svIso(x.acceptedAt)) + '</span>' : ' <span class="tag">Not accepted yet</span>') : '') +
+          '<small>' + esc(x.email || '') + (x.phone ? ' · ' + esc(x.phone) : '') + '</small>' +
+          (x.role !== 'th' ? '<label class="sv-start small">' + (x.startDate > svIso(Date.now()) ? 'Starts' : 'Started') + ' <input class="input sv-sel" type="date" data-start="' + esc(x.userId) + '" value="' + esc(x.startDate || '') + '" aria-label="Start date for ' + esc(x.name) + '"></label>' : '<small>since ' + esc(svIso(x.joinedAt)) + '</small>') +
+          readyTag(x) + '</span>' +
           '<span class="sv-acts">' + (x.role !== 'th'
             ? '<select class="input sv-sel" data-trole="' + esc(x.userId) + '" aria-label="Team role for ' + esc(x.name) + '"><option value="tm"' + (x.role === 'tm' ? ' selected' : '') + '>Member</option><option value="tc"' + (x.role === 'tc' ? ' selected' : '') + '>Coordinator</option></select>' +
               '<select class="input sv-sel" data-jrole="' + esc(x.userId) + '" aria-label="Job role for ' + esc(x.name) + '">' + jobOpts(x) + '</select>'
@@ -1724,6 +1879,7 @@
       svPicker('svMPick', function (p) { mP = p; }); svPicker('svHPick', function (p) { hP = p; });
       $('svMGo').onclick = function () { if (!mP) { toast('Find the person first.'); return; } svTry('POST', path + '/members', { userId: mP.userId }, function () { again(mP.name + ' added. Now choose their team role and job role.'); }); };
       app.querySelectorAll('[data-trole]').forEach(function (c) { c.onchange = function () { svTry('PATCH', mpath(c.dataset.trole), { role: c.value }, function () { again(c.value === 'tc' ? 'Now a coordinator.' : 'Now a member.'); }, function () { again(); }); }; });
+      app.querySelectorAll('[data-start]').forEach(function (c) { c.onchange = function () { if (c.value) svTry('PATCH', mpath(c.dataset.start), { startDate: c.value }, function () { again('Start date saved.'); }, function () { again(); }); }; });
       app.querySelectorAll('[data-jrole]').forEach(function (c) { c.onchange = function () { svTry('PATCH', mpath(c.dataset.jrole), { roleName: c.value }, function () { again('Saved.'); }, function () { again(); }); }; });
       $('svHGo').onclick = function () { if (!hP) { toast('Find the person first.'); return; } svTry('POST', path + '/helpers', { userId: hP.userId, until: $('svHU').value }, function () { again('Added as a helper.'); }); };
       app.querySelectorAll('[data-rd]').forEach(function (c) { c.onchange = function () { var o = {}; o[c.value] = c.checked; S.api('PATCH', mpath(c.dataset.rd), { ready: o }).then(function () { again(); }).catch(err); }; });

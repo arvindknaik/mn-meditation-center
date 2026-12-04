@@ -185,3 +185,7 @@ html.mc-desktop .nl-preview { position: sticky; top: 12px; max-height: calc(100v
 .sv-tr { margin: 4px 0; }
 .sv-tr .sv-trn { flex: 1; min-width: 160px; }
 .sv-sel { width: auto; min-width: 0; padding: 6px 10px; font-size: .9rem; height: auto; }
+.sv-start { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; }
+.sv-start .input { padding: 3px 8px; }
+.sv-addmail { margin-top: 4px; }
+.sv-new .pic-row .input { flex: 1; min-width: 140px; }
