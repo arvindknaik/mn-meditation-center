@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.28-b1 | 2026-12-04 | b0aaf75 | 65/65 | Add people by email, welcome page and email, primary culture, accepting seva roles; public program pages with RSVP and check-in by email; Visit Meditation Center link; ✓ Saved on RSVP |
 | v0.27-b6 | 2026-12-01 | 1fb6799 | 61/61 | Seva: add people then pick roles, coordinator-only job roles, tasks assigned in the portal; duplicate an event |
 | v0.27-b5 | 2026-12-01 | e1501ba | 61/61 | Seva: delete a team once nobody is on it |
 | v0.27-b4 | 2026-12-01 | ece3bf9 | 61/61 | Seva set-up in the admin site: teams, trainings, job roles, coordinators, typical tasks; simpler Seva Portal |

@@ -1,12 +1,12 @@
-# Test report — v0.27-b6 — ✅ passed
+# Test report — v0.28-b1 — ✅ passed
 
-Dec 1, 2026, 10:31 PM · commit 1fb6799 · suites: unit, api, e2e
+Dec 4, 2026, 2:57 AM · commit b0aaf75 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 24 | 0 | 4 s |
-| api | 20 | 0 | 53 s |
-| e2e | 17 | 0 | 151 s |
+| unit | 24 | 0 | 7 s |
+| api | 22 | 0 | 49 s |
+| e2e | 19 | 0 | 174 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -18,7 +18,8 @@ Dec 1, 2026, 10:31 PM · commit 1fb6799 · suites: unit, api, e2e
 | library | 12 | 0 |
 | newsletter | 3 | 0 |
 | other | 2 | 0 |
-| people | 1 | 0 |
+| people | 3 | 0 |
+| public | 2 | 0 |
 | release | 6 | 0 |
 | seva | 2 | 0 |
 | site | 5 | 0 |
@@ -73,6 +74,8 @@ Dec 1, 2026, 10:31 PM · commit 1fb6799 · suites: unit, api, e2e
 - ✅ [newsletter] v0.24: comms role, quotes, news with photo consent, weekly drafts in two versions, publish and archive (api)
 - ✅ [newsletter] v0.24b: Copilot section, banner, tip of the day, testimonials, the news archive in the database (api)
 - ✅ [people] v0.25: admins can download everyone as CSV; others can’t (api)
+- ✅ [people] v0.27: add people by email before they sign in; status, culture and seva carry over; merge two people; accept a seva role (api)
+- ✅ [public] v0.28: public event pages — public programs only, RSVP and check-in with an email, nothing shown back (api)
 - ✅ [seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helper only, initiate-only teams); coordinators; roles; trainings; task templates (api)
 - ✅ [test-as] v0.27: local and test only; each role is a real test account with that role (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
@@ -92,7 +95,9 @@ Dec 1, 2026, 10:31 PM · commit 1fb6799 · suites: unit, api, e2e
 - ✅ [challenges] "Create your own" uses the same kind of sheet (Amrit Vela) (e2e)
 - ✅ [newsletter] comms team: make drafts, write a note, publish; readers see it on sosmn.org and in Copilot (e2e)
 - ✅ [seva] Seva Coordinator sets up a team in admin; the team coordinator ticks trainings in the portal (e2e)
+- ✅ [people] admin adds someone by email and puts them on a team; they sign in at /welcome, add their culture and accept the seva role (e2e)
+- ✅ [public] public calendar and program page: thin header, no sign-in or counts; RSVP with an email (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (27 files, kept on this computer).
+Screenshots: reports/artifacts/ (32 files, kept on this computer).
