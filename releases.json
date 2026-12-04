@@ -1,6 +1,93 @@
 {
   "releases": [
     {
+      "version": "0.28.0",
+      "date": "2026-12-04",
+      "summary": "Welcoming satsang members to sosmn.org (people added by email, a welcome page, accepting seva roles) and public program pages to share without sign-in.",
+      "highlights": [
+        "New welcome page (sosmn.org/welcome): sign in once to check your details and see your seva teams.",
+        "Accept your seva role in the Seva Portal after reading the role, trainings and start date.",
+        "Public program pages to share on other sites: RSVP and check in with just your email."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "Welcome page at sosmn.org/welcome for satsang members, initiates and sevadars signing in for the first time: your details, your seva teams to accept, and where to go next.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Your details now include your primary culture (English, Indian, Spanish or Other; optional).",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Accept your seva role: the team and job role descriptions, required trainings and start date, then \"I've read this and accept\". Team coordinators see who hasn't accepted yet.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Public program pages for sharing on other sites: sosmn.org/public/calendar/ (upcoming public programs as a list) and each program's page. A thin header with no menu, no sign-in and no counts. People RSVP with their name and email (phone and ZIP optional) and check in with their email and the code shown at the venue. Search engines are asked not to list these pages.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "\"Copy public link\" on each public event. RSVPs and check-ins from the public pages are marked \"public page\". They add people as \"Never signed in\", who get everything when they sign in with that email; the public pages never change the details of someone who has signed in.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "People → Add people: add people by email before they sign in (one, or a pasted list: name, email, status, culture, team, job role). They show as \"Never signed in\" (with a filter) until they sign in with that email; then their status, culture and seva teams are already there.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Merge two people: when someone added by email signs in with another email, merge the entry into the account they use.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Invite → Welcome satsang members: the welcome email (HTML for iContact), a WhatsApp message and a sign-in poster with a QR code.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Seva: a start date for each member (past or future), \"Accepted\" / \"Not accepted yet\" and \"Never signed in\" tags, and add someone by email right from the team page.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Home page: \"Visit Meditation Center\" with the address and a clear link to directions and contacts.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Event page: \"✓ Saved\" now shows next to \"Will you join?\" once you've answered.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Primary culture on each person's page and in the CSV download, with their status.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Activity shows people added and merged, welcome messages, and seva task changes.",
+          "audience": "admin"
+        },
+        {
+          "type": "fixed",
+          "text": "A page that was still loading could draw over the page you had moved to.",
+          "audience": "admin"
+        },
+        {
+          "type": "fixed",
+          "text": "Admins open on Events again (not Seva) after signing in.",
+          "audience": "admin"
+        }
+      ]
+    },
+    {
       "version": "0.27.0",
       "date": "2026-12-01",
       "summary": "The Seva Portal at sosmn.org/seva, with seva set-up in the admin site: teams, job roles, trainings and typical tasks.",
