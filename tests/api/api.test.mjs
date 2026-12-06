@@ -374,6 +374,64 @@ test('[people] v0.27: add people by email before they sign in; status, culture a
   assert.ok(log.includes('people_add') && log.includes('people_merge'), 'recorded in Activity');
 });
 
+test('[people] v0.29: the People list sorts (newest first by default) and comes in pages; newsletter center text updated', async () => {
+  const all = await c.call('GET', '/api/admin/users?q=&sort=new&page=1&per=10', owner);
+  assert.ok(all.total >= 10, 'a total for the pages'); assert.equal(all.users.length, 10); assert.equal(all.page, 1); assert.equal(all.per, 10);
+  for (let k = 1; k < all.users.length; k++) assert.ok(all.users[k - 1].createdAt >= all.users[k].createdAt, 'newest first');
+  const p2 = await c.call('GET', '/api/admin/users?q=&sort=new&page=2&per=10', owner);
+  assert.ok(!p2.users.some((x) => all.users.some((y) => y.userId === x.userId)), 'page 2 has different people');
+  const old = await c.call('GET', '/api/admin/users?q=&sort=old&page=1&per=10', owner);
+  assert.ok(old.users[0].createdAt <= old.users[old.users.length - 1].createdAt, 'oldest first');
+  const byName = await c.call('GET', '/api/admin/users?q=&sort=name&page=1&per=10', owner);
+  const names = byName.users.map((x) => (x.name || '').toLowerCase()); assert.deepEqual(names, [...names].sort());
+  assert.equal((await c.call('GET', '/api/admin/users?q=kim', owner)).total, undefined, 'people pickers elsewhere are unchanged');
+  // v0.29: filter by stage; every row carries its stage
+  const everyone = await c.call('GET', '/api/admin/users?q=&sort=name&page=1&per=200', owner);
+  assert.ok(everyone.users.every((x) => ['potential', 'new', 'seeker', 'satsangi', 'initiate'].includes(x.stage)), 'each row has a stage');
+  const counts = (await c.call('GET', '/api/admin/journey', owner)).counts;
+  let sum = 0;
+  for (const st of ['potential', 'new', 'seeker', 'satsangi', 'initiate']) {
+    const f = await c.call('GET', '/api/admin/users?q=&sort=name&page=1&per=200&stage=' + st, owner);
+    assert.ok(f.users.every((x) => x.stage === st), 'only ' + st); sum += f.total;
+    assert.equal(f.total, counts[st], st + ': same number as the Journey tab');
+  }
+  assert.equal(sum, everyone.total, 'the stages add up to everyone');
+  const intro = (await c.call('GET', '/api/admin/newsletter-intros', owner)).intros.find((x) => x.key === 'center');
+  assert.match(intro.body, /Columbia Heights[\s\S]*Central Avenue/);
+});
+
+test('[session] v0.29: the center team stays signed in while active (4 hours without use, 7 days at most); others get 30 days', async () => {
+  const start = (email) => c.call('POST', '/api/session', null, { provider: 'dev', email, name: email.split('@')[0] });
+  const H = 3600000, D = 86400000, t = Date.now();
+  for (const email of ['owner@example.com', 'host@example.com', 'comms@example.com', 'lena@example.com']) {
+    const j = await start(email);
+    assert.equal(j.renew, true, email + ' is on the center team');
+    assert.ok(j.exp > t + 3.9 * H && j.exp < t + 4.1 * H, email + ': 4 hours'); assert.ok(j.maxAt > t + 6.9 * D && j.maxAt < t + 7.1 * D);
+    const r = await c.call('POST', '/api/session/renew', j.token);
+    assert.equal(r.renew, true); assert.ok(r.token && r.exp >= j.exp); assert.equal(r.maxAt, j.maxAt, 'the 7 days count from signing in');
+    assert.equal((await c.call('GET', '/api/me', r.token)).user.email, email, 'the renewed session works');
+  }
+  const seeker = await start('mark@example.com');
+  assert.equal(seeker.renew, undefined); assert.ok(seeker.exp > t + 29 * D, 'everyone else: 30 days');
+  assert.equal((await c.call('POST', '/api/session/renew', seeker.token)).renew, false);
+  assert.equal((await c.call('POST', '/api/session/renew', null)).status, 401);
+});
+
+test('[checkin] v0.28: walk-ins checked in by the center team with an email, without an RSVP; admins any time after, hosts up to 14 days', async () => {
+  const host = await c.login('host@example.com', 'Host Test'), D = 86400000, H = 3600000;
+  const mk = async (title, ago) => (await c.call('POST', '/api/admin/events', owner, { title, format: 'in_person', access: 'public', kind: 'satsang', startsAt: Date.now() - ago, endsAt: Date.now() - ago + H, timezone: 'America/Chicago' })).event;
+  const old = await mk('Satsang 20 days ago (test)', 20 * D), recent = await mk('Satsang 3 days ago (test)', 3 * D);
+  assert.ok(old && recent, 'past events can be entered');
+  // A walk-in with no RSVP, by email: added as "Never signed in", checked in, no RSVP made up
+  assert.equal((await c.call('POST', '/api/admin/events/' + old.id + '/checkin', owner, { email: 'walkin.one@example.com', name: 'Walk In' })).ok, true, 'admins: any time after');
+  const a = (await c.call('GET', '/api/admin/events/' + old.id + '/attendees', owner)).attendees.find((x) => x.email === 'walkin.one@example.com');
+  assert.ok(a.checkedInAt); assert.equal(a.provider, 'manual');
+  assert.match((await c.call('POST', '/api/admin/events/' + old.id + '/checkin', host, { email: 'walkin.two@example.com', name: 'Walk Two' })).error, /14 days/, 'hosts: up to 14 days');
+  assert.equal((await c.call('POST', '/api/admin/events/' + recent.id + '/checkin', host, { email: 'walkin.two@example.com', name: 'Walk Two' })).ok, true);
+  // Someone already known, found by search, with no RSVP
+  assert.equal((await c.call('POST', '/api/admin/events/' + recent.id + '/checkin?user=' + encodeURIComponent('dev:kim@example.com'), owner, {})).ok, true);
+});
+
 test('[public] v0.28: public event pages — public programs only, RSVP and check-in with an email, nothing shown back', async () => {
   const H = 3600000, st = Date.now() + 30 * 60000;
   const pub = (await c.call('POST', '/api/admin/events', owner, { title: 'Public Intro (test)', format: 'in_person', access: 'public', kind: 'intro', startsAt: st, endsAt: st + H, timezone: 'America/Chicago' })).event;

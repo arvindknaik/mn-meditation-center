@@ -470,6 +470,9 @@ test('[people] admin adds someone by email and puts them on a team; they sign in
     await a.p.selectOption('#apS', 'satsangi'); await a.p.selectOption('#apC', 'indian'); await a.p.click('#apGo');
     await a.p.waitForFunction(() => /1 added/.test(document.getElementById('apOut')?.textContent || ''), null, { timeout: 15000 });
     await a.p.click('[data-close]');
+    await a.p.waitForSelector('#pList .ag-line', { timeout: 15000 });
+    assert.match(await a.p.textContent('#pList'), /people[\s\S]*First signed in/, 'newest first, with when they first signed in');
+    await shot(a.p, 'admin-people-desktop');
     await a.p.check('#pNever');
     await a.p.waitForFunction(() => /Neha Welcome[\s\S]*Never signed in/.test(document.getElementById('pList')?.textContent || ''), null, { timeout: 15000 });
     // On a team, with a job role, before she ever signs in
@@ -532,4 +535,45 @@ test('[public] public calendar and program page: thin header, no sign-in or coun
     await shot(b.p, 'public-event-phone');
     assert.deepEqual(b.errors, []);
   } catch (e) { await shot(b.p, 'FAILED-public').catch(() => {}); throw e; } finally { await b.ctx.close(); }
+});
+
+test('[checkin] an admin checks in walk-ins (no RSVP) days after the event: found by search, or added by email', async () => {
+  const a = await page(DESKTOP);
+  try {
+    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
+    await a.p.waitForSelector('#admNav a', { timeout: 15000 });
+    await a.p.goto(ADMIN + '/#event/seed-18');   // a satsang 24 days ago
+    await a.p.waitForSelector('[data-sub="checkin"]', { timeout: 15000 }); await a.p.click('[data-sub="checkin"]');
+    await a.p.waitForSelector('#ckWalk', { timeout: 15000 });
+    await a.p.click('#ckWalk summary'); await a.p.fill('#wkFind', 'mark');
+    await a.p.click('#wkFound [data-wk]');
+    await a.p.waitForFunction(() => /Mark Test[\s\S]*checked in later/.test(document.getElementById('subBody')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.click('[data-sub="checkin"]'); await a.p.waitForSelector('#ckWalk', { timeout: 15000 });
+    await a.p.click('#ckWalk summary'); await a.p.fill('#wkName', 'Gail Walkin'); await a.p.fill('#wkEmail', 'gail.walkin@example.com'); await a.p.click('#wkNew button[type="submit"]');
+    await a.p.waitForFunction(() => /Gail Walkin[\s\S]*checked in later/.test(document.getElementById('subBody')?.textContent || ''), null, { timeout: 15000 });
+    await shot(a.p, 'admin-checkin-walkins-desktop');
+    assert.deepEqual(a.errors, []);
+  } catch (e) { await shot(a.p, 'FAILED-checkin-walkins').catch(() => {}); throw e; } finally { await a.ctx.close(); }
+});
+
+test('[session] admin: "You’ll be signed out in 10 min" with Stay signed in; activity keeps the session open', async () => {
+  const a = await page(DESKTOP);
+  try {
+    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
+    await a.p.waitForSelector('#admNav a', { timeout: 15000 });
+    // Pretend the session has 5 minutes left
+    await a.p.evaluate(() => { const k = 'meditation-copilot:events-session', s = JSON.parse(localStorage.getItem(k)); s.exp = Date.now() + 5 * 60000; s.renewedAt = Date.now(); localStorage.setItem(k, JSON.stringify(s)); });
+    await a.p.reload({ waitUntil: 'networkidle' }); await a.p.waitForSelector('#admNav a', { timeout: 15000 });
+    await a.p.evaluate(() => window.SOS.checkSessionWarning());
+    await a.p.waitForSelector('.session-warn button', { timeout: 5000 });
+    assert.match(await a.p.textContent('.session-warn'), /signed out in [45] min/);
+    await shot(a.p, 'admin-session-warning-desktop');
+    await a.p.click('.session-warn button');
+    await a.p.waitForFunction(() => !document.querySelector('.session-warn'), null, { timeout: 10000 });
+    const left = await a.p.evaluate(() => JSON.parse(localStorage.getItem('meditation-copilot:events-session')).exp - Date.now());
+    assert.ok(left > 3.5 * 3600000, 'renewed for 4 hours');
+    assert.deepEqual(a.errors, []);
+  } catch (e) { await shot(a.p, 'FAILED-session').catch(() => {}); throw e; } finally { await a.ctx.close(); }
 });

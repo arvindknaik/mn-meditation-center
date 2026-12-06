@@ -187,7 +187,7 @@ function buildAbout() {
   const about = fs.readFileSync(path.join(ROOT, 'content/pages/about.html'), 'utf8');
   const body = `<div class="wrap narrow">
   <article class="post">
-    <header><h1>About the Meditation Center</h1></header>
+    <header><h1>About us</h1></header>
     <div class="prose">${about}</div>
   </article>
 </div>`;

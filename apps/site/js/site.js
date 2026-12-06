@@ -585,6 +585,44 @@
   document.querySelectorAll('[data-nav="' + page + '"]').forEach(function (a) { a.setAttribute('aria-current', 'page'); });
   if (page === 'newsletter-archive') document.querySelectorAll('[data-nav="newsletter"]').forEach(function (a) { a.setAttribute('aria-current', 'page'); });
   if (page === 'event') document.querySelectorAll('[data-nav="calendar"]').forEach(function (a) { a.setAttribute('aria-current', 'page'); });
+  // Slideshows (About us → Life at the center): photos listed in a JSON file [{src, alt, caption}]. Swipe, arrows, dots;
+  // turns by itself every 6 seconds unless the visitor prefers less motion or is looking at a photo (pause on hover / focus).
+  function slideshow(el, photos) {
+    var album = el.dataset.album, i = 0, timer = null, calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!photos.length) {
+      el.innerHTML = album ? '<a class="card learn" href="' + esc(album) + '" target="_blank" rel="noopener"><b>📷 Photos from the center</b><span>See our photo album ↗</span></a>' : '';
+      return;
+    }
+    el.innerHTML = '<div class="ss-frame" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Photos from the center">' + photos.map(function (p, k) {
+      return '<figure class="ss-slide' + (k ? '' : ' on') + '" aria-hidden="' + (k ? 'true' : 'false') + '"><img src="' + esc(p.src) + '" alt="' + esc(p.alt || '') + '"' + (k > 1 ? ' loading="lazy"' : '') + '>' +
+        (p.caption ? '<figcaption>' + esc(p.caption) + '</figcaption>' : '') + '</figure>';
+    }).join('') +
+      '<button type="button" class="ss-nav ss-prev" aria-label="Previous photo">‹</button><button type="button" class="ss-nav ss-next" aria-label="Next photo">›</button></div>' +
+      '<div class="ss-dots">' + photos.map(function (p, k) { return '<button type="button" class="ss-dot' + (k ? '' : ' on') + '" aria-label="Photo ' + (k + 1) + ' of ' + photos.length + '"></button>'; }).join('') + '</div>' +
+      (album ? '<p class="small"><a href="' + esc(album) + '" target="_blank" rel="noopener">See the whole album ↗</a></p>' : '');
+    var slides = el.querySelectorAll('.ss-slide'), dots = el.querySelectorAll('.ss-dot'), frame = el.querySelector('.ss-frame');
+    var go = function (n) {
+      i = (n + photos.length) % photos.length;
+      slides.forEach(function (s, k) { s.classList.toggle('on', k === i); s.setAttribute('aria-hidden', k === i ? 'false' : 'true'); });
+      dots.forEach(function (d, k) { d.classList.toggle('on', k === i); });
+    };
+    var play = function () { stop(); if (!calm && photos.length > 1) timer = setInterval(function () { go(i + 1); }, 6000); };
+    var stop = function () { clearInterval(timer); timer = null; };
+    el.querySelector('.ss-prev').onclick = function () { go(i - 1); play(); };
+    el.querySelector('.ss-next').onclick = function () { go(i + 1); play(); };
+    dots.forEach(function (d, k) { d.onclick = function () { go(k); play(); }; });
+    frame.addEventListener('keydown', function (e) { if (e.key === 'ArrowLeft') { go(i - 1); play(); } if (e.key === 'ArrowRight') { go(i + 1); play(); } });
+    var x0 = null;
+    frame.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+    frame.addEventListener('touchend', function (e) { if (x0 === null) return; var dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) { go(i + (dx < 0 ? 1 : -1)); play(); } x0 = null; });
+    ['mouseenter', 'focusin'].forEach(function (ev) { el.addEventListener(ev, stop); });
+    ['mouseleave', 'focusout'].forEach(function (ev) { el.addEventListener(ev, play); });
+    play();
+  }
+  window.SOS_SLIDESHOW = slideshow;
+  document.querySelectorAll('.slideshow[data-photos]').forEach(function (el) {
+    fetch(el.dataset.photos, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; }).then(function (l) { slideshow(el, Array.isArray(l) ? l : []); });
+  });
   layoutSwitch();
   paintAccount();
   S.handleRedirect().catch(function (x) { toast(x.message, 5000); }).then(function (signedIn) {

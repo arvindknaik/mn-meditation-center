@@ -189,3 +189,7 @@ html.mc-desktop .nl-preview { position: sticky; top: 12px; max-height: calc(100v
 .sv-start .input { padding: 3px 8px; }
 .sv-addmail { margin-top: 4px; }
 .sv-new .pic-row .input { flex: 1; min-width: 140px; }
+/* People list: name and tags on one line; pages */
+.ag-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ag-line .tag { margin: 0; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }

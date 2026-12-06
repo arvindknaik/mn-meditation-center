@@ -23,10 +23,12 @@ export const DEFAULT_INTROS = [
   { key: 'master', title: 'Sant Rajinder Singh Ji Maharaj', image: '/img/nl/sant-rajinder-singh.jpg', imageAlt: 'Sant Rajinder Singh Ji Maharaj',
     body: 'Sant Rajinder Singh Ji Maharaj is the spiritual head of Science of Spirituality. Through talks, books and meditation programs around the world, he shows how anyone can find peace and happiness within through meditation.',
     link: 'https://www.sos.org/sant-rajinder-singh', linkText: 'About Sant Rajinder Singh Ji' },
-  { key: 'center', title: 'The Minneapolis Meditation Center', image: '/img/center-front-800.jpg', imageAlt: 'The Minneapolis Meditation Center',
-    body: 'Our center in Columbia Heights is run by volunteers. Everyone is welcome at our meditation programs, talks and family events, and all of them are free.',
-    link: '/about/', linkText: 'Visit us' }
+  { key: 'center', title: 'The Minneapolis Meditation Center', image: '/img/center-front-800.jpg', imageAlt: 'The Science of Spirituality Meditation Center building in Columbia Heights',
+    body: 'Just north of downtown Minneapolis, in the welcoming, multicultural city of Columbia Heights, our center is a spiritual home for people of every background, faith and culture. It has a peaceful meditation hall, a dining hall where the community shares meals and fellowship, and ample free parking: a family-friendly place for children, teens and parents. Buses, shops and restaurants on Central Avenue are half a block away. The center is run by volunteers, and all programs are free.',
+    link: '/about/', linkText: 'About the center and directions' }
 ];
+// The center's earlier text (v0.24–v0.28): if an editor saved the introductions without changing it, the new text is used instead
+const OLD_CENTER_BODY = 'Our center in Columbia Heights is run by volunteers. Everyone is welcome at our meditation programs, talks and family events, and all of them are free.';
 
 /* ---------- dates (center time) ---------- */
 const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -147,7 +149,13 @@ export async function banner(db) {
 }
 export async function intros(db) {
   const r = await db.prepare("SELECT value FROM settings WHERE center_id = 'mpls' AND key = 'newsletterIntros'").first().catch(() => null);
-  try { const v = r && JSON.parse(r.value); if (Array.isArray(v) && v.length) return v; } catch { /* default */ }
+  try {
+    const v = r && JSON.parse(r.value);
+    if (Array.isArray(v) && v.length) {
+      const nu = DEFAULT_INTROS.find((x) => x.key === 'center');
+      return v.map((x) => x.key === 'center' && x.body === OLD_CENTER_BODY ? { ...x, body: nu.body, imageAlt: nu.imageAlt, linkText: x.linkText === 'Visit us' ? nu.linkText : x.linkText } : x);
+    }
+  } catch { /* default */ }
   return DEFAULT_INTROS;
 }
 export async function resolve(db, plan, version, week, h) {

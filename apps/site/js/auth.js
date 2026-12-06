@@ -45,7 +45,8 @@
 
   function startSession(provider, payload) {
     return api('POST', '/api/session', Object.assign({ provider: provider }, payload)).then(function (j) {
-      session = { token: j.token, user: j.user, contact: j.contact || null, exp: j.exp ? j.exp - 60000 : Date.now() + 29 * 86400000, provider: provider };
+      session = { token: j.token, user: j.user, contact: j.contact || null, exp: j.exp ? j.exp - 60000 : Date.now() + 29 * 86400000, provider: provider,
+        renew: !!j.renew, maxAt: j.maxAt || null, renewedAt: Date.now() };
       set(SESSION_KEY, session); changed();
       return session;
     });
@@ -124,7 +125,49 @@
       }).then(function () { if (back.split(/[?#]/)[0] !== here) location.replace(back); return true; });
   }
 
-  function signOut() { session = null; del(SESSION_KEY); changed(); }
+  function signOut() { session = null; del(SESSION_KEY); changed(); hideWarn(); }
+
+  /* ---- The center team (admins, hosts, Comms Admins, Seva Coordinators): the session stays open while they use the site.
+     It renews on activity (clicks, typing, scrolling; at most every 10 minutes), ends after 4 hours without use and after
+     7 days at most. 10 minutes before it ends, a note offers "Stay signed in". ---- */
+  var WARN_MS = 10 * 60000, warnEl = null, renewing = null;
+  function renew() {
+    if (!valid() || !session.renew) return Promise.resolve();
+    if (renewing) return renewing;
+    renewing = api('POST', '/api/session/renew').then(function (j) {
+      renewing = null;
+      if (!j.token || !session) return;
+      session.token = j.token; session.exp = j.exp - 60000; session.maxAt = j.maxAt || session.maxAt; session.renewedAt = Date.now();
+      set(SESSION_KEY, session); hideWarn();
+    }, function () { renewing = null; });
+    return renewing;
+  }
+  function active() { if (valid() && session.renew && Date.now() - (session.renewedAt || 0) > 10 * 60000) renew(); }
+  ['click', 'keydown', 'scroll', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, active, { passive: true, capture: true }); });
+  function hideWarn() { if (warnEl) { warnEl.remove(); warnEl = null; } }
+  function checkWarn() {
+    if (!session || !session.renew) return hideWarn();
+    if (!valid()) { hideWarn(); session = null; del(SESSION_KEY); changed(); return; }   // it ran out
+    var left = session.exp - Date.now(), atMax = session.maxAt && session.maxAt - Date.now() <= left + 60000;
+    if (left > WARN_MS) return hideWarn();
+    var mins = Math.max(1, Math.round(left / 60000));
+    if (!warnEl) {
+      warnEl = document.createElement('div'); warnEl.className = 'session-warn'; warnEl.setAttribute('role', 'alert');
+      document.body.appendChild(warnEl);
+    }
+    warnEl.innerHTML = '<span>' + (atMax ? 'For your security, you’ll be signed out in ' + mins + ' min (7 days since you signed in). Please save your work and sign in again.'
+      : 'You’ll be signed out in ' + mins + ' min because you haven’t used the site for a while.') + '</span>' +
+      (atMax ? '' : '<button type="button" class="btn btn-primary btn-sm">Stay signed in</button>');
+    var b = warnEl.querySelector('button'); if (b) b.onclick = function () { b.disabled = true; renew(); };
+  }
+  setInterval(checkWarn, 30000);
+  // Another tab renewed or signed out: pick it up
+  window.addEventListener('storage', function (e) {
+    if (e.key !== SESSION_KEY) return;
+    var was = valid() && session.user && session.user.id;
+    session = get(SESSION_KEY, null); checkWarn();
+    if (was !== (valid() && session.user && session.user.id)) changed();   // only when they signed in or out, not on a renewal
+  });
   function refreshMe() {
     if (!valid()) return Promise.resolve(null);
     return api('GET', '/api/me').then(function (j) { session.user = j.user; if (j.contact) session.contact = j.contact; set(SESSION_KEY, session); changed(); return session; });
@@ -141,7 +184,7 @@
     // Local development only: the local server accepts a test sign-in with any email (DEV_LOGIN in api/.dev.vars)
     isLocal: /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(CFG.apiBase),
     signInTest: function (email, name) { return startSession('dev', { email: email, name: name }); },
-    handleRedirect: handleRedirect, signOut: signOut, refreshMe: refreshMe, saveContact: saveContact,
+    handleRedirect: handleRedirect, signOut: signOut, renewSession: renew, checkSessionWarning: checkWarn, refreshMe: refreshMe, saveContact: saveContact,
     onChange: function (f) { listeners.push(f); }, store: { get: get, set: set, del: del },
     esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   };

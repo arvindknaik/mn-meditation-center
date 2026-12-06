@@ -26,7 +26,13 @@ const TEST_ROLES = [
   { key: 'tc', label: 'Team Coordinator' }, { key: 'seva', label: 'Seva Coordinator' }, { key: 'comms', label: 'Comms Admin' }, { key: 'super', label: 'Super Admin' }];
 const TEST_PERSONA_OWNER = 'test-super@example.test';
 const testRolesOn = (env) => env.DEV_LOGIN === 'true' || env.TEST_ROLES === 'on';
-const STAFF_SESSION_HOURS = 12;   // admins and hosts sign in again after 12 hours
+// The center team (Super Admin, admins, hosts, Comms Admins, Seva Coordinators): a session stays open while they use it,
+// ends after 4 hours without use, and after 7 days at most. Everyone else: 30 days.
+const TEAM_IDLE_MS = 4 * 3600000, TEAM_MAX_MS = 7 * 86400000;
+async function isTeam(env, email, role) {
+  if ([...STAFF_ROLES, 'comms'].includes(role)) return true;
+  return !!(await env.DB.prepare('SELECT 1 FROM seva_coordinators WHERE lower(email) = ?1').bind(String(email || '').toLowerCase()).first());
+}
 const MS_ISSUER = 'https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0'; // personal accounts
 const MIN = 60000;
 
@@ -707,12 +713,20 @@ async function handle(request, env) {
     // (RSVPs, check-ins, status, culture, seva teams and tasks), so they arrive with it all in place
     const manual = 'manual:' + u.email;
     if (u.id !== manual && await db.prepare('SELECT 1 FROM users WHERE id = ?1').bind(manual).first()) await mergeUser(db, manual, u.id);
-    const role = await roleOf(env, u.email);
-    const exp = t + (STAFF_ROLES.includes(role) ? STAFF_SESSION_HOURS * 3600000 : SESSION_DAYS * 86400000);
-    const token = await signSession(env, { uid: u.id, email: u.email, name: u.name, exp });
+    const role = await roleOf(env, u.email), team = await isTeam(env, u.email, role);
+    const exp = t + (team ? TEAM_IDLE_MS : SESSION_DAYS * 86400000);
+    const token = await signSession(env, team ? { uid: u.id, email: u.email, name: u.name, exp, iat: t, team: 1 } : { uid: u.id, email: u.email, name: u.name, exp });
     const row = await db.prepare('SELECT * FROM users WHERE id = ?1').bind(u.id).first();
     if (role) await logAdmin(env, { uid: u.id, email: u.email }, 'sign_in', role);
-    return J({ token, exp, user: await meOf({ uid: u.id, email: u.email, name: u.name }, row, env), contact: contactOf(row) });
+    return J({ token, exp, renew: team || undefined, maxAt: team ? t + TEAM_MAX_MS : undefined, user: await meOf({ uid: u.id, email: u.email, name: u.name }, row, env), contact: contactOf(row) });
+  }
+  // The center team: keep the session open while they're using the site (4 hours more each time, up to 7 days from signing in)
+  if (path === '/api/session/renew' && request.method === 'POST') {
+    const s = await requireUser(request, env), t = now();
+    if (!s.team || !(await isTeam(env, s.email, await roleOf(env, s.email)))) return J({ renew: false });   // no longer on the center team: the session just runs out
+    if (t - s.iat >= TEAM_MAX_MS) throw new HttpError(401, 'For your security, please sign in again (it’s been 7 days).');
+    const exp = Math.min(t + TEAM_IDLE_MS, s.iat + TEAM_MAX_MS);
+    return J({ token: await signSession(env, { uid: s.uid, email: s.email, name: s.name, exp, iat: s.iat, team: 1 }), exp, maxAt: s.iat + TEAM_MAX_MS, renew: true });
   }
 
   if (path === '/api/me' && request.method === 'GET') {
@@ -1406,9 +1420,10 @@ async function handle(request, env) {
       await db.prepare('DELETE FROM checkins WHERE event_id = ?1 AND user_id = ?2').bind(m[1], userId).run();
     } else {
       let hb = {}; try { hb = await request.json(); } catch {}
-      const [a, z] = hostWindowFor(ev), t = now();
-      if (t < a) throw bad('Admins can check people in from the start of the event day.');
-      if (t > z) throw bad('Check-in for this event closed at the end of the day after the event.');
+      // From the start of the event day. Hosts: until 14 days after the event day; admins: any time after (to record attendance late)
+      const [a] = hostWindowFor(ev), t = now(), z = s.role === 'host' ? centerDayStart(ev.ends_at) + 15 * 86400000 : Infinity;
+      if (t < a) throw bad('People can be checked in from the start of the event day.');
+      if (t > z) throw bad('Hosts can check people in until 14 days after the event. Please ask an admin.');
       if (!userId && hb.email) userId = await personByEmail(db, hb.email, hb.name, hb.phone);
       const u = await db.prepare('SELECT id FROM users WHERE id = ?1').bind(userId).first();
       if (!u) throw new HttpError(404, 'Person not found');
@@ -1422,14 +1437,29 @@ async function handle(request, env) {
   if (path === '/api/admin/users' && request.method === 'GET') {
     const sSt = await requireRole(request, env, [...STAFF_ROLES, ...COMMS_ROLES], 'Center team only');
     const q = '%' + (url.searchParams.get('q') || '').trim().toLowerCase() + '%', never = url.searchParams.get('never') === '1';
+    // People tab (v0.29): sort and pages. Without "sort" (people pickers elsewhere): by name, the first 30.
+    const SORTS = { new: 'u.created_at DESC', old: 'u.created_at ASC', name: 'u.name COLLATE NOCASE', seen: 'COALESCE(u.last_seen_at, 0) DESC' };
+    const sortKey = url.searchParams.get('sort'), paged = !!SORTS[sortKey];
+    const per = paged ? Math.max(10, Math.min(200, Number(url.searchParams.get('per')) || 50)) : (never ? 500 : 30);
+    const page = paged ? Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1)) : 1;
+    // Stage, worked out in the database the same way as calcStage (+ a hand-set New / Seeker; stages only move up)
+    const STAGE_SQL = `MAX(CASE WHEN u.category = 'initiate' THEN 4 WHEN u.category = 'friend' THEN 3
+        WHEN EXISTS (SELECT 1 FROM checkins c WHERE c.user_id = u.id) THEN 2
+        WHEN EXISTS (SELECT 1 FROM rsvps r WHERE r.user_id = u.id AND r.status IN ('going', 'maybe')) THEN 1 ELSE 0 END,
+      CASE u.journey_level WHEN 'seeker' THEN 2 WHEN 'new' THEN 1 ELSE 0 END)`;
+    const stageIx = paged ? STAGES.indexOf(url.searchParams.get('stage') || '') : -1;
+    const where = `(lower(u.name) LIKE ?1 OR lower(u.email) LIKE ?1 OR u.phone LIKE ?2) ${never ? "AND u.provider = 'manual'" : ''} ${stageIx >= 0 ? `AND ${STAGE_SQL} = ${stageIx}` : ''}`;
+    const digits = (() => { const d = (url.searchParams.get('q') || '').replace(/\D/g, '').slice(-10); return d.length >= 4 ? '%' + d + '%' : '\u0000'; })();
+    const total = paged ? (await db.prepare(`SELECT COUNT(*) AS n FROM users u WHERE ${where}`).bind(q, digits).first()).n : undefined;
     const rows = await db.prepare(`SELECT u.id AS userId, u.name, u.email, u.phone, u.category, u.blocked_at AS blockedAt, u.block_reason AS blockReason, u.created_at AS createdAt, u.last_seen_at AS lastSeenAt,
-        u.provider, u.culture, u.initiate_confirmed_at AS initiateConfirmedAt,
+        u.provider, u.culture, u.initiate_confirmed_at AS initiateConfirmedAt, ${STAGE_SQL} AS stageIx,
         (SELECT COUNT(*) FROM checkins c WHERE c.user_id = u.id) AS visits,
         (SELECT MAX(checked_in_at) FROM checkins c WHERE c.user_id = u.id) AS lastVisitAt
-      FROM users u WHERE (lower(u.name) LIKE ?1 OR lower(u.email) LIKE ?1 OR u.phone LIKE ?2) ${never ? "AND u.provider = 'manual'" : ''} ORDER BY u.name COLLATE NOCASE LIMIT ${never ? 500 : 30}`)
-      .bind(q, (() => { const d = (url.searchParams.get('q') || '').replace(/\D/g, '').slice(-10); return d.length >= 4 ? '%' + d + '%' : '\u0000'; })()).all();
+      FROM users u WHERE ${where} ORDER BY ${paged ? SORTS[sortKey] + ', u.name COLLATE NOCASE' : 'u.name COLLATE NOCASE'} LIMIT ${per} OFFSET ${(page - 1) * per}`)
+      .bind(q, digits).all();
+    rows.results.forEach((r) => { r.stage = STAGES[r.stageIx] || 'potential'; delete r.stageIx; });
     if (sSt.role === 'host') rows.results.forEach((r) => { r.email = null; r.phone = null; r.blockReason = null; });
-    return J({ users: rows.results });
+    return J({ users: rows.results, total, page: paged ? page : undefined, per: paged ? per : undefined });
   }
 
   // People: download everyone as a spreadsheet (CSV), admins only. Every download is recorded in Activity.

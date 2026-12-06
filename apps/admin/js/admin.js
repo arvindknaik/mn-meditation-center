@@ -259,7 +259,7 @@
 
   function personLine(x, extra) {
     return '<span class="ag-main"><b>' + esc(x.name || x.email || '(no name)') + '</b>' + (x.provider === 'manual' ? ' <span class="tag">added by admin</span>' : '') +
-      ' <span class="tag">' + esc(CATEGORY[x.category] || 'Seeker') + '</span><small>' + extra + (x.email ? '<br>' + esc(x.email) + (x.phone ? ' · ' + esc(phone(x.phone)) : '') : '') + '</small></span>';
+      ' <span class="tag">' + esc(LEVEL[x.stage] || CATEGORY[x.category] || 'Seeker') + '</span><small>' + extra + (x.email ? '<br>' + esc(x.email) + (x.phone ? ' · ' + esc(phone(x.phone)) : '') : '') + '</small></span>';
   }
   function subRsvps() {
     var list = rows.filter(function (x) { return x.rsvp; });
@@ -271,22 +271,29 @@
     }).join('') : '<p class="muted">No RSVPs yet.</p>') + '</div>';
   }
   function subCheckin() {
-    var e = cur, d0 = e.startsAt, open = canHostCheckin(e);
+    var e = cur, d0 = e.startsAt, open = canHostCheckin(e), late = dayStart(e.startsAt) + 48 * 3600000;   // after the day after the event: "added later"
     var list = rows.filter(function (x) { return x.rsvp !== 'no' || x.checkedInAt; }).filter(function (x) {
       return filter === 'all' || (filter === 'in' ? x.checkedInAt : !x.checkedInAt);
     });
     $('subBody').innerHTML = '<div class="card">' +
-      (open ? '' : '<p class="notice">Admins can check people in on the event day and the day after. ' + (Date.now() < d0 ? 'Check-in opens on ' + esc(day(d0)) + '.' : 'Check-in for this event has closed.') + '</p>') +
+      (open ? '' : '<p class="notice">' + (Date.now() < d0 ? 'Check-in opens on ' + esc(day(d0)) + '.' : 'Hosts can check people in until 14 days after the event. Please ask an admin.') + '</p>') +
+      // Walk-ins: anyone, with or without an RSVP, found by name / email / phone, or added by email
+      (open ? '<details class="how ck-walkin" id="ckWalk"><summary><b>+ Check in someone who isn’t listed</b> (no RSVP, walk-in)</summary>' +
+        '<input type="search" class="input" id="wkFind" placeholder="Search name, email or phone" autocomplete="off" style="margin-top:8px"><div id="wkFound"></div>' +
+        '<form id="wkNew" class="ap-form"><p class="small muted">Not found? Add them by email (they show as “Never signed in” until they sign in with it):</p><div class="grid2">' +
+        '<div><label class="field" for="wkName">Name</label><input class="input" id="wkName" required maxlength="80"></div><div><label class="field" for="wkEmail">Email</label><input class="input" id="wkEmail" type="email" required></div></div>' +
+        '<p class="error" id="wkErr"></p><button class="btn btn-primary btn-sm" type="submit">Check in</button></form></details>' : '') +
       '<div class="seg" role="group" aria-label="Show"><button type="button" data-f="all" class="' + (filter === 'all' ? 'on' : '') + '">All</button><button type="button" data-f="waiting" class="' + (filter === 'waiting' ? 'on' : '') + '">Not yet in</button><button type="button" data-f="in" class="' + (filter === 'in' ? 'on' : '') + '">Checked in</button></div>' +
       '<input type="search" class="input" id="ckFind" placeholder="Filter by name" style="margin:10px 0">' +
       '<div id="ckList">' + (list.length ? list.map(function (x) {
         var g = x.checkedInAt ? x.checkedInGuests : x.guests;
         return '<div class="ad-row" data-name="' + esc((x.name || '') + ' ' + (x.email || '')).toLowerCase() + '">' +
-          personLine(x, (x.rsvp ? { going: 'Going', maybe: 'Maybe', no: 'Can’t go' }[x.rsvp] : 'No RSVP') + (x.checkedInAt ? ' · ✓ in at ' + esc(fmt(x.checkedInAt, { hour: 'numeric', minute: '2-digit' })) + ' (' + esc({ qr: 'QR', code: 'code', host: 'by admin', online: 'online' }[x.method] || x.method) + ')' : '')) +
+          personLine(x, (x.rsvp ? { going: 'Going', maybe: 'Maybe', no: 'Can’t go' }[x.rsvp] : 'No RSVP') + (x.checkedInAt ? (x.checkedInAt > late ? ' · ✓ checked in later, on ' + esc(day(x.checkedInAt)) : ' · ✓ in at ' + esc(fmt(x.checkedInAt, { hour: 'numeric', minute: '2-digit' }))) +
+            ' (' + esc({ qr: 'QR', code: 'code', host: 'by admin', online: 'online' }[x.method] || x.method) + (x.checkinSource === 'public' ? ', public page' : '') + ')' : '')) +
           '<span class="ck-act"><span class="stepper sm" aria-label="Guests"><button type="button" class="step" data-gs="-1" data-u="' + esc(x.userId) + '">−</button><b data-gv="' + esc(x.userId) + '">' + (g || 0) + '</b><button type="button" class="step" data-gs="1" data-u="' + esc(x.userId) + '">+</button></span>' +
           (x.checkedInAt ? '<button class="btn btn-ghost btn-sm" data-undo="' + esc(x.userId) + '" type="button">Undo</button>' : '<button class="btn btn-primary btn-sm" data-ck="' + esc(x.userId) + '" type="button"' + (open ? '' : ' disabled') + '>Check in</button>') + '</span></div>';
       }).join('') : '<p class="muted">Nobody in this list.</p>') + '</div>' +
-      '<p class="small muted">Guests: people who came with them (− / +). Walk-ins: use “Add a person”.</p></div>';
+      '<p class="small muted">Guests: people who came with them (− / +).</p></div>';
     $('subBody').querySelectorAll('[data-f]').forEach(function (b) { b.onclick = function () { filter = b.dataset.f; subCheckin(); }; });
     $('ckFind').oninput = function () { var q = this.value.toLowerCase(); $('ckList').querySelectorAll('.ad-row').forEach(function (r) { r.hidden = q && r.dataset.name.indexOf(q) < 0; }); };
     $('subBody').querySelectorAll('[data-gs]').forEach(function (b) {
@@ -296,14 +303,38 @@
         if (x && x.checkedInAt) hostCheckin(b.dataset.u, Number(v.textContent), true);
       };
     });
+    if ($('wkFind')) {
+      var wt = null;
+      $('wkFind').oninput = function () {
+        clearTimeout(wt); var q = this.value.trim(); if (q.length < 2) { $('wkFound').innerHTML = ''; return; }
+        wt = setTimeout(function () {
+          S.api('GET', '/api/admin/users?q=' + encodeURIComponent(q)).then(function (j) {
+            if (!$('wkFound')) return;
+            $('wkFound').innerHTML = (j.users || []).slice(0, 8).map(function (u) {
+              var r = rows.filter(function (x) { return x.userId === u.userId; })[0];
+              return '<div class="ad-row"><span class="ag-main"><b>' + esc(u.name || '(no name)') + '</b><small>' + esc(u.email || '') + (u.provider === 'manual' ? ' · never signed in' : '') + '</small></span>' +
+                (r && r.checkedInAt ? '<span class="tag ok">✓ Checked in</span>' : '<button class="btn btn-primary btn-sm" type="button" data-wk="' + esc(u.userId) + '">Check in</button>') + '</div>';
+            }).join('') || '<p class="small muted">Nobody found. Add them by email below.</p>';
+            $('wkFound').querySelectorAll('[data-wk]').forEach(function (b) { b.onclick = function () { hostCheckin(b.dataset.wk, 0); }; });
+          }).catch(function () {});
+        }, 250);
+      };
+      $('wkNew').onsubmit = function (ev) {
+        ev.preventDefault(); $('wkErr').textContent = '';
+        S.api('POST', '/api/admin/events/' + encodeURIComponent(cur.id) + '/checkin', { email: $('wkEmail').value.trim(), name: $('wkName').value.trim() })
+          .then(function () { toast('Checked in.'); drawEvent(cur.id); }).catch(function (x) { $('wkErr').textContent = x.message; });
+      };
+    }
     $('subBody').querySelectorAll('[data-ck]').forEach(function (b) { b.onclick = function () { hostCheckin(b.dataset.ck, Number($('subBody').querySelector('[data-gv="' + CSS.escape(b.dataset.ck) + '"]').textContent)); }; });
     $('subBody').querySelectorAll('[data-undo]').forEach(function (b) {
       b.onclick = function () { S.api('DELETE', '/api/admin/events/' + encodeURIComponent(cur.id) + '/checkin?user=' + encodeURIComponent(b.dataset.undo)).then(function () { toast('Check-in undone.'); drawEvent(cur.id); }).catch(function (x) { toast(x.message); }); };
     });
   }
+  // Check-in by the center team: from the start of the event day; hosts until 14 days after, admins any time after
+  function dayStart(ms) { var p = parts(ms).date.split('-').map(Number); return centerTime(p[0], p[1] - 1, p[2], 0, 0); }
   function canHostCheckin(e) {
-    var p = parts(e.startsAt).date.split('-').map(Number), d = centerTime(p[0], p[1] - 1, p[2], 0, 0);
-    return Date.now() >= d && Date.now() < d + 48 * 3600000;
+    var t = Date.now();
+    return t >= dayStart(e.startsAt) && (isAdmin() || t < dayStart(e.endsAt) + 15 * 86400000);
   }
   function hostCheckin(uid, guests, quiet) {
     S.api('POST', '/api/admin/events/' + encodeURIComponent(cur.id) + '/checkin?user=' + encodeURIComponent(uid), { guests: guests }).then(function () {
@@ -617,7 +648,7 @@
   /* =====================================================================
    * People
    * ===================================================================== */
-  var pq = '', pNever = false;
+  var pq = '', pNever = false, pSort = 'new', pPage = 1, pStage = '';
   // Add people by email before they sign in: one person, or a pasted list (from a spreadsheet: name, email, status, culture, team, job role).
   // Status and culture are set here; teams (Seva Coordinator) are added in the Seva section's way, with its rules.
   var ST_IN = { 'new seeker': 'seeker', seeker: 'seeker', satsangi: 'satsangi', initiate: 'initiate' };
@@ -681,11 +712,17 @@
     var cm = isAdmin() || role === 'comms';
     app.innerHTML = '<div class="sec-head page-head"><h1>People</h1><span class="adm-actions">' + (cm ? '<button class="btn btn-primary btn-sm" id="pAdd" type="button">+ Add people</button><button class="btn btn-soft btn-sm" id="pCsv" type="button">⬇ Download all (CSV)</button>' : '') + '</span></div>' +
       '<div class="card"><div class="filters"><input type="search" class="input" id="pFind" placeholder="Search by name, email or phone" value="' + esc(pq) + '" autocomplete="off">' +
+      '<select class="input" id="pSort" aria-label="Sort by" style="max-width:220px">' + [['new', 'Newest first'], ['old', 'Oldest first'], ['name', 'Name A–Z'], ['seen', 'Last seen']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (pSort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      '<select class="input" id="pStage" aria-label="Stage" style="max-width:200px"><option value="">Everyone</option>' + [['potential', 'Potential'], ['new', 'New'], ['seeker', 'Seekers'], ['satsangi', 'Satsangis'], ['initiate', 'Initiates']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (pStage === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
       (cm ? '<label class="chk"><input type="checkbox" id="pNever"' + (pNever ? ' checked' : '') + '> Never signed in</label>' : '') + '</div><div id="pList" style="margin-top:10px"></div></div>';
-    if ($('pNever')) $('pNever').onchange = function () { pNever = this.checked; search(); };
+    if ($('pNever')) $('pNever').onchange = function () { pNever = this.checked; pPage = 1; search(); };
+    $('pSort').onchange = function () { pSort = this.value; pPage = 1; search(); };
+    $('pStage').onchange = function () { pStage = this.value; pPage = 1; search(); };
     if ($('pAdd')) $('pAdd').onclick = addPeople;
     var t = null;
-    $('pFind').oninput = function () { clearTimeout(t); t = setTimeout(function () { pq = $('pFind').value.trim(); search(); }, 250); };
+    $('pFind').oninput = function () { clearTimeout(t); t = setTimeout(function () { pq = $('pFind').value.trim(); pPage = 1; search(); }, 250); };
     if ($('pCsv')) $('pCsv').onclick = function () {
       if (!window.confirm('Download everyone’s name, email, ZIP code, phone, dates and points as a spreadsheet?\n\nThis is private information: keep the file safe, share it only with the center team, and delete it when you’re done. The download is recorded in Activity.')) return;
       var b = this; b.disabled = true;
@@ -700,16 +737,26 @@
     var u = URL.createObjectURL(new Blob([text], { type: type })), a = document.createElement('a');
     a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 2000);
   }
+  // The People list: newest first by default (when they first signed in, or were added), 50 a page
   function search() {
-    S.api('GET', '/api/admin/users?q=' + encodeURIComponent(pq) + (pNever ? '&never=1' : '')).then(function (j) {
+    var page = pPage;
+    S.api('GET', '/api/admin/users?q=' + encodeURIComponent(pq) + (pNever ? '&never=1' : '') + (pStage ? '&stage=' + pStage : '') + '&sort=' + pSort + '&page=' + page + '&per=50').then(function (j) {
       if (!$('pList')) return;   // they've moved on meanwhile
-      var u = j.users || [];
-      $('pList').innerHTML = (pNever ? '<p class="small muted">' + u.length + ' added by email who haven’t signed in yet. Send them the welcome message (Invite tab), or merge someone who signed in with another email (open their page).</p>' : '') + (u.length ? u.map(function (x) {
-        var never = x.provider === 'manual';
-        return '<a class="ad-row link-row" href="#person/' + encodeURIComponent(x.userId) + '"><span class="ag-main"><b>' + esc(x.name || '(no name)') + '</b> <span class="tag">' + esc(CATEGORY[x.category] || 'Seeker') + '</span>' +
-          (never ? ' <span class="tag warn">Never signed in</span>' : '') + (x.culture ? ' <span class="tag">' + esc(CULTURE[x.culture]) + '</span>' : '') +
-          (x.blockedAt ? ' <span class="tag cx">Blocked</span>' : '') + '<small>' + esc(x.email || '') + ' · ' + x.visits + (x.visits === 1 ? ' check-in' : ' check-ins') + (never ? ' · added ' + esc(day(x.createdAt)) : ' · last seen ' + esc(day(x.lastSeenAt))) + '</small></span><span class="muted">›</span></a>';
-      }).join('') + (!pNever && u.length >= 30 ? '<p class="small muted">Showing the first 30. Type more to narrow down.</p>' : '') : '<p class="muted">Nobody found.</p>');
+      var u = j.users || [], total = j.total || 0, pages = Math.max(1, Math.ceil(total / j.per)), from = (j.page - 1) * j.per;
+      var when = function (ms) { return ms ? fmt(ms, { month: 'short', day: 'numeric', year: 'numeric' }) + ', ' + fmt(ms, { hour: 'numeric', minute: '2-digit' }) : '—'; };
+      var pager = total > j.per ? '<div class="pager"><button class="btn btn-ghost btn-sm" type="button" data-pg="' + (j.page - 1) + '"' + (j.page <= 1 ? ' disabled' : '') + '>‹ Previous</button>' +
+        '<span class="small muted">' + (from + 1) + '–' + (from + u.length) + ' of ' + total + '</span>' +
+        '<button class="btn btn-ghost btn-sm" type="button" data-pg="' + (j.page + 1) + '"' + (j.page >= pages ? ' disabled' : '') + '>Next ›</button></div>' : '';
+      $('pList').innerHTML = (pNever ? '<p class="small muted">' + total + ' added by email who haven’t signed in yet. Send them the welcome message (Invite tab), or merge someone who signed in with another email (open their page).</p>'
+          : '<p class="small muted">' + total + (total === 1 ? ' person' : ' people') + (pStage ? ' · ' + LEVEL[pStage] : '') + (pq ? ' found' : '') + '</p>') +
+        (u.length ? u.map(function (x) {
+          var never = x.provider === 'manual';
+          return '<a class="ad-row link-row" href="#person/' + encodeURIComponent(x.userId) + '"><span class="ag-main"><span class="ag-line"><b>' + esc(x.name || '(no name)') + '</b><span class="tag">' + esc(LEVEL[x.stage] || CATEGORY[x.category] || 'Seeker') + '</span>' +
+            (never ? '<span class="tag warn">Never signed in</span>' : '') + (x.culture ? '<span class="tag">' + esc(CULTURE[x.culture]) + '</span>' : '') +
+            (x.blockedAt ? '<span class="tag cx">Blocked</span>' : '') + '</span><small>' + esc(x.email || '') + ' · ' + x.visits + (x.visits === 1 ? ' check-in' : ' check-ins') + '</small>' +
+            '<small>' + (never ? 'Added ' : 'First signed in ') + esc(when(x.createdAt)) + (never ? '' : ' · last seen ' + esc(day(x.lastSeenAt))) + '</small></span><span class="muted">›</span></a>';
+        }).join('') + pager : '<p class="muted">Nobody found.</p>');
+      $('pList').querySelectorAll('[data-pg]').forEach(function (b) { b.onclick = function () { pPage = Number(b.dataset.pg); search(); $('pList').scrollIntoView({ block: 'start' }); }; });
     }).catch(function (x) { if ($('pList')) $('pList').innerHTML = '<p>' + esc(x.message) + '</p>'; });
   }
   /* =====================================================================
@@ -1480,11 +1527,13 @@
         '<h3 class="h-sm">Featured</h3>' +
         pick('quote', 'Quote', o.quotes, function (y) { return y.text + ' (' + y.author.replace('Sant Rajinder Singh Ji Maharaj', 'Sant Rajinder Singh Ji') + ')'; }) +
         pick('article', 'Article', o.articles, function (y) { return y.title; }) + pick('video', 'Video talk', o.videos, function (y) { return y.title; }) +
+        '<h3 class="h-sm">Tips about sosmn.org</h3>' +
         pick('tipMain', 'sosmn.org tip of the week (explained in detail)', o.tips.filter(function (t) { return t.detail && t.app !== 'copilot'; }), function (y) { return y.title; }) +
+        '<label class="field">More sosmn.org tips (one line each)</label>' + checks('tips', o.tips.filter(function (t) { return t.app !== 'copilot'; }), function (y) { return (p.tips || []).indexOf(y.id) >= 0; }, function (y) { return esc(y.title); }) +
         '<h3 class="h-sm">Meditation Copilot section</h3><label class="check"><input type="checkbox" id="nlCop"' + (p.copilot === false ? '' : ' checked') + '> Include the Copilot section (challenge and Copilot tips)</label>' +
         '<div id="nlCopBox"' + (p.copilot === false ? ' hidden' : '') + '>' + pick('challenge', 'Challenge of the week', o.challenges, function (y) { return y.title; }) +
-        pick('tipCopilot', 'Copilot tip of the week (explained in detail)', o.tips.filter(function (t) { return t.detail && t.app === 'copilot'; }), function (y) { return y.title; }) + '</div>' +
-        '<label class="field">More tips (one line each; Copilot tips appear in the Copilot section)</label>' + checks('tips', o.tips, function (y) { return (p.tips || []).indexOf(y.id) >= 0; }, function (y) { return esc(y.title) + ' <span class="muted small">' + (y.app === 'copilot' ? 'Copilot' : 'sosmn.org') + '</span>'; }) +
+        pick('tipCopilot', 'Copilot tip of the week (explained in detail)', o.tips.filter(function (t) { return t.detail && t.app === 'copilot'; }), function (y) { return y.title; }) +
+        '<label class="field">More Copilot tips (one line each)</label>' + checks('tips', o.tips.filter(function (t) { return t.app === 'copilot'; }), function (y) { return (p.tips || []).indexOf(y.id) >= 0; }, function (y) { return esc(y.title); }) + '</div>' +
         '<h3 class="h-sm">Banner</h3><input class="input" id="nlBan" type="text" inputmode="url" placeholder="Leave empty to use the usual banner" value="' + esc(p.banner || '') + '">' +
         '<div class="pic-row"><label class="btn btn-soft btn-sm">⬆ Upload a banner for this issue<input type="file" accept="image/*" id="nlBanFile" hidden></label><span class="small muted" id="nlBanMsg"></span></div><div class="pic-prev" id="nlBanPrev"></div>' +
         (x.version === 'initiate' ? '<h3 class="h-sm">Extra for initiates</h3>' + extra.map(function (e, i) {
@@ -1620,10 +1669,14 @@
         '<div class="seg" role="group" aria-label="Show"><a href="#quotes/quotes" class="' + (tips ? '' : 'on') + '">Quotes</a><a href="#quotes/tips" class="' + (tips ? 'on' : '') + '">Tips</a></div>' +
         '<p class="small muted">' + (tips ? 'Tips about sosmn.org and Copilot. One is explained in detail in each issue; two more appear as one-liners.' :
           'Short quotes only (60 words at most), each with its source: the book, talk or page it comes from. The newsletter uses Sant Rajinder Singh Ji Maharaj’s quotes.') + '</p>' +
-        '<div class="card" style="margin-top:12px">' + (list.length ? list.map(function (x, i) {
-          return '<div class="ad-row"><span class="ag-main"><b>' + esc(tips ? x.title : '“' + cut(x.text, 140) + '”') + '</b><small>' + esc(tips ? (x.app === 'copilot' ? 'Copilot' : 'sosmn.org') + ' · ' + cut(x.short, 100) : x.author + ' · ' + x.source) + '</small></span>' +
-            (x.audience !== 'all' ? '<span class="tag">' + esc(FOR[x.audience]) + '</span>' : '') + (x.active ? '' : '<span class="tag">Paused</span>') + '<button class="btn btn-ghost btn-sm" data-qe="' + i + '" type="button">Edit</button></div>';
-        }).join('') : '<p class="muted">Nothing here yet.</p>') + '</div>';
+        (tips ? [['site', 'Tips about sosmn.org', 'For the newsletter’s Tips section and the website’s Tip of the day.'], ['copilot', 'Tips about Meditation Copilot', 'For the newsletter’s Meditation Copilot section.']] : [[null, '', '']]).map(function (g) {
+          var l = list.map(function (x, i) { return { x: x, i: i }; }).filter(function (y) { return !g[0] || (g[0] === 'copilot') === (y.x.app === 'copilot'); });
+          return '<div class="card" style="margin-top:12px">' + (g[1] ? '<h2>' + g[1] + ' <span class="muted small">(' + l.length + ')</span></h2><p class="small muted">' + g[2] + '</p>' : '') + (l.length ? l.map(function (y) {
+            var x = y.x;
+            return '<div class="ad-row"><span class="ag-main"><b>' + esc(tips ? x.title : '“' + cut(x.text, 140) + '”') + '</b><small>' + esc(tips ? cut(x.short, 110) : x.author + ' · ' + x.source) + '</small></span>' +
+              (x.audience !== 'all' ? '<span class="tag">' + esc(FOR[x.audience]) + '</span>' : '') + (x.active ? '' : '<span class="tag">Paused</span>') + '<button class="btn btn-ghost btn-sm" data-qe="' + y.i + '" type="button">Edit</button></div>';
+          }).join('') : '<p class="muted">Nothing here yet.</p>') + '</div>';
+        }).join('');
       $('qtAdd').onclick = function () { (tips ? editTip : editQuote)(null); };
       app.querySelectorAll('[data-qe]').forEach(function (b) { b.onclick = function () { (tips ? editTip : editQuote)(list[Number(b.dataset.qe)]); }; });
     }).catch(fail);

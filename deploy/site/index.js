@@ -1,5 +1,5 @@
 /* sosmn.org — runs before the home page and calendar only (see run_worker_first in wrangler.toml).
- * Visitors outside Minnesota see a short page that takes them to the center's page on sos.org after 5 seconds,
+ * Visitors outside Minnesota see a short page that takes them to the center's page on sos.org after 3 seconds,
  * with a button to stay. Minnesota visitors, search engines, invitation links (?ref=invite) and people who chose
  * to stay (remembered for 30 days) go straight to the site. Event pages, News, About and Copilot are never redirected.
  */
@@ -47,17 +47,17 @@ function withCookie(r) {
 function gatePage(url) {
   const stay = url.pathname + (url.search ? url.search + '&' : '?') + 'stay=1';
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><meta http-equiv="refresh" content="5;url=${SOS_PAGE}">
+<meta name="robots" content="noindex"><meta http-equiv="refresh" content="3;url=${SOS_PAGE}">
 <title>Science of Spirituality Minneapolis Meditation Center</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:Roboto,-apple-system,"Segoe UI",Arial,sans-serif;background:#faf8f3;color:#2b2b2b;padding:20px}
 .c{max-width:480px;background:#fff;border:1px solid #e7e3da;border-radius:22px;padding:30px 26px;text-align:center;box-shadow:0 10px 30px rgba(4,58,91,.08)}
 h1{font-family:Lusitana,Georgia,serif;color:#043a5b;font-size:1.6rem;margin:12px 0 10px}p{color:#5e6b78;line-height:1.55}
 .b{display:inline-block;margin:6px 4px;padding:11px 18px;border-radius:99px;font-weight:700;text-decoration:none}.p{background:#043a5b;color:#fff}.g{border:1px solid #e7e3da;color:#043a5b}
 .n{font-family:Georgia,serif;font-size:2rem;color:#968743}@media(prefers-color-scheme:dark){body{background:#07192a;color:#eef3f7}.c{background:#0f2a40;border-color:#214a68}h1{color:#9fc5e4}p{color:#a9bccb}.g{color:#9fc5e4;border-color:#214a68}}</style></head>
-<body><main class="c"><div class="n" id="n" aria-hidden="true">5</div>
+<body><main class="c"><div class="n" id="n" aria-hidden="true">3</div>
 <h1>Science of Spirituality Minneapolis Meditation Center</h1>
 <p>This site is for our center in the Twin Cities. Taking you to the center's page on sos.org, where you can also find a center near you.</p>
 <p><a class="b p" href="${SOS_PAGE}">Go to sos.org now</a><a class="b g" href="${stay}">Stay on sosmn.org</a></p></main>
-<script>var n=5,e=document.getElementById('n');setInterval(function(){if(n>0)e.textContent=--n;},1000);</script></body></html>`;
+<script>var n=3,e=document.getElementById('n');setInterval(function(){if(n>0)e.textContent=--n;},1000);</script></body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' } });
 }
