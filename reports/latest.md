@@ -1,16 +1,17 @@
-# Test report — v0.29-b1 — ✅ passed
+# Test report — v0.30-b1 — ✅ passed
 
-Dec 6, 2026, 12:51 AM · commit 9609437 · suites: unit, api, e2e
+Dec 6, 2026, 4:33 PM · commit 8cd8593 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 24 | 0 | 7 s |
-| api | 25 | 0 | 44 s |
-| e2e | 21 | 0 | 182 s |
+| unit | 29 | 0 | 7 s |
+| api | 26 | 0 | 46 s |
+| e2e | 22 | 0 | 158 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
 | admin | 2 | 0 |
+| auction | 7 | 0 |
 | calendar | 1 | 0 |
 | challenges | 13 | 0 |
 | checkin | 2 | 0 |
@@ -34,6 +35,11 @@ Dec 6, 2026, 12:51 AM · commit 9609437 · suites: unit, api, e2e
 
 <details><summary>All tests</summary>
 
+- ✅ [auction] next bid: the starting price first, then the high bid plus the increment (unit)
+- ✅ [auction] state: draft, opens soon, open, closed (an open auction past its end counts as closed) (unit)
+- ✅ [auction] bid rules: whole dollars, the minimum, the highest bidder can’t bid again, only while open (unit)
+- ✅ [auction] who can bid: Satsangis and confirmed Initiates; not New seekers, unconfirmed initiates or blocked accounts (unit)
+- ✅ [auction] guidelines: ten plain points with the increment, the closing time and the pick-up notes (unit)
 - ✅ [release] local build: pages, settings and version (unit)
 - ✅ [release] test build: pages, settings and version (unit)
 - ✅ [release] prod build: pages, settings and version (unit)
@@ -83,6 +89,7 @@ Dec 6, 2026, 12:51 AM · commit 9609437 · suites: unit, api, e2e
 - ✅ [public] v0.28: public event pages — public programs only, RSVP and check-in with an email, nothing shown back (api)
 - ✅ [seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helper only, initiate-only teams); coordinators; roles; trainings; task templates (api)
 - ✅ [test-as] v0.27: local and test only; each role is a real test account with that role (api)
+- ✅ [auction] v0.30: Satsangis and Initiates only; guidelines once per auction; bid rules; one wins a tie; retract; close; report (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
@@ -104,7 +111,8 @@ Dec 6, 2026, 12:51 AM · commit 9609437 · suites: unit, api, e2e
 - ✅ [public] public calendar and program page: thin header, no sign-in or counts; RSVP with an email (e2e)
 - ✅ [checkin] an admin checks in walk-ins (no RSVP) days after the event: found by search, or added by email (e2e)
 - ✅ [session] admin: "You’ll be signed out in 10 min" with Stay signed in; activity keeps the session open (e2e)
+- ✅ [auction] admin sets up and opens an auction; a Satsangi must tick the guidelines before the first bid, then bids on a phone (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (35 files, kept on this computer).
+Screenshots: reports/artifacts/ (38 files, kept on this computer).
