@@ -1,26 +1,28 @@
-# Test report — v0.28-b1 — ✅ passed
+# Test report — v0.29-b1 — ✅ passed
 
-Dec 4, 2026, 2:57 AM · commit b0aaf75 · suites: unit, api, e2e
+Dec 6, 2026, 12:51 AM · commit 9609437 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
 | unit | 24 | 0 | 7 s |
-| api | 22 | 0 | 49 s |
-| e2e | 19 | 0 | 174 s |
+| api | 25 | 0 | 44 s |
+| e2e | 21 | 0 | 182 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
 | admin | 2 | 0 |
 | calendar | 1 | 0 |
 | challenges | 13 | 0 |
+| checkin | 2 | 0 |
 | copilot | 1 | 0 |
 | events | 2 | 0 |
 | library | 12 | 0 |
 | newsletter | 3 | 0 |
 | other | 2 | 0 |
-| people | 3 | 0 |
+| people | 4 | 0 |
 | public | 2 | 0 |
 | release | 6 | 0 |
+| session | 2 | 0 |
 | seva | 2 | 0 |
 | site | 5 | 0 |
 | srm | 7 | 0 |
@@ -75,6 +77,9 @@ Dec 4, 2026, 2:57 AM · commit b0aaf75 · suites: unit, api, e2e
 - ✅ [newsletter] v0.24b: Copilot section, banner, tip of the day, testimonials, the news archive in the database (api)
 - ✅ [people] v0.25: admins can download everyone as CSV; others can’t (api)
 - ✅ [people] v0.27: add people by email before they sign in; status, culture and seva carry over; merge two people; accept a seva role (api)
+- ✅ [people] v0.29: the People list sorts (newest first by default) and comes in pages; newsletter center text updated (api)
+- ✅ [session] v0.29: the center team stays signed in while active (4 hours without use, 7 days at most); others get 30 days (api)
+- ✅ [checkin] v0.28: walk-ins checked in by the center team with an email, without an RSVP; admins any time after, hosts up to 14 days (api)
 - ✅ [public] v0.28: public event pages — public programs only, RSVP and check-in with an email, nothing shown back (api)
 - ✅ [seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helper only, initiate-only teams); coordinators; roles; trainings; task templates (api)
 - ✅ [test-as] v0.27: local and test only; each role is a real test account with that role (api)
@@ -97,7 +102,9 @@ Dec 4, 2026, 2:57 AM · commit b0aaf75 · suites: unit, api, e2e
 - ✅ [seva] Seva Coordinator sets up a team in admin; the team coordinator ticks trainings in the portal (e2e)
 - ✅ [people] admin adds someone by email and puts them on a team; they sign in at /welcome, add their culture and accept the seva role (e2e)
 - ✅ [public] public calendar and program page: thin header, no sign-in or counts; RSVP with an email (e2e)
+- ✅ [checkin] an admin checks in walk-ins (no RSVP) days after the event: found by search, or added by email (e2e)
+- ✅ [session] admin: "You’ll be signed out in 10 min" with Stay signed in; activity keeps the session open (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (32 files, kept on this computer).
+Screenshots: reports/artifacts/ (35 files, kept on this computer).
