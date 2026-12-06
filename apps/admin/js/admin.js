@@ -33,7 +33,7 @@
   // Third value = who sees the tab (admins see all): host → Events; comms (Comms Admin) → member communications and People;
   // seva (Seva Coordinator) → Seva only. Quotes, tips, library and news are site and spiritual content: admins only.
   var TABS = [['events', 'Events', 'host'], ['newsletter', 'Newsletter', 'comms'], ['followups', 'Follow-ups', 'comms'], ['people', 'People', 'comms'], ['invite', 'Invite', 'comms'],
-    ['suggestions', 'Suggestions', 'comms'], ['seva', 'Seva', 'seva'], ['journey', 'Journey', 'admin'], ['challenges', 'Challenges', 'admin'],
+    ['suggestions', 'Suggestions', 'comms'], ['seva', 'Seva', 'seva'], ['auction', 'Auction', 'admin'], ['journey', 'Journey', 'admin'], ['challenges', 'Challenges', 'admin'],
     ['news', 'News', 'admin'], ['quotes', 'Quotes & tips', 'admin'], ['library', 'Library', 'admin'],
     ['visitors', 'Visitor log', 'admin'], ['settings', 'Settings', 'admin'], ['overview', 'Overview', 'admin'], ['team', 'Team', 'admin'], ['log', 'Activity', 'admin']];
   var ACTIONS = {
@@ -54,7 +54,10 @@
     seva_team_edit: 'Seva: changed a team', seva_team_add: 'Seva: added a team', seva_satsang_add: 'Seva: added a satsang', seva_satsang_edit: 'Seva: changed a satsang',
     seva_limits: 'Seva: set an exception to the 3/5 rule', seva_add: 'Seva: added a team member', seva_tc_change: 'Seva: changed a team coordinator', seva_team_delete: 'Seva: deleted a team',
     seva_role_add: 'Seva: added a job role', seva_role_edit: 'Seva: changed a job role', seva_role_delete: 'Seva: deleted a job role', seva_task_add: 'Seva: added a typical task',
-    seva_task_edit: 'Seva: changed a typical task', seva_task_delete: 'Seva: deleted a typical task', seva_settings: 'Seva: changed settings', seva_retire: 'Seva: removed someone from all seva', seva_coordinator_add: 'Seva: added a Seva Coordinator', seva_coordinator_remove: 'Seva: removed a Seva Coordinator', quotes_create: 'Added a quote', quotes_edit: 'Changed a quote', quotes_delete: 'Removed a quote', tips_create: 'Added a tip', tips_edit: 'Changed a tip', tips_delete: 'Removed a tip'
+    seva_task_edit: 'Seva: changed a typical task', seva_task_delete: 'Seva: deleted a typical task', seva_settings: 'Seva: changed settings', seva_retire: 'Seva: removed someone from all seva', seva_coordinator_add: 'Seva: added a Seva Coordinator', seva_coordinator_remove: 'Seva: removed a Seva Coordinator', auction_create: 'Auction: created an auction', auction_edit: 'Auction: changed settings', auction_delete: 'Auction: deleted a draft', auction_open: 'Auction: opened bidding', auction_close: 'Auction: closed bidding',
+    auction_item_add: 'Auction: added an item', auction_item_edit: 'Auction: changed an item', auction_item_delete: 'Auction: deleted an item', auction_bid_entered: 'Auction: entered a bid for someone',
+    auction_bid_retract: 'Auction: retracted a bid', auction_bidder_blocked: 'Auction: blocked a bidder', auction_bidder_active: 'Auction: unblocked a bidder', auction_payment: 'Auction: updated a payment', auction_report: 'Auction: opened the report',
+    quotes_create: 'Added a quote', quotes_edit: 'Changed a quote', quotes_delete: 'Removed a quote', tips_create: 'Added a tip', tips_edit: 'Changed a tip', tips_delete: 'Removed a tip'
   };
   var me = null, role = null;
 
@@ -125,14 +128,15 @@
     if (!me) return;   // still signing in: nothing is drawn yet
     navSeq++;
     var h = (location.hash || '#' + homeTab()).slice(1), p = h.split('/');
-    document.querySelectorAll('[data-nav]').forEach(function (a) { a.setAttribute('aria-current', a.dataset.nav === p[0] || (p[0] === 'event' && a.dataset.nav === 'events') || (p[0] === 'person' && a.dataset.nav === 'journey') ? 'page' : 'false'); });
-    var tab = TABS.filter(function (t) { return t[0] === (p[0] === 'event' ? 'events' : p[0] === 'person' ? 'people' : p[0] === 'nl' ? 'newsletter' : p[0] === 'sv' ? 'seva' : p[0]); })[0];
+    document.querySelectorAll('[data-nav]').forEach(function (a) { a.setAttribute('aria-current', a.dataset.nav === p[0] || (p[0] === 'event' && a.dataset.nav === 'events') || (p[0] === 'person' && a.dataset.nav === 'journey') || (p[0] === 'au' && a.dataset.nav === 'auction') ? 'page' : 'false'); });
+    var tab = TABS.filter(function (t) { return t[0] === (p[0] === 'event' ? 'events' : p[0] === 'person' ? 'people' : p[0] === 'nl' ? 'newsletter' : p[0] === 'sv' ? 'seva' : p[0] === 'au' ? 'auction' : p[0]); })[0];
     if (!isAdmin() && !(tab && canSee(tab[2]))) { location.hash = '#' + homeTab(); return; }
     window.scrollTo(0, 0);
     ({ events: drawEvents, event: function () { drawEvent(decodeURIComponent(p[1] || ''), p[2]); }, people: drawPeople, person: function () { drawPerson(decodeURIComponent(p[1] || '')); },
       followups: drawFollowups, journey: function () { drawJourney(p[1] || ''); },
       invite: drawInvite, challenges: drawChallenges, library: drawLibrary, newsletter: drawNewsletters, nl: function () { drawNewsletter(decodeURIComponent(p[1] || '')); },
-      news: drawNews, quotes: function () { drawQuotes(p[1] || 'quotes'); }, seva: function () { drawSeva(p[1]); }, sv: function () { drawSevaTeam(decodeURIComponent(p[1] || '')); }, visitors: drawVisitors, suggestions: drawSuggestions, settings: drawSettings, overview: drawOverview, team: drawTeam, log: drawLog }[p[0]] || drawEvents)();
+      news: drawNews, quotes: function () { drawQuotes(p[1] || 'quotes'); }, seva: function () { drawSeva(p[1]); }, sv: function () { drawSevaTeam(decodeURIComponent(p[1] || '')); },
+      auction: function () { window.ADMIN_AUCTION.drawList(); }, au: function () { window.ADMIN_AUCTION.drawAuction(decodeURIComponent(p[1] || '')); }, visitors: drawVisitors, suggestions: drawSuggestions, settings: drawSettings, overview: drawOverview, team: drawTeam, log: drawLog }[p[0]] || drawEvents)();
   }
   window.addEventListener('hashchange', route);
 
@@ -648,7 +652,7 @@
   /* =====================================================================
    * People
    * ===================================================================== */
-  var pq = '', pNever = false, pSort = 'new', pPage = 1, pStage = '';
+  var pq = '', pNever = false, pSort = 'new', pPage = 1, pStage = '', pCult = '';
   // Add people by email before they sign in: one person, or a pasted list (from a spreadsheet: name, email, status, culture, team, job role).
   // Status and culture are set here; teams (Seva Coordinator) are added in the Seva section's way, with its rules.
   var ST_IN = { 'new seeker': 'seeker', seeker: 'seeker', satsangi: 'satsangi', initiate: 'initiate' };
@@ -716,10 +720,13 @@
         return '<option value="' + o[0] + '"' + (pSort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
       '<select class="input" id="pStage" aria-label="Stage" style="max-width:200px"><option value="">Everyone</option>' + [['potential', 'Potential'], ['new', 'New'], ['seeker', 'Seekers'], ['satsangi', 'Satsangis'], ['initiate', 'Initiates']].map(function (o) {
         return '<option value="' + o[0] + '"' + (pStage === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+      '<select class="input" id="pCult" aria-label="Culture" style="max-width:200px"><option value="">Any culture</option>' + Object.keys(CULTURE).concat('none').map(function (k) {
+        return '<option value="' + k + '"' + (pCult === k ? ' selected' : '') + '>' + (k === 'none' ? 'Culture not set' : CULTURE[k]) + '</option>'; }).join('') + '</select>' +
       (cm ? '<label class="chk"><input type="checkbox" id="pNever"' + (pNever ? ' checked' : '') + '> Never signed in</label>' : '') + '</div><div id="pList" style="margin-top:10px"></div></div>';
     if ($('pNever')) $('pNever').onchange = function () { pNever = this.checked; pPage = 1; search(); };
     $('pSort').onchange = function () { pSort = this.value; pPage = 1; search(); };
     $('pStage').onchange = function () { pStage = this.value; pPage = 1; search(); };
+    $('pCult').onchange = function () { pCult = this.value; pPage = 1; search(); };
     if ($('pAdd')) $('pAdd').onclick = addPeople;
     var t = null;
     $('pFind').oninput = function () { clearTimeout(t); t = setTimeout(function () { pq = $('pFind').value.trim(); pPage = 1; search(); }, 250); };
@@ -740,7 +747,7 @@
   // The People list: newest first by default (when they first signed in, or were added), 50 a page
   function search() {
     var page = pPage;
-    S.api('GET', '/api/admin/users?q=' + encodeURIComponent(pq) + (pNever ? '&never=1' : '') + (pStage ? '&stage=' + pStage : '') + '&sort=' + pSort + '&page=' + page + '&per=50').then(function (j) {
+    S.api('GET', '/api/admin/users?q=' + encodeURIComponent(pq) + (pNever ? '&never=1' : '') + (pStage ? '&stage=' + pStage : '') + (pCult ? '&culture=' + pCult : '') + '&sort=' + pSort + '&page=' + page + '&per=50').then(function (j) {
       if (!$('pList')) return;   // they've moved on meanwhile
       var u = j.users || [], total = j.total || 0, pages = Math.max(1, Math.ceil(total / j.per)), from = (j.page - 1) * j.per;
       var when = function (ms) { return ms ? fmt(ms, { month: 'short', day: 'numeric', year: 'numeric' }) + ', ' + fmt(ms, { hour: 'numeric', minute: '2-digit' }) : '—'; };
@@ -748,7 +755,7 @@
         '<span class="small muted">' + (from + 1) + '–' + (from + u.length) + ' of ' + total + '</span>' +
         '<button class="btn btn-ghost btn-sm" type="button" data-pg="' + (j.page + 1) + '"' + (j.page >= pages ? ' disabled' : '') + '>Next ›</button></div>' : '';
       $('pList').innerHTML = (pNever ? '<p class="small muted">' + total + ' added by email who haven’t signed in yet. Send them the welcome message (Invite tab), or merge someone who signed in with another email (open their page).</p>'
-          : '<p class="small muted">' + total + (total === 1 ? ' person' : ' people') + (pStage ? ' · ' + LEVEL[pStage] : '') + (pq ? ' found' : '') + '</p>') +
+          : '<p class="small muted">' + total + (total === 1 ? ' person' : ' people') + (pStage ? ' · ' + LEVEL[pStage] : '') + (pCult ? ' · ' + (pCult === 'none' ? 'culture not set' : CULTURE[pCult]) : '') + (pq ? ' found' : '') + '</p>') +
         (u.length ? u.map(function (x) {
           var never = x.provider === 'manual';
           return '<a class="ad-row link-row" href="#person/' + encodeURIComponent(x.userId) + '"><span class="ag-main"><span class="ag-line"><b>' + esc(x.name || '(no name)') + '</b><span class="tag">' + esc(LEVEL[x.stage] || CATEGORY[x.category] || 'Seeker') + '</span>' +
@@ -2008,6 +2015,8 @@
       });
     };
   }
+  // Shared with js/auction.js (Auction tab)
+  window.ADMIN_KIT = { app: app, sheet: sheet, closeSheet: closeSheet, toast: toast, copy: copy, fail: fail, loading: loading, phone: phone, tile: tile, saveFile: saveFile, uploadPicture: uploadPicture };
   layoutSwitch();
   S.handleRedirect().catch(function (x) { toast(x.message, 5000); }).then(start);
 })();

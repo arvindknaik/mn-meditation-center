@@ -396,6 +396,16 @@ test('[people] v0.29: the People list sorts (newest first by default) and comes 
     assert.equal(f.total, counts[st], st + ': same number as the Journey tab');
   }
   assert.equal(sum, everyone.total, 'the stages add up to everyone');
+  // v0.30: filter by culture ("none" = not set); works with the stage filter
+  let csum = 0;
+  for (const cu of ['english', 'indian', 'spanish', 'other', 'none']) {
+    const f = await c.call('GET', '/api/admin/users?q=&sort=name&page=1&per=200&culture=' + cu, owner);
+    assert.ok(f.users.every((x) => (x.culture || 'none') === cu), 'only ' + cu); csum += f.total;
+  }
+  assert.equal(csum, everyone.total, 'the cultures add up to everyone');
+  const both = await c.call('GET', '/api/admin/users?q=&sort=name&page=1&per=200&culture=indian&stage=initiate', owner);
+  assert.ok(both.users.every((x) => x.culture === 'indian' && x.stage === 'initiate'));
+  assert.equal((await c.call('GET', '/api/admin/users?q=&sort=name&page=1&per=200&culture=x%27%20OR%201%3D1', owner)).total, everyone.total, 'an unknown culture is ignored');
   const intro = (await c.call('GET', '/api/admin/newsletter-intros', owner)).intros.find((x) => x.key === 'center');
   assert.match(intro.body, /Columbia Heights[\s\S]*Central Avenue/);
 });
@@ -595,3 +605,82 @@ test('[test-as] v0.27: local and test only; each role is a real test account wit
   const back = await as('initiate'); assert.equal((await c.call('GET', '/api/me', back.token)).user.isSevaCoordinator, false);
 });
 
+
+test('[auction] v0.30: Satsangis and Initiates only; guidelines once per auction; bid rules; one wins a tie; retract; close; report', async () => {
+  const asha = await c.login('asha@example.com', 'Asha Test'), kim = await c.login('kim@example.com', 'Kim Test');   // Satsangi, confirmed Initiate (seed)
+  const id = (e) => 'dev:' + e;
+  const t = Date.now();
+  // Admin: create, add items, open
+  assert.equal((await c.call('POST', '/api/admin/auctions', seeker, { title: 'x', startsAt: t, endsAt: t + 3600000 })).status, 403, 'admins only');
+  const A = (await c.call('POST', '/api/admin/auctions', owner, { title: 'Made-up Spring Fundraiser', startsAt: t - 60000, endsAt: t + 3600000, increment: 5, notes: 'Pick up at the center on Sunday.' })).auction;
+  assert.equal(A.status, 'draft');
+  assert.match((await c.call('POST', `/api/admin/auctions/${A.id}/open`, owner)).error, /at least one active item/);
+  const i1 = await c.call('POST', `/api/admin/auctions/${A.id}/items`, owner, { name: 'Made-up quilt', description: 'Hand made', minPrice: 20, estValue: 80 });
+  const i2 = await c.call('POST', `/api/admin/auctions/${A.id}/items`, owner, { name: 'Made-up book set', minPrice: 10 });
+  assert.equal(i1.itemNo, 'A-01'); assert.equal(i2.itemNo, 'A-02');
+  assert.match((await c.call('POST', `/api/admin/auctions/${A.id}/items`, owner, { name: 'No price' })).error, /Starting price/);
+  // Not open yet: bidders see nothing to bid on
+  assert.equal((await c.call('GET', '/api/auction', asha)).auction, null);
+  assert.equal((await c.call('POST', `/api/admin/auctions/${A.id}/open`, owner)).auction.state, 'open');
+  // Who can bid
+  const g = await c.call('GET', '/api/auction', seeker);
+  assert.equal(g.eligible, false); assert.match(g.reason, /Satsangis and Initiates/); assert.equal(g.items, undefined, 'no items for others');
+  assert.equal((await c.call('GET', '/api/auction')).signedIn, false);
+  let v = await c.call('GET', '/api/auction', asha);
+  assert.equal(v.eligible, true); assert.equal(v.bidder.accepted, false); assert.equal(v.items.length, 2); assert.equal(v.guidelines.length, 10);
+  assert.ok(v.guidelines.some((x) => x.includes('Pick up at the center')), 'payment and pick-up notes are in the guidelines');
+  // Guidelines first
+  assert.match((await c.call('POST', `/api/auction/items/${i1.itemId}/bid`, asha, { amount: 20 })).error, /agree to the auction guidelines/);
+  assert.equal((await c.call('POST', `/api/auction/${A.id}/accept`, asha, { agree: false, version: 1 })).status, 400);
+  assert.equal((await c.call('POST', `/api/auction/${A.id}/accept`, seeker, { agree: true, version: 1 })).status, 403);
+  const na = await c.call('POST', `/api/auction/${A.id}/accept`, asha, { agree: true, version: v.termsVersion });
+  const nk = await c.call('POST', `/api/auction/${A.id}/accept`, kim, { agree: true, version: 1 });
+  assert.equal(na.bidderNo, 101); assert.equal(nk.bidderNo, 102);
+  // Amount rules
+  assert.match((await c.call('POST', `/api/auction/items/${i1.itemId}/bid`, asha, { amount: 19 })).error, /at least \$20/);
+  assert.match((await c.call('POST', `/api/auction/items/${i1.itemId}/bid`, asha, { amount: 20.5 })).error, /whole dollar/);
+  // Two bids at the same moment for the same amount: exactly one wins
+  const both = await Promise.all([c.call('POST', `/api/auction/items/${i1.itemId}/bid`, asha, { amount: 20 }), c.call('POST', `/api/auction/items/${i1.itemId}/bid`, kim, { amount: 20 })]);
+  assert.equal(both.filter((r) => r.ok).length, 1, 'only one of two equal bids at once');
+  const leader = both[0].ok ? asha : kim, other = both[0].ok ? kim : asha;
+  assert.match((await c.call('POST', `/api/auction/items/${i1.itemId}/bid`, leader, { amount: 50 })).error, /already have the highest bid/);
+  assert.match((await c.call('POST', `/api/auction/items/${i1.itemId}/bid`, other, { amount: 24 })).error, /at least \$25/);
+  assert.equal((await c.call('POST', `/api/auction/items/${i1.itemId}/bid`, other, { amount: 30 })).ok, true);
+  // What bidders see: high bid and whether they lead; no names, no history
+  const lv = await c.call('GET', '/api/auction', leader), ov = await c.call('GET', '/api/auction', other);
+  const li = lv.items.find((x) => x.id === i1.itemId), oi = ov.items.find((x) => x.id === i1.itemId);
+  assert.equal(li.highBid, 30); assert.equal(li.leading, false); assert.equal(li.myBid, 20); assert.equal(li.nextMin, 35);
+  assert.equal(oi.leading, true); assert.equal(oi.myBid, 30);
+  assert.ok(!JSON.stringify(lv).includes('Test'), 'no other bidder names');
+  // Admin sees the full history and can retract with a reason
+  const h1 = await c.call('GET', `/api/admin/auction-items/${i1.itemId}/bids`, owner);
+  assert.equal(h1.bids.length, 2); assert.equal(h1.bids[0].amount, 30);
+  assert.equal((await c.call('GET', `/api/admin/auction-items/${i1.itemId}/bids`, asha)).status, 403);
+  assert.match((await c.call('POST', `/api/admin/auction-bids/${h1.bids[0].id}/retract`, owner, {})).error, /reason/);
+  assert.equal((await c.call('POST', `/api/admin/auction-bids/${h1.bids[0].id}/retract`, owner, { reason: 'Typed 30 instead of 3 (made up)' })).ok, true);
+  assert.equal((await c.call('GET', '/api/auction', leader)).items.find((x) => x.id === i1.itemId).leading, true, 'back to the earlier bid');
+  // Admin enters a phoned-in bid; can't for a New seeker
+  assert.match((await c.call('POST', `/api/admin/auction-items/${i2.itemId}/bids`, owner, { userId: id('priya@example.com'), amount: 10 })).error, /only Satsangis and Initiates/);
+  assert.equal((await c.call('POST', `/api/admin/auction-items/${i2.itemId}/bids`, owner, { userId: id('kim@example.com'), amount: 15 })).ok, true);
+  // Block a bidder
+  assert.equal((await c.call('PATCH', `/api/admin/auctions/${A.id}/bidders/${encodeURIComponent(id('asha@example.com'))}`, owner, { status: 'blocked', note: 'made up' })).ok, true);
+  assert.equal((await c.call('POST', `/api/auction/items/${i2.itemId}/bid`, asha, { amount: 40 })).status, 403);
+  // Starting price and increment are locked once there are bids
+  assert.match((await c.call('PATCH', `/api/admin/auction-items/${i1.itemId}`, owner, { minPrice: 5 })).error, /starting price can’t change/);
+  assert.match((await c.call('PATCH', `/api/admin/auctions/${A.id}`, owner, { increment: 10 })).error, /increment can’t change/);
+  // Close: all items together; winners; no more bids
+  const cl = await c.call('POST', `/api/admin/auctions/${A.id}/close`, owner); assert.equal(cl.auction.status, 'closed');
+  assert.match((await c.call('POST', `/api/auction/items/${i2.itemId}/bid`, other, { amount: 100 })).error, /closed/);
+  const d = await c.call('GET', `/api/admin/auctions/${A.id}`, owner);
+  const s1 = d.items.find((x) => x.id === i1.itemId), s2 = d.items.find((x) => x.id === i2.itemId);
+  assert.equal(s1.status, 'sold'); assert.equal(s1.finalPrice, 20); assert.equal(s2.status, 'sold'); assert.equal(s2.winner.name, 'Kim Test');
+  const won = (await c.call('GET', '/api/auction', kim)).items.filter((x) => x.won);
+  assert.ok(won.some((x) => x.id === i2.itemId && x.finalPrice === 15 && x.payment === 'unpaid'));
+  // Payment and report
+  assert.equal((await c.call('PATCH', `/api/admin/auction-items/${i2.itemId}`, owner, { paymentStatus: 'paid', paymentNote: 'Check #12 (made up)' })).ok, true);
+  const rep = await c.call('GET', `/api/admin/auctions/${A.id}/report`, owner);
+  assert.equal(rep.totals.raised, 35); assert.equal(rep.totals.paid, 15); assert.equal(rep.totals.outstanding, 20); assert.equal(rep.totals.sold, 2); assert.equal(rep.bids.length, 3, "20, 30 (retracted), 15: the second equal bid was refused");
+  // One open auction at a time; a closed auction can't reopen
+  assert.match((await c.call('POST', `/api/admin/auctions/${A.id}/open`, owner)).error, /already closed/);
+  const log = JSON.stringify(await c.call('GET', '/api/admin/log', owner)); assert.ok(log.includes('auction_bid_retract') && log.includes('auction_close') && log.includes('auction_payment'));
+});

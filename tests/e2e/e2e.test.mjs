@@ -577,3 +577,43 @@ test('[session] admin: "You’ll be signed out in 10 min" with Stay signed in; a
     assert.deepEqual(a.errors, []);
   } catch (e) { await shot(a.p, 'FAILED-session').catch(() => {}); throw e; } finally { await a.ctx.close(); }
 });
+
+test('[auction] admin sets up and opens an auction; a Satsangi must tick the guidelines before the first bid, then bids on a phone', async () => {
+  const a = await page(DESKTOP);
+  a.p.on('dialog', (d) => d.accept());
+  try {
+    await a.p.goto(ADMIN + '/#auction', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
+    await a.p.waitForSelector('#auNew', { timeout: 15000 }); await a.p.click('#auNew');
+    await a.p.fill('#auT', 'Made-up e2e auction'); await a.p.fill('#auN', 'Pick up after Sunday satsang (made up).');
+    const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);   // any time in the past is fine for the start
+    await a.p.fill('#auS', local(Date.now() - 2 * 86400000));
+    await a.p.click('#auF button[type="submit"]'); await a.p.waitForSelector('#auAdd', { timeout: 15000 });
+    await a.p.click('#auAdd'); await a.p.fill('#itN', 'Made-up painting'); await a.p.fill('#itD', 'Watercolour, framed.'); await a.p.fill('#itP', '25');
+    await a.p.click('#itF button[type="submit"]'); await a.p.waitForFunction(() => /A-01[\s\S]*Made-up painting/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.click('#auOpen'); await a.p.waitForSelector('#auClose', { timeout: 15000 });
+    assert.match(await a.p.textContent('#app'), /Open/);
+    assert.match(await a.p.textContent('#app'), /Pick up after Sunday satsang/, 'notes are part of the guidelines');
+    await shot(a.p, 'admin-auction-desktop');
+    assert.deepEqual(a.errors, []);
+  } catch (e) { await shot(a.p, 'FAILED-admin-auction').catch(() => {}); throw e; } finally { await a.ctx.close(); }
+  const b = await page(PHONE);
+  try {
+    await b.p.goto(SITE + '/auction/', { waitUntil: 'networkidle' }); await b.p.click('#auSign'); await b.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await b.p.fill('#tEmail', 'asha@example.com'); await b.p.click('#tBtn');
+    await b.p.waitForSelector('.au-card', { timeout: 15000 });
+    await b.p.click('.au-card >> text=Made-up painting'); await b.p.waitForSelector('#auBid', { timeout: 15000 });
+    await b.p.click('#auBid button[type="submit"]');
+    // The guidelines come first; "Agree" stays off until the box is ticked
+    await b.p.waitForSelector('#auAgree', { timeout: 15000 });
+    assert.match(await b.p.textContent('#sheetBody'), /A bid is a promise to pay[\s\S]*Pick up after Sunday satsang/);
+    assert.equal(await b.p.isDisabled('#auOk'), true);
+    await shot(b.p, 'auction-guidelines-phone');
+    await b.p.check('#auAgree'); await b.p.click('#auOk');
+    await b.p.waitForSelector('#auYes', { timeout: 15000 }); await b.p.click('#auYes');
+    await b.p.waitForFunction(() => /You’re the highest bidder/.test(document.getElementById('auBody')?.textContent || ''), null, { timeout: 15000 });
+    await b.p.goto(SITE + '/auction/#mine'); await b.p.waitForFunction(() => /Your bid \$25/.test(document.getElementById('auBody')?.textContent || ''), null, { timeout: 15000 });
+    await shot(b.p, 'auction-my-bids-phone');
+    assert.deepEqual(b.errors, []);
+  } catch (e) { await shot(b.p, 'FAILED-auction-bidder').catch(() => {}); throw e; } finally { await b.ctx.close(); }
+});

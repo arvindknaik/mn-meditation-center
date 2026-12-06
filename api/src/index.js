@@ -18,6 +18,7 @@
 
 import { newsletterRoutes, weeklyDrafts, COMMS_ROLES } from './newsletter.js';
 import { sevaRoutes } from './seva.js';
+import { auctionRoutes } from './auction.js';
 
 const SESSION_DAYS = 30;
 // "Test as" roles (local and test only): see /api/test/as
@@ -1448,7 +1449,9 @@ async function handle(request, env) {
         WHEN EXISTS (SELECT 1 FROM rsvps r WHERE r.user_id = u.id AND r.status IN ('going', 'maybe')) THEN 1 ELSE 0 END,
       CASE u.journey_level WHEN 'seeker' THEN 2 WHEN 'new' THEN 1 ELSE 0 END)`;
     const stageIx = paged ? STAGES.indexOf(url.searchParams.get('stage') || '') : -1;
-    const where = `(lower(u.name) LIKE ?1 OR lower(u.email) LIKE ?1 OR u.phone LIKE ?2) ${never ? "AND u.provider = 'manual'" : ''} ${stageIx >= 0 ? `AND ${STAGE_SQL} = ${stageIx}` : ''}`;
+    const cult = paged ? url.searchParams.get('culture') || '' : '';   // v0.30: culture filter; "none" = not set
+    const cultSql = CULTURES.includes(cult) ? `AND u.culture = '${cult}'` : cult === 'none' ? 'AND u.culture IS NULL' : '';
+    const where = `(lower(u.name) LIKE ?1 OR lower(u.email) LIKE ?1 OR u.phone LIKE ?2) ${never ? "AND u.provider = 'manual'" : ''} ${stageIx >= 0 ? `AND ${STAGE_SQL} = ${stageIx}` : ''} ${cultSql}`;
     const digits = (() => { const d = (url.searchParams.get('q') || '').replace(/\D/g, '').slice(-10); return d.length >= 4 ? '%' + d + '%' : '\u0000'; })();
     const total = paged ? (await db.prepare(`SELECT COUNT(*) AS n FROM users u WHERE ${where}`).bind(q, digits).first()).n : undefined;
     const rows = await db.prepare(`SELECT u.id AS userId, u.name, u.email, u.phone, u.category, u.blocked_at AS blockedAt, u.block_reason AS blockReason, u.created_at AS createdAt, u.last_seen_at AS lastSeenAt,
@@ -1992,6 +1995,9 @@ async function handle(request, env) {
   // v0.27: Seva Portal (api/src/seva.js)
   const sv = await sevaRoutes(request, env, path, url, J, H);
   if (sv) return sv;
+  // v0.30: Online Auction (api/src/auction.js)
+  const au = await auctionRoutes(request, env, path, url, J, H);
+  if (au) return au;
 
   throw new HttpError(404, 'Not found');
 }
