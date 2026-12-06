@@ -1,6 +1,64 @@
 {
   "releases": [
     {
+      "version": "0.29.0",
+      "date": "2026-12-06",
+      "summary": "Checking in walk-ins who didn't RSVP, recording attendance after an event, and staying signed in while you work.",
+      "highlights": [],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Newsletter: the \"About the center\" introduction now matches the new About us page (Columbia Heights, the meditation and dining halls, parking, buses and shops nearby).",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "People list shows everyone, newest first (when they first signed in, or were added), 50 a page, with sorting by oldest, name or last seen. Status, culture and \"Never signed in\" tags sit on the same line as the name. A stage filter (Everyone, Potential, New, Seekers, Satsangis, Initiates) narrows the list, and each row shows the person's stage, the same as the Journey tab.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Newsletter editor: sosmn.org tips and Meditation Copilot tips are chosen separately, each in its own section. Quotes \\& tips lists them in two groups.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Visitors from outside Minnesota now go to the center's page on sos.org after 3 seconds instead of 5 (they can still choose \"Stay on sosmn.org\").",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "About us: new sections on Science of Spirituality (with the International Meditation Center in Lisle), Sant Rajinder Singh Ji Maharaj and the Minneapolis Meditation Center, bus directions, and a \"Life at the center\" slideshow of 12 photos (faces blurred, except portraits of the Masters).",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Staying signed in: the center team (Super Admin, admins, hosts, Comms Admins and Seva Coordinators) stays signed in while using the site, is signed out after 4 hours without use, and after 7 days at most. Before, admins and hosts were signed out 12 hours after signing in, even mid-task.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "10 minutes before being signed out, a note says so, with \"Stay signed in\".",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Comms Admins and Seva Coordinators now have the same sign-in rules as the other admins (before, their sessions lasted 30 days).",
+          "audience": "admin"
+        },
+        {
+          "type": "fixed",
+          "text": "Checking in people who didn't RSVP: the Check-in tab now has \"+ Check in someone who isn't listed\" (search by name, email or phone, or add by email). Before, only people who had RSVP'd were listed there, and walk-ins had to go through \"Add a person\".",
+          "audience": "admin"
+        },
+        {
+          "type": "fixed",
+          "text": "Admins can check people in any time after an event (to record attendance late); hosts until 14 days after. Before, check-in closed for everyone at midnight the day after the event. Late check-ins show \"checked in later\".",
+          "audience": "admin"
+        }
+      ]
+    },
+    {
       "version": "0.28.0",
       "date": "2026-12-04",
       "summary": "Welcoming satsang members to sosmn.org (people added by email, a welcome page, accepting seva roles) and public program pages to share without sign-in.",
