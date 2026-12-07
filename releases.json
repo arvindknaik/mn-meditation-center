@@ -1,6 +1,29 @@
 {
   "releases": [
     {
+      "version": "0.30.0",
+      "date": "2026-12-06",
+      "summary": "A fundraising auction for our community at sosmn.org/auction.",
+      "highlights": [],
+      "items": [
+        {
+          "type": "new",
+          "text": "Auction (sosmn.org/auction): Satsangis and Initiates can look at the items and bid. Before the first bid in each auction, bidders read short guidelines and tick \"I agree\". Bidders see the current high bid and whether they are the highest bidder, never other bidders. \"My bids\" shows what you won and what to pay; payment is made after the auction, not on the website.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Auction tab (admins only): create an auction with its opening and closing time and bid increment, add items with pictures and starting prices, open bidding, extend or close it (all items close together). See every bid, enter a bid for someone, retract a bid with a reason, block a bidder, record payments, and open a report with Items, Treasurer and Bid-log CSVs.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "People list: a culture filter (English, Indian, Spanish, Other, or not set) next to the stage filter.",
+          "audience": "admin"
+        }
+      ]
+    },
+    {
       "version": "0.29.0",
       "date": "2026-12-06",
       "summary": "Checking in walk-ins who didn't RSVP, recording attendance after an event, and staying signed in while you work.",
