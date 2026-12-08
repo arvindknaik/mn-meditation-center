@@ -1,12 +1,12 @@
-# Test report — v0.32-b0 — ❌ FAILED
+# Test report — v0.32-b1 — ✅ passed
 
-Dec 8, 2026, 12:49 PM · commit 1a066fa · suites: unit, api, e2e
+Dec 8, 2026, 2:34 PM · commit ddd6cd9 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 32 | 0 | 6 s |
-| api | 31 | 0 | 33 s |
-| e2e | 22 | 3 | 305 s |
+| unit | 32 | 0 | 5 s |
+| api | 31 | 0 | 35 s |
+| e2e | 25 | 0 | 221 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -26,29 +26,14 @@ Dec 8, 2026, 12:49 PM · commit 1a066fa · suites: unit, api, e2e
 | release | 6 | 0 |
 | session | 2 | 0 |
 | seva | 2 | 0 |
-| site | 2 | 3 |
+| site | 5 | 0 |
 | smile | 5 | 0 |
 | srm | 7 | 0 |
 | start | 1 | 0 |
 | test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
-## Failures
-- **[site] home page shows upcoming events on a phone** (e2e)
 
-  ```
-  page.textContent: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - waiting for locator('body')[22m
-  ```
-- **[site] the header stays in the same place on every page** (e2e)
-
-  ```
-  page.screenshot: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - taking page screenshot[22m&#10;[2m  - waiting for fonts to load...[22m&#10;[2m  - fonts loaded[22m
-  ```
-- **[site] event page says FREE and explains children and guidelines** (e2e)
-
-  ```
-  page.click: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - waiting for locator('#upcoming a.card')[22m&#10;[2m    - locator resolved to 4 elements. Proceeding with the first one: <a class="card ev-hero" href="/event/?id=seed-27">…</a>[22m&#10;[2m  - attempting click action[22m&#10;[2m    - waiting for element to be visible, enabled and stable[22m
-  ```
 
 <details><summary>All tests</summary>
 
@@ -115,9 +100,9 @@ Dec 8, 2026, 12:49 PM · commit 1a066fa · suites: unit, api, e2e
 - ✅ [events] v0.31: every upcoming date of one series (to add the whole series to a calendar) (api)
 - ✅ [smile] v0.32: a family registers a child; the SMiLE Coordinator approves once a year; event sign-ups are then automatic; withdrawal needs approval (api)
 - ✅ [smile] v0.32: registration opens for the coming year on November 1; SMiLE Coordinators have full control, SMiLE Assistants have limits (api)
-- ❌ [site] home page shows upcoming events on a phone (e2e)
-- ❌ [site] the header stays in the same place on every page (e2e)
-- ❌ [site] event page says FREE and explains children and guidelines (e2e)
+- ✅ [site] home page shows upcoming events on a phone (e2e)
+- ✅ [site] the header stays in the same place on every page (e2e)
+- ✅ [site] event page says FREE and explains children and guidelines (e2e)
 - ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [srm] admin: local test sign-in, follow-ups and journey (e2e)
 - ✅ [library] Daily Quote: read the quote of the day and it counts toward the challenge (e2e)
