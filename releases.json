@@ -1,6 +1,104 @@
 {
   "releases": [
     {
+      "version": "0.31.0",
+      "date": "2026-12-07",
+      "summary": "An updated privacy notice (including photos at the center), and links to www.sos.org next to sosmn.org.",
+      "highlights": [],
+      "items": [
+        {
+          "type": "new",
+          "text": "Auction: choose who can bid in each auction — Initiates, Satsangis, Seekers, or any mix — and see how many people that is.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Social Admin role (News tab only), added on the Team tab.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "sosmn.org: the first menu item is now \"Home\". The three \"learn more\" cards sit in one row: Visit the Meditation Center, About Science of Spirituality, Minneapolis Center on SOS.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Event page: \"Add to my calendar\" is right under \"Bringing anyone?\", and \"you can change this any time\" sits beside \"Will you join?\". For a repeating event you can add this event or the whole series (Google Calendar, or an .ics file with every upcoming date).",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Tip of the day: \"Show me how\" and \"Try it\" on one line.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "About us: starts with Sant Rajinder Singh Ji Maharaj, then visiting the Minneapolis Center (photo, contact, directions), Life at the center, and Science of Spirituality with the International Meditation Center.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Meditation Copilot: this week's newsletter moved to the bottom of Today; \"My Calendar\" is now \"My Plan\"; your first name shows on the account button instead of Google or Microsoft.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot Timer: set your own minutes right after \"Open ∞\", and Preview bell, Start bell and End bell in one row.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Privacy notice (sosmn.org/privacy), version 2: a new section on photos, video and cameras at the center (security cameras aren't published; the center's photographer may share program photos; how to ask not to be featured or to have a photo taken down; children; photos taken by others). It also mentions program groups, seva and auctions.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "When you sign in for the first time, or answer an event without signing in, you tick \"I have read the privacy notice\". People already signed in are asked once. The date is kept, and admins see it on the person's page.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Visitor guidelines and event pages: photos and video may be taken at programs; please ask before photographing others.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Auction: an initiate whose status hasn't been confirmed yet is told so (\"Your initiate status hasn't been confirmed yet. Please contact the center admin.\").",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Your details: primary culture is no longer shown or asked; the center team keeps it up to date.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Links to www.sos.org next to sosmn.org in the site footer, the newsletter, About us and welcome messages.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "The link to the Minneapolis center on sos.org is now https://sos.org/location/Minneapolis.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "New menu order: Overview, Events, Visitor log, Suggestions, People, Follow-ups, Invite, Newsletter, News, Seva, Auction, Team, Journey, Library, Quotes \\& tips, Challenges, Activity, Settings.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Tabs by role: Host Admin — Events, Follow-ups, Invite. Comms Admin — Overview, Events, People, Invite, Newsletter, News. Seva Coordinator — Seva. Social Admin — News. Super Admin and admins — everything. The server checks the same rules.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "\"Test as\" (local and test only) now also has Host Admin and Social Admin.",
+          "audience": "admin"
+        }
+      ]
+    },
+    {
       "version": "0.30.0",
       "date": "2026-12-06",
       "summary": "A fundraising auction for our community at sosmn.org/auction.",
