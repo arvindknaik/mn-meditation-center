@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.31-b1 | 2026-12-07 | 756aaca | 82/82 | Privacy notice v2 with "I have read it" check box; auction who-can-bid; admin menu order and role access (incl. Social Admin); Home menu, one-row learn cards, add whole series to calendar, About us reordered; Copilot: My Plan, compact Timer, first name on account; www.sos.org links. |
 | v0.30-b1 | 2026-12-06 | 8cd8593 | 77/77 | community auction feature experimental only |
 | v0.29-b1 | 2026-12-06 | 9609437 | 70/70 | Saved pending feedback; People tab: stage filter (Potential, New, Seekers, Satsangis, Initiates); each row shows its stage. |
 | v0.28-b1 | 2026-12-04 | b0aaf75 | 65/65 | Add people by email, welcome page and email, primary culture, accepting seva roles; public program pages with RSVP and check-in by email; Visit Meditation Center link; ✓ Saved on RSVP |

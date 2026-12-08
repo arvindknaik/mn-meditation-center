@@ -1,26 +1,27 @@
-# Test report — v0.30-b1 — ✅ passed
+# Test report — v0.31-b1 — ✅ passed
 
-Dec 6, 2026, 4:33 PM · commit 8cd8593 · suites: unit, api, e2e
+Dec 7, 2026, 7:53 PM · commit 756aaca · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 29 | 0 | 7 s |
-| api | 26 | 0 | 46 s |
-| e2e | 22 | 0 | 158 s |
+| unit | 30 | 0 | 6 s |
+| api | 29 | 0 | 40 s |
+| e2e | 23 | 0 | 189 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
-| admin | 2 | 0 |
-| auction | 7 | 0 |
+| admin | 4 | 0 |
+| auction | 8 | 0 |
 | calendar | 1 | 0 |
 | challenges | 13 | 0 |
 | checkin | 2 | 0 |
 | copilot | 1 | 0 |
-| events | 2 | 0 |
+| events | 3 | 0 |
 | library | 12 | 0 |
 | newsletter | 3 | 0 |
 | other | 2 | 0 |
 | people | 4 | 0 |
+| privacy | 1 | 0 |
 | public | 2 | 0 |
 | release | 6 | 0 |
 | session | 2 | 0 |
@@ -38,8 +39,9 @@ Dec 6, 2026, 4:33 PM · commit 8cd8593 · suites: unit, api, e2e
 - ✅ [auction] next bid: the starting price first, then the high bid plus the increment (unit)
 - ✅ [auction] state: draft, opens soon, open, closed (an open auction past its end counts as closed) (unit)
 - ✅ [auction] bid rules: whole dollars, the minimum, the highest bidder can’t bid again, only while open (unit)
-- ✅ [auction] who can bid: Satsangis and confirmed Initiates; not New seekers, unconfirmed initiates or blocked accounts (unit)
+- ✅ [auction] who can bid (default): Satsangis and confirmed Initiates; not New seekers, unconfirmed initiates or blocked accounts (unit)
 - ✅ [auction] guidelines: ten plain points with the increment, the closing time and the pick-up notes (unit)
+- ✅ [auction] v0.31: who can bid is chosen per auction (Initiates, Satsangis, Seekers) (unit)
 - ✅ [release] local build: pages, settings and version (unit)
 - ✅ [release] test build: pages, settings and version (unit)
 - ✅ [release] prod build: pages, settings and version (unit)
@@ -69,7 +71,7 @@ Dec 6, 2026, 4:33 PM · commit 8cd8593 · suites: unit, api, e2e
 - ✅ [challenges] admins can change a challenge; others are refused (api)
 - ✅ [srm] stages and status for each person (api)
 - ✅ [srm] follow-ups list the right people (api)
-- ✅ [admin] hosts cannot see journeys, notes or follow-ups (api)
+- ✅ [admin] hosts cannot see journeys or notes; v0.31: they can see follow-ups (api)
 - ✅ [srm] notes, mentor, stage, Passive and Sevadar on a person (api)
 - ✅ [srm] profile: edited name, ZIP, no messages; challenges shared from Copilot (api)
 - ✅ [events] new events keep their type, audience and children’s program (api)
@@ -90,6 +92,9 @@ Dec 6, 2026, 4:33 PM · commit 8cd8593 · suites: unit, api, e2e
 - ✅ [seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helper only, initiate-only teams); coordinators; roles; trainings; task templates (api)
 - ✅ [test-as] v0.27: local and test only; each role is a real test account with that role (api)
 - ✅ [auction] v0.30: Satsangis and Initiates only; guidelines once per auction; bid rules; one wins a tie; retract; close; report (api)
+- ✅ [admin] v0.31: tabs by role — Host Admin, Comms Admin, Social Admin (the server checks the same rules) (api)
+- ✅ [privacy] v0.31: people confirm the privacy notice at first sign-in; it is stored with the date; admins see it (api)
+- ✅ [events] v0.31: every upcoming date of one series (to add the whole series to a calendar) (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
@@ -102,12 +107,13 @@ Dec 6, 2026, 4:33 PM · commit 8cd8593 · suites: unit, api, e2e
 - ✅ [release] What’s new pages open on the site and the admin site (e2e)
 - ✅ [site] calendar: Upcoming (yesterday + 30 days), Recent with Show earlier, Month; home upcoming and recent (e2e)
 - ✅ [copilot] an initiate begins the 10,000-hour journey (target year, recommended daily time) (e2e)
+- ✅ [admin] v0.31: the menu order for the Super Admin (e2e)
 - ✅ [admin] visitor log, suggestions and settings tabs (e2e)
 - ✅ [site] after checking in: a private note for the center, and ☆ favourites (e2e)
 - ✅ [challenges] "Create your own" uses the same kind of sheet (Amrit Vela) (e2e)
 - ✅ [newsletter] comms team: make drafts, write a note, publish; readers see it on sosmn.org and in Copilot (e2e)
 - ✅ [seva] Seva Coordinator sets up a team in admin; the team coordinator ticks trainings in the portal (e2e)
-- ✅ [people] admin adds someone by email and puts them on a team; they sign in at /welcome, add their culture and accept the seva role (e2e)
+- ✅ [people] admin adds someone by email and puts them on a team; they sign in at /welcome, confirm their details and accept the seva role (e2e)
 - ✅ [public] public calendar and program page: thin header, no sign-in or counts; RSVP with an email (e2e)
 - ✅ [checkin] an admin checks in walk-ins (no RSVP) days after the event: found by search, or added by email (e2e)
 - ✅ [session] admin: "You’ll be signed out in 10 min" with Stay signed in; activity keeps the session open (e2e)
@@ -115,4 +121,4 @@ Dec 6, 2026, 4:33 PM · commit 8cd8593 · suites: unit, api, e2e
 
 </details>
 
-Screenshots: reports/artifacts/ (38 files, kept on this computer).
+Screenshots: reports/artifacts/ (39 files, kept on this computer).
