@@ -1,12 +1,12 @@
-# Test report — v0.31-b1 — ✅ passed
+# Test report — v0.32-b0 — ❌ FAILED
 
-Dec 7, 2026, 7:53 PM · commit 756aaca · suites: unit, api, e2e
+Dec 8, 2026, 12:49 PM · commit 1a066fa · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 30 | 0 | 6 s |
-| api | 29 | 0 | 40 s |
-| e2e | 23 | 0 | 189 s |
+| unit | 32 | 0 | 6 s |
+| api | 31 | 0 | 33 s |
+| e2e | 22 | 3 | 305 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -15,7 +15,7 @@ Dec 7, 2026, 7:53 PM · commit 756aaca · suites: unit, api, e2e
 | calendar | 1 | 0 |
 | challenges | 13 | 0 |
 | checkin | 2 | 0 |
-| copilot | 1 | 0 |
+| copilot | 2 | 0 |
 | events | 3 | 0 |
 | library | 12 | 0 |
 | newsletter | 3 | 0 |
@@ -26,13 +26,29 @@ Dec 7, 2026, 7:53 PM · commit 756aaca · suites: unit, api, e2e
 | release | 6 | 0 |
 | session | 2 | 0 |
 | seva | 2 | 0 |
-| site | 5 | 0 |
+| site | 2 | 3 |
+| smile | 5 | 0 |
 | srm | 7 | 0 |
 | start | 1 | 0 |
 | test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
+## Failures
+- **[site] home page shows upcoming events on a phone** (e2e)
 
+  ```
+  page.textContent: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - waiting for locator('body')[22m
+  ```
+- **[site] the header stays in the same place on every page** (e2e)
+
+  ```
+  page.screenshot: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - taking page screenshot[22m&#10;[2m  - waiting for fonts to load...[22m&#10;[2m  - fonts loaded[22m
+  ```
+- **[site] event page says FREE and explains children and guidelines** (e2e)
+
+  ```
+  page.click: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - waiting for locator('#upcoming a.card')[22m&#10;[2m    - locator resolved to 4 elements. Proceeding with the first one: <a class="card ev-hero" href="/event/?id=seed-27">…</a>[22m&#10;[2m  - attempting click action[22m&#10;[2m    - waiting for element to be visible, enabled and stable[22m
+  ```
 
 <details><summary>All tests</summary>
 
@@ -42,6 +58,8 @@ Dec 7, 2026, 7:53 PM · commit 756aaca · suites: unit, api, e2e
 - ✅ [auction] who can bid (default): Satsangis and confirmed Initiates; not New seekers, unconfirmed initiates or blocked accounts (unit)
 - ✅ [auction] guidelines: ten plain points with the increment, the closing time and the pick-up notes (unit)
 - ✅ [auction] v0.31: who can bid is chosen per auction (Initiates, Satsangis, Seekers) (unit)
+- ✅ [smile] program year: the calendar year, or the coming one from November 1 (Minneapolis time) (unit)
+- ✅ [smile] groups from the birth month and year; a coordinator can set one (unit)
 - ✅ [release] local build: pages, settings and version (unit)
 - ✅ [release] test build: pages, settings and version (unit)
 - ✅ [release] prod build: pages, settings and version (unit)
@@ -95,9 +113,11 @@ Dec 7, 2026, 7:53 PM · commit 756aaca · suites: unit, api, e2e
 - ✅ [admin] v0.31: tabs by role — Host Admin, Comms Admin, Social Admin (the server checks the same rules) (api)
 - ✅ [privacy] v0.31: people confirm the privacy notice at first sign-in; it is stored with the date; admins see it (api)
 - ✅ [events] v0.31: every upcoming date of one series (to add the whole series to a calendar) (api)
-- ✅ [site] home page shows upcoming events on a phone (e2e)
-- ✅ [site] the header stays in the same place on every page (e2e)
-- ✅ [site] event page says FREE and explains children and guidelines (e2e)
+- ✅ [smile] v0.32: a family registers a child; the SMiLE Coordinator approves once a year; event sign-ups are then automatic; withdrawal needs approval (api)
+- ✅ [smile] v0.32: registration opens for the coming year on November 1; SMiLE Coordinators have full control, SMiLE Assistants have limits (api)
+- ❌ [site] home page shows upcoming events on a phone (e2e)
+- ❌ [site] the header stays in the same place on every page (e2e)
+- ❌ [site] event page says FREE and explains children and guidelines (e2e)
 - ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [srm] admin: local test sign-in, follow-ups and journey (e2e)
 - ✅ [library] Daily Quote: read the quote of the day and it counts toward the challenge (e2e)
@@ -118,7 +138,9 @@ Dec 7, 2026, 7:53 PM · commit 756aaca · suites: unit, api, e2e
 - ✅ [checkin] an admin checks in walk-ins (no RSVP) days after the event: found by search, or added by email (e2e)
 - ✅ [session] admin: "You’ll be signed out in 10 min" with Stay signed in; activity keeps the session open (e2e)
 - ✅ [auction] admin sets up and opens an auction; a Satsangi must tick the guidelines before the first bid, then bids on a phone (e2e)
+- ✅ [copilot] v0.32: recent events show "✓ Checked in" for a check-in made by an admin, even when the app opens with an expired events session (e2e)
+- ✅ [smile] v0.32: a parent sets up the family and registers a child at sosmn.org/smile; the SMiLE Coordinator approves in admin (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (39 files, kept on this computer).
+Screenshots: reports/artifacts/ (41 files, kept on this computer).
