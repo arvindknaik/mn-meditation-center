@@ -16,7 +16,7 @@ export function seedSQL(now = Date.now()) {
     ['dev@example.com', 'Dev Test', 'seeker'], ['kim@example.com', 'Kim Test', 'initiate'], ['host@example.com', 'Host Test', 'seeker'],
     ['ravi@example.com', 'Ravi Test', 'seeker'], ['asha@example.com', 'Asha Test', 'friend']];
   const id = (e) => 'dev:' + e;
-  for (const [e, n, c] of people) sql.push(`INSERT OR IGNORE INTO users (id, provider, email, name, created_at, last_seen_at, category, contact_ack_at) VALUES (${q(id(e))}, 'dev', ${q(e)}, ${q(n)}, ${now - 120 * DAY}, ${now - DAY}, ${q(c)}, ${now - 100 * DAY});`);
+  for (const [e, n, c] of people) sql.push(`INSERT OR IGNORE INTO users (id, provider, email, name, created_at, last_seen_at, category, contact_ack_at, privacy_version, privacy_ack_at) VALUES (${q(id(e))}, 'dev', ${q(e)}, ${q(n)}, ${now - 120 * DAY}, ${now - DAY}, ${q(c)}, ${now - 100 * DAY}, 2, ${now - 100 * DAY});`);
   sql.push(`INSERT OR IGNORE INTO staff (email, role, added_by, added_at) VALUES ('host@example.com', 'host', 'owner@example.com', ${now});`);
   let n = 0;
   const ev = (title, kind, daysAgo, level = 'all', hours = 2) => {

@@ -87,7 +87,7 @@
       <div id="gettingStarted"></div>
 
       <blockquote class="quote flat" id="thought" style="margin-bottom:16px"></blockquote>
-      <a class="card nl-home" id="nlCard" href="/newsletter/"><span aria-hidden="true">📰</span><span><b>This week’s newsletter</b><small>Events, a quote, a talk, a challenge and tips from the center</small></span></a>
+
 
       <div id="featured"></div>
       <div id="presence"></div>
@@ -129,6 +129,7 @@
         <div class="last-session" id="lastSession"></div>
       </div>
 
+      <a class="card nl-home" id="nlCard" href="/newsletter/"><span aria-hidden="true">📰</span><span><b>This week’s newsletter</b><small>Events, a quote, a talk, a challenge and tips from the center</small></span></a>
     </section>
 
     <!-- ================= TIMER ================= -->
@@ -146,23 +147,15 @@
             <button class="chip" data-p="90">90</button>
             <button class="chip" data-p="120">120</button>
             <button class="chip" data-p="0">Open ∞</button>
-          </div>
-          <label class="field" for="customMin">Or set minutes</label>
-          <div class="input-suffix">
-            <input type="number" id="customMin" inputmode="numeric" min="1" max="600" placeholder="e.g. 75">
-            <span class="suffix">minutes</span>
+            <label class="chip chip-input" for="customMin" title="Or set your own minutes"><input type="number" id="customMin" inputmode="numeric" min="1" max="600" placeholder="Set" aria-label="Or set minutes"><span>min</span></label>
           </div>
           <p class="small muted" id="presetHint" style="margin:10px 2px 0"></p>
 
-          <div class="toggle">
-            <div><b>Ring bell at start</b><div class="small muted">After a 10-second settling moment</div></div>
-            <label class="switch"><input type="checkbox" id="startBellToggle" aria-label="Ring bell at start"><span></span></label>
+          <div class="bell-row" role="group" aria-label="Bells">
+            <button class="bell-cell bell-preview" id="previewBellBtn" type="button"><span aria-hidden="true">🔔</span><b>Preview</b><small>bell sound</small></button>
+            <label class="bell-cell" title="After a 10-second settling moment"><b>Start bell</b><small>after 10 s</small><span class="switch"><input type="checkbox" id="startBellToggle" aria-label="Ring bell at start"><span></span></span></label>
+            <label class="bell-cell" title="When your chosen time is complete"><b>End bell</b><small>at the end</small><span class="switch"><input type="checkbox" id="endBellToggle" aria-label="Ring bell at end"><span></span></span></label>
           </div>
-          <div class="toggle" style="margin-top:0">
-            <div><b>Ring bell at end</b><div class="small muted">When your chosen time is complete</div></div>
-            <label class="switch"><input type="checkbox" id="endBellToggle" aria-label="Ring bell at end"><span></span></label>
-          </div>
-          <button class="btn btn-ghost btn-sm btn-block" id="previewBellBtn" type="button">🔔 Preview bell sound</button>
           <div class="stack">
             <button class="btn btn-primary btn-xl" id="startBtn">Begin sitting</button>
             <button class="btn btn-soft btn-sm" id="manualBtn">+ Log a sitting I already did</button>
@@ -198,7 +191,7 @@
     </section>
 
     <!-- ================= CALENDAR ================= -->
-    <section class="view" id="v-calendar" aria-label="My calendar">
+    <section class="view" id="v-calendar" aria-label="My plan">
       <div class="card" id="calMonth"></div>
       <div class="card" id="calAgenda" hidden></div>
       <div class="card" id="calEvents"></div>
@@ -424,7 +417,7 @@
       <span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9.5 2.5h5"/></svg></span>Timer
     </a>
     <a class="tab" href="#calendar" data-tab="calendar">
-      <span class="ic"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/></svg></span>My Calendar
+      <span class="ic"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17"/><path d="M8 3v4"/><path d="M16 3v4"/></svg></span>My Plan
     </a>
     <a class="tab" href="#insights" data-tab="insights">
       <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M21 20H3"/></svg></span>Insights

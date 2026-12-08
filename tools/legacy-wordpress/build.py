@@ -282,7 +282,7 @@ def page(title, desc, body, canonical, extra_head=""):
 <footer class="site">
   <div class="site-inner">
     <p><b>Science of Spirituality Minneapolis Meditation Center</b><br>4054 Van Buren St NE, Columbia Heights, MN 55421 · <a href="mailto:MinneapolisCenter@sos.org">MinneapolisCenter@sos.org</a> · {WHATSAPP}</p>
-    <p>Current programs: <a href="/">upcoming events</a> and the <a href="/calendar/">calendar</a>. More about us: <a href="https://sos.org/location/Minneapolis-StPaul/" target="_blank" rel="noopener">Minneapolis center on sos.org ↗</a>. All programs are free of charge.</p>
+    <p>Current programs: <a href="/">upcoming events</a> and the <a href="/calendar/">calendar</a>. More about us: <a href="https://sos.org/location/Minneapolis" target="_blank" rel="noopener">Minneapolis center on sos.org ↗</a>. All programs are free of charge.</p>
     <p class="fine"><a href="/privacy/">Privacy</a> · <a href="https://www.sos.org/terms-of-use" target="_blank" rel="noopener">sos.org terms</a> · Run by volunteers of the Science of Spirituality Minneapolis Meditation Center · © {datetime.date.today().year} Science of Spirituality.</p>
     <p class="fine" style="opacity:.8"><a href="/copilot/">Meditation Copilot</a> · prototype (not officially approved)</p>
   </div>
@@ -386,7 +386,7 @@ def build_about():
   <article class="post">
     <header><h1>About the Meditation Center</h1></header>
     <div class="infobox">
-      <p><b>Events:</b> <a href="/">Upcoming</a> · <a href="/calendar/">Calendar</a> · <a href="https://sos.org/location/Minneapolis-StPaul/" target="_blank" rel="noopener">Our page on sos.org ↗</a> · <a href="https://www.sos.org/find-local-programs/" target="_blank" rel="noopener">Programs worldwide ↗</a></p>
+      <p><b>Events:</b> <a href="/">Upcoming</a> · <a href="/calendar/">Calendar</a> · <a href="https://sos.org/location/Minneapolis" target="_blank" rel="noopener">Our page on sos.org ↗</a> · <a href="https://www.sos.org/find-local-programs/" target="_blank" rel="noopener">Programs worldwide ↗</a></p>
       <p><b>Contact:</b> <a href="mailto:MinneapolisCenter@sos.org">MinneapolisCenter@sos.org</a> · {WHATSAPP} · <a href="#directions">Directions</a></p>
     </div>
     <div class="prose">{about_html}</div>

@@ -3,7 +3,7 @@
  * with a button to stay. Minnesota visitors, search engines, invitation links (?ref=invite) and people who chose
  * to stay (remembered for 30 days) go straight to the site. Event pages, News, About and Copilot are never redirected.
  */
-const SOS_PAGE = 'https://sos.org/location/Minneapolis-StPaul/';
+const SOS_PAGE = 'https://sos.org/location/Minneapolis';
 const STAY_COOKIE = 'sosmn_stay';
 const BOTS = /bot|crawler|spider|slurp|bingpreview|facebookexternalhit|linkedinbot|embedly|whatsapp|telegrambot|discordbot|applebot|duckduck|yandex|baidu|lighthouse|pagespeed/i;
 

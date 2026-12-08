@@ -10,7 +10,7 @@
   function contactCard(site) {
     var ok = function (v) { return v && v.indexOf('{{') < 0; }, rows = [];
     if (ok(CONTACT.email)) rows.push('<li><span aria-hidden="true">✉️</span><span><b>Email</b><a href="mailto:' + esc(CONTACT.email) + '">' + esc(CONTACT.email) + '</a></span></li>');
-    rows.push('<li><span aria-hidden="true">🌐</span><span><b>Website</b><a href="' + esc(site || CONTACT.website) + '/">sosmn.org</a></span></li>');
+    rows.push('<li><span aria-hidden="true">🌐</span><span><b>Websites</b><span><a href="' + esc(site || CONTACT.website) + '/">sosmn.org</a> · <a href="https://www.sos.org/" target="_blank" rel="noopener">www.sos.org</a></span></span></li>');
     if (ok(CONTACT.whatsapp)) {
       var d = CONTACT.whatsapp.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), num = d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : '+' + d;
       rows.push('<li><span aria-hidden="true">💬</span><span><b>WhatsApp</b><a href="https://wa.me/' + esc(CONTACT.whatsapp) + '" target="_blank" rel="noopener">Message us on WhatsApp # <span class="nowrap">' + esc(num) + '</span></a></span></li>');
@@ -240,13 +240,13 @@
     // Contact us: always last
     var d = (ok(CONTACT.whatsapp) ? CONTACT.whatsapp : '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     rows += section(H2('📬 Contact us') + P('Questions, or would you like to visit or volunteer? We’d love to hear from you.') +
-      (ok(CONTACT.email) ? P('✉️ <b>Email:</b> ' + A('mailto:' + CONTACT.email, esc(CONTACT.email))) : '') + P('🌐 <b>Website:</b> ' + A(site + '/', 'sosmn.org')) +
+      (ok(CONTACT.email) ? P('✉️ <b>Email:</b> ' + A('mailto:' + CONTACT.email, esc(CONTACT.email))) : '') + P('🌐 <b>Websites:</b> ' + A(site + '/', 'sosmn.org') + ' · ' + A('https://www.sos.org/', 'www.sos.org')) +
       (d ? P('💬 <b>WhatsApp:</b> ' + A('https://wa.me/' + CONTACT.whatsapp, 'Message us on WhatsApp # ' + (d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : '+' + d))) : ''), SOFT);
 
     return '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(o.title || 'Newsletter') + '</title></head>\n' +
       '<body style="margin:0;padding:0;background:#f4f1ea;">\n<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1ea;"><tr><td align="center" style="padding:16px 8px;">\n' +
       '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">\n' + rows +
-      '<tr><td style="padding:4px 4px 20px;text-align:center;">' + SMALL('Science of Spirituality · Minneapolis Meditation Center · ' + A(site + '/', 'sosmn.org') + (o.url ? ' · ' + A(o.url, 'Read this newsletter online') : '')) + '</td></tr>\n' +
+      '<tr><td style="padding:4px 4px 20px;text-align:center;">' + SMALL('Science of Spirituality · Minneapolis Meditation Center · ' + A(site + '/', 'sosmn.org') + ' · ' + A('https://www.sos.org/', 'www.sos.org') + (o.url ? ' · ' + A(o.url, 'Read this newsletter online') : '')) + '</td></tr>\n' +
       '</table>\n</td></tr></table>\n</body></html>\n';
   }
   function ok(v) { return v && v.indexOf('{{') < 0; }

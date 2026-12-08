@@ -16,7 +16,8 @@
   }
   function syncSetup() {
     var p = MC.settings.preset, custom = $('customMin').value;
-    document.querySelectorAll('#presetChips .chip').forEach(function (c) { c.classList.toggle('on', !custom && Number(c.dataset.p) === Number(p)); });
+    document.querySelectorAll('#presetChips .chip[data-p]').forEach(function (c) { c.classList.toggle('on', !custom && Number(c.dataset.p) === Number(p)); });
+    $('customMin').parentNode.classList.toggle('on', !!custom);
     $('startBellToggle').checked = MC.settings.startBell !== false;
     $('endBellToggle').checked = MC.settings.endBell !== false;
     var sel = selectedPreset();
@@ -25,7 +26,7 @@
       : 'Open sitting: no set end time. Tap End when you are ready.';
   }
   $('presetChips').addEventListener('click', function (e) {
-    var c = e.target.closest('.chip'); if (!c) return;
+    var c = e.target.closest('.chip[data-p]'); if (!c) return;   // v0.31: the "Set … min" box sits in the same row
     $('customMin').value = ''; MC.saveSettings({ preset: Number(c.dataset.p) }); syncSetup();
   });
   $('customMin').addEventListener('input', syncSetup);

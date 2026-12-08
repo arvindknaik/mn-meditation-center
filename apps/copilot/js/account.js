@@ -70,13 +70,15 @@
   var ICON = { ok: '✓', syncing: '⟳', connecting: '⟳', 'needs-auth': '!', error: '⚠', offline: '⦸', idle: '' };
   function renderBadge() {
     var b = $('accountBtn'), st = MC.sync ? MC.sync.state().status : 'idle';
-    var label = acct.mode === 'google' ? 'Google' : acct.mode === 'microsoft' ? 'Microsoft' : acct.mode === 'test' ? 'Test' : 'Account';
+    // v0.31: the person's first name (the sign-in provider only if we don't know their name yet)
+    var first = signedIn() ? (MC.displayName() || '').split(/\s+/)[0] : '';
+    var label = first ? first.slice(0, 14) : acct.mode === 'google' ? 'Google' : acct.mode === 'microsoft' ? 'Microsoft' : acct.mode === 'test' ? 'Test' : 'Account';
     var icon = signedIn() ? (ICON[st] || '') : '';
     var dot = needsBackup() || (signedIn() && (st === 'needs-auth' || st === 'error'));
     b.innerHTML = '<span aria-hidden="true">👤</span> ' + label +
       (icon ? ' <span class="sync-ic sync-' + st + '" aria-hidden="true">' + icon + '</span>' : '') +
       (dot ? '<span class="dot" aria-hidden="true"></span>' : '');
-    b.setAttribute('aria-label', 'Account: ' + label + (signedIn() ? ', sync ' + st : ''));
+    b.setAttribute('aria-label', 'Account: ' + label + (first ? ' (' + (acct.mode === 'google' ? 'Google' : acct.mode === 'microsoft' ? 'Microsoft' : acct.mode) + ')' : '') + (signedIn() ? ', sync ' + st : ''));
   }
 
   /* ---------- Today banners: reconnect (signed in) or backup reminder (guest) ---------- */

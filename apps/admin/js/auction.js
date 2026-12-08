@@ -10,6 +10,10 @@
   var ST = { draft: 'Draft', upcoming: 'Opens soon', open: 'Open', closed: 'Closed' };
   var IST = { draft: 'Draft (hidden)', active: 'Active', withdrawn: 'Withdrawn', sold: 'Sold', unsold: 'Unsold' };
   var PAY = { unpaid: 'Unpaid', paid: 'Paid', waived: 'Waived' };
+  var AUD = [['initiate', 'Initiates'], ['satsangi', 'Satsangis'], ['seeker', 'Seekers']];   // who can bid (v0.31)
+  function audText(l) { return AUD.filter(function (x) { return l.indexOf(x[0]) >= 0; }).map(function (x) { return x[1]; }).join(', '); }
+  // The group a person is in (the same rule as the server): confirmed initiate · Satsangi · everyone else is a Seeker
+  function groupOf(u) { return u.category === 'initiate' && u.initiateConfirmedAt && !u.initiateRevokedAt ? 'initiate' : u.category === 'friend' ? 'satsangi' : 'seeker'; }
 
   function money(n) { return n == null ? '—' : '$' + Number(n).toLocaleString('en-US'); }
   function when(ms) { return ms ? new Date(ms).toLocaleString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'; }
@@ -53,11 +57,16 @@
       '<label class="field" for="auN">Payment and pick-up notes (added to the guidelines bidders agree to)</label><textarea class="input" id="auN" rows="2" maxlength="600" placeholder="e.g. Pay by check to SOS at the center; pick up after Sunday satsang.">' + esc(a ? a.notes : '') + '</textarea>' +
       (closed ? '' : '<div class="row2"><div><label class="field" for="auS">Bidding opens (Minneapolis time)</label><input class="input" id="auS" type="datetime-local" value="' + toLocal(start) + '"' + (locked ? ' disabled' : '') + '></div>' +
         '<div><label class="field" for="auE">All items close</label><input class="input" id="auE" type="datetime-local" value="' + toLocal(end) + '"></div></div>' +
-        '<label class="field" for="auI">Bid increment (whole dollars)</label><input class="input" id="auI" type="number" min="1" step="1" value="' + (a ? a.increment : 5) + '">') +
+        '<label class="field" for="auI">Bid increment (whole dollars)' + (a && a.status === 'open' ? ' — can’t change once there are bids' : '') + '</label><input class="input" id="auI" type="number" min="1" step="1" value="' + (a ? a.increment : 5) + '">') +
+      '<label class="field">Who can bid</label><div class="au-aud">' + AUD.map(function (x) {
+        return '<label class="chk"><input type="checkbox" name="auAud" value="' + x[0] + '"' + ((a ? a.audiences : ['initiate', 'satsangi']).indexOf(x[0]) >= 0 ? ' checked' : '') + '> ' + x[1] + '</label>';
+      }).join('') + '</div><p class="small muted">Initiates: confirmed by a Comms Admin. Seekers: everyone else who signs in. The number who can bid shows on the auction page.</p>' +
       '<div class="actions"><button class="btn btn-primary" type="submit">Save</button><button class="btn btn-ghost" type="button" data-close>Cancel</button></div></form>');
     b.querySelector('#auF').onsubmit = function (ev) {
       ev.preventDefault();
-      var body = { title: $('auT').value, description: $('auD').value, notes: $('auN').value };
+      var aud = [].map.call(document.querySelectorAll('input[name="auAud"]:checked'), function (c) { return c.value; });
+      if (!aud.length) { k.toast('Choose at least one group who can bid.'); return; }
+      var body = { title: $('auT').value, description: $('auD').value, notes: $('auN').value, audiences: aud };
       if (!closed) { if (!locked) body.startsAt = fromLocal($('auS').value); body.endsAt = fromLocal($('auE').value); body.increment = Number($('auI').value); }
       S.api(a ? 'PATCH' : 'POST', '/api/admin/auctions' + (a ? '/' + encodeURIComponent(a.id) : ''), body).then(function (j) {
         k.closeSheet(); k.toast('Saved.');
@@ -80,7 +89,9 @@
         (a.status === 'open' ? '<button class="btn btn-ghost btn-sm" type="button" id="auExt">Extend</button><button class="btn btn-ghost btn-sm" type="button" id="auClose">Close now</button>' : '') +
         '<button class="btn btn-ghost btn-sm" type="button" id="auRep">Report</button></div></div>';
       h += '<div class="kpi-grid">' + k.tile(a.state === 'upcoming' ? 'Opens' : 'Closes', esc(when(a.state === 'upcoming' ? a.startsAt : a.endsAt))) + k.tile(closed ? 'Raised' : 'Current bids total', money(total)) +
-        k.tile('Items', live.length) + k.tile('Bidders', j.bidders.length) + '</div>';
+        k.tile('Items', live.length) + k.tile('Bidders', j.bidders.length + ' of ' + j.canBid.total + ' who can bid') + '</div>';
+      h += '<p class="small"><b>Who can bid:</b> ' + esc(audText(a.audiences)) + ' — ' + AUD.filter(function (x) { return a.audiences.indexOf(x[0]) >= 0; }).map(function (x) { return x[1] + ' ' + (j.canBid[x[0]] || 0); }).join(' · ') +
+        ' · <b>' + j.canBid.total + ' people</b> <button class="linkbtn" type="button" id="auWho">Change</button></p>';
       h += '<p class="small muted">Bid increment ' + money(a.increment) + ' · Bidders: <a href="' + esc(siteUrl()) + '" target="_blank" rel="noopener">' + esc(siteUrl()) + '</a> <button class="btn btn-ghost btn-sm" type="button" id="auCopy">Copy link</button>' +
         (a.status === 'draft' ? ' · Draft: bidders can’t see it until you open bidding.' : '') + '</p>';
       // Items
@@ -114,6 +125,7 @@
     var k = K(), a = j.auction, again = function (msg) { if (msg) k.toast(msg); drawAuction(a.id); };
     var act = function (method, p, body, msg) { return S.api(method, p, body).then(function () { again(msg); }).catch(function (x) { k.toast(x.message, 5000); }); };
     $('auEdit').onclick = function () { editAuction(a); };
+    $('auWho').onclick = function () { editAuction(a); };
     $('auCopy').onclick = function () { k.copy(siteUrl(), 'Link copied.'); };
     $('auRep').onclick = function () { report(a); };
     if ($('auAdd')) $('auAdd').onclick = function () { editItem(null); };
@@ -214,7 +226,7 @@
   // A bid someone gave by phone or in person
   function enterBid(i) {
     var k = K(), pick = null;
-    var b = k.sheet('<h2 class="sheet-title">Enter a bid · ' + esc(i.itemNo) + '</h2><p class="small muted">For a Satsangi or Initiate who gave you their bid (e.g. by phone). Please confirm they know the guidelines. Same rules as online.</p>' +
+    var b = k.sheet('<h2 class="sheet-title">Enter a bid · ' + esc(i.itemNo) + '</h2><p class="small muted">For someone who can bid in this auction and gave you their bid (e.g. by phone). Please confirm they know the guidelines. Same rules as online.</p>' +
       '<label class="field" for="ebQ">Person</label><input class="input" id="ebQ" placeholder="Name or email"><div id="ebL" class="ag-list"></div>' +
       '<label class="field" for="ebA">Amount (at least ' + money(i.nextMin) + ')</label><input class="input" id="ebA" type="number" min="' + i.nextMin + '" step="1" value="' + i.nextMin + '">' +
       '<div class="actions"><button class="btn btn-primary" type="button" id="ebOk" disabled>Enter bid</button><button class="btn btn-ghost" type="button" data-close>Cancel</button></div>');
@@ -223,8 +235,8 @@
       clearTimeout(q.t); q.t = setTimeout(function () {
         if (q.value.trim().length < 2) { $('ebL').innerHTML = ''; return; }
         S.api('GET', '/api/admin/users?q=' + encodeURIComponent(q.value.trim())).then(function (j) {
-          var l = j.users.filter(function (u) { return u.category === 'friend' || (u.category === 'initiate' && u.initiateConfirmedAt); }).slice(0, 8);
-          $('ebL').innerHTML = l.length ? l.map(function (u, n) { return '<button type="button" class="btn btn-ghost btn-sm btn-block" data-u="' + n + '">' + esc(u.name || '') + ' · ' + esc(u.email || '') + '</button>'; }).join('') : '<p class="small muted">No Satsangi or Initiate found.</p>';
+          var l = j.users.filter(function (u) { return !u.blockedAt && cur.auction.audiences.indexOf(groupOf(u)) >= 0; }).slice(0, 8);
+          $('ebL').innerHTML = l.length ? l.map(function (u, n) { return '<button type="button" class="btn btn-ghost btn-sm btn-block" data-u="' + n + '">' + esc(u.name || '') + ' · ' + esc(u.email || '') + '</button>'; }).join('') : '<p class="small muted">No one found who can bid in this auction.</p>';
           $('ebL').querySelectorAll('[data-u]').forEach(function (el) { el.onclick = function () { pick = l[Number(el.dataset.u)]; q.value = pick.name + ' · ' + pick.email; $('ebL').innerHTML = ''; $('ebOk').disabled = false; }; });
         }).catch(function () {});
       }, 300);

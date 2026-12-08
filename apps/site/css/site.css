@@ -469,3 +469,21 @@ html.mc-desktop .recent-grid { grid-template-columns: 1fr 1fr; }
 .au-mine { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); text-decoration: none; color: inherit; }
 .au-mine small { display: block; }
 .sheet .actions { margin-top: 12px; }
+.priv-agree { padding: 10px 12px; border-radius: 12px; background: var(--gold-soft); font-weight: 600; }
+
+/* v0.31: event page — the calendar buttons inside the RSVP card; "you can change this" beside the title */
+.rsvp-note { display: inline-flex; gap: 4px; align-items: baseline; flex-wrap: wrap; }
+.cal-in { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cal-in .h-sm { margin: 0 0 8px; font-size: 1rem; }
+.cal-in .cal-scope { margin: 0 0 10px; }
+.cal-in .cal-btns + .small { margin: 6px 0 8px; }
+.cal-in .small:empty { display: none; }
+/* v0.31: home — the three "learn more" cards in one row, compact; tip actions on one line */
+.learn-row { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.learn-row .learn { padding: 12px; }
+.learn-row .learn b { font-size: .95rem; margin-bottom: 2px; }
+.learn-row .learn span { font-size: .8rem; display: block; }
+.tip-acts { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; margin: 4px 0 0; }
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; }
+.about-photo-sm { max-width: 340px; margin: 4px 0 14px; } .about-photo-sm img { width: 100%; height: auto; border-radius: 12px; }
+@media (max-width: 520px) { .learn-row .learn span { display: none; } .learn-row .learn b { font-size: .88rem; } }

@@ -1,6 +1,6 @@
 /* sosmn.org/auction — the fundraising auction (v0.30). Spec: project doc SOSMN-AUCTION.md.
  * Pages (in the address after #):  (none) all items · item/<id> · mine (My bids)
- * Only Satsangis and Initiates can see items and bid. Before the first bid in each auction, a bidder reads the
+ * Only the groups the admin chose for the auction (Initiates, Satsangis, Seekers) can see items and bid. Before the first bid in each auction, a bidder reads the
  * guidelines and ticks "I agree" (stored per auction by the server). Everything is checked again by the server.
  */
 (function () {
@@ -145,7 +145,7 @@
     var p = (location.hash || '').slice(1).split('/');
     window.scrollTo(0, 0);
     if (!S.valid()) {
-      box.innerHTML = '<div class="sec-head page-head"><h1>Auction</h1></div><div class="card"><p>Our fundraising auction is for community members (Satsangis and Initiates). Please sign in to see the items and bid.</p>' +
+      box.innerHTML = '<div class="sec-head page-head"><h1>Auction</h1></div><div class="card"><p>Please sign in to see our fundraising auction and bid.</p>' +
         '<p><button class="btn btn-primary" type="button" id="auSign">Sign in</button></p></div>';
       $('auSign').onclick = function () { var b = $('signInBtn'); if (b) b.click(); };
       return;

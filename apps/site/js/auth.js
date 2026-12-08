@@ -179,7 +179,7 @@
   window.SOS = {
     CFG: CFG, api: api, valid: valid, session: function () { return valid() ? session : null; },
     user: function () { return valid() ? session.user : null; },
-    contactOk: function () { return !!(valid() && session.contact && session.contact.confirmedAt); },
+    contactOk: function () { return !!(valid() && session.contact && session.contact.confirmedAt && session.contact.privacyOk); },   // v0.31: + read the privacy notice
     signInGoogle: signInGoogle, signInMicrosoft: signInMicrosoft, prepareGoogle: prepareGoogle,
     // Local development only: the local server accepts a test sign-in with any email (DEV_LOGIN in api/.dev.vars)
     isLocal: /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(CFG.apiBase),

@@ -24,14 +24,15 @@ const SESSION_DAYS = 30;
 // "Test as" roles (local and test only): see /api/test/as
 const TEST_ROLES = [
   { key: 'guest', label: 'Guest' }, { key: 'seeker', label: 'New seeker' }, { key: 'satsangi', label: 'Satsangi' }, { key: 'initiate', label: 'Initiate' },
-  { key: 'tc', label: 'Team Coordinator' }, { key: 'seva', label: 'Seva Coordinator' }, { key: 'comms', label: 'Comms Admin' }, { key: 'super', label: 'Super Admin' }];
+  { key: 'tc', label: 'Team Coordinator' }, { key: 'seva', label: 'Seva Coordinator' }, { key: 'host', label: 'Host Admin' }, { key: 'comms', label: 'Comms Admin' },
+  { key: 'social', label: 'Social Admin' }, { key: 'super', label: 'Super Admin' }];
 const TEST_PERSONA_OWNER = 'test-super@example.test';
 const testRolesOn = (env) => env.DEV_LOGIN === 'true' || env.TEST_ROLES === 'on';
 // The center team (Super Admin, admins, hosts, Comms Admins, Seva Coordinators): a session stays open while they use it,
 // ends after 4 hours without use, and after 7 days at most. Everyone else: 30 days.
 const TEAM_IDLE_MS = 4 * 3600000, TEAM_MAX_MS = 7 * 86400000;
 async function isTeam(env, email, role) {
-  if ([...STAFF_ROLES, 'comms'].includes(role)) return true;
+  if ([...STAFF_ROLES, 'comms', 'social'].includes(role)) return true;
   return !!(await env.DB.prepare('SELECT 1 FROM seva_coordinators WHERE lower(email) = ?1').bind(String(email || '').toLowerCase()).first());
 }
 const MS_ISSUER = 'https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0'; // personal accounts
@@ -121,6 +122,8 @@ async function roleOf(env, email) {
   } catch { return null; }   // before migration 0006
 }
 const ADMIN_ROLES = ['owner', 'admin'], STAFF_ROLES = ['owner', 'admin', 'host'];
+// v0.31 admin tabs: Events (attendees, check-in) for hosts and Comms Admins; Follow-ups for hosts; Overview for Comms Admins
+const EVENT_ROLES = [...STAFF_ROLES, 'comms'], FOLLOWUP_ROLES = [...STAFF_ROLES], OVERVIEW_ROLES = [...ADMIN_ROLES, 'comms'];
 async function isAdmin(env, email) { return ADMIN_ROLES.includes(await roleOf(env, email)); }
 // Record an admin action (never blocks the action itself)
 async function logAdmin(env, s, action, target, detail) {
@@ -143,6 +146,7 @@ async function requireRole(request, env, roles, msg) {
 const requireAdmin = (request, env) => requireRole(request, env, ADMIN_ROLES, 'Admins only');
 const requireStaff = (request, env) => requireRole(request, env, STAFF_ROLES, 'Admins and hosts only');
 const requireComms = (request, env) => requireRole(request, env, COMMS_ROLES, 'Communications team and admins only');
+const requireEvents = (request, env) => requireRole(request, env, EVENT_ROLES, 'Admins, hosts and Comms Admins only');
 const requireOwner = (request, env) => requireRole(request, env, ['owner'], 'Only the owner can change the team');
 
 /* ---- verify identity with Google / Microsoft ---- */
@@ -209,7 +213,7 @@ async function meOf(s, u, env) {
   const role = await roleOf(env, s.email);
   let sevaCoord = ADMIN_ROLES.includes(role);
   if (!sevaCoord && s.email) sevaCoord = !!(await env.DB.prepare('SELECT 1 FROM seva_coordinators WHERE email = ?1').bind(String(s.email).toLowerCase()).first().catch(() => null));
-  return { id: s.uid, email: s.email, name: (u && u.name) || s.name, role: role || null, isAdmin: ADMIN_ROLES.includes(role), isStaff: STAFF_ROLES.includes(role), isComms: COMMS_ROLES.includes(role),
+  return { id: s.uid, email: s.email, name: (u && u.name) || s.name, role: role || null, isAdmin: ADMIN_ROLES.includes(role), isStaff: STAFF_ROLES.includes(role), isComms: COMMS_ROLES.includes(role), isSocial: role === 'social',
     isSevaCoordinator: sevaCoord,
     category: (u && u.category) || 'seeker', blocked: !!(u && u.blocked_at),
     initiateConfirmed: !!(u && u.initiate_confirmed_at), initiateRevoked: !!(u && u.initiate_revoked_at) };
@@ -336,9 +340,12 @@ function normPhone(v) {
   else if (d.length === 11 && d[0] === '1') return '+' + d;
   throw bad('Please enter a valid phone number (e.g. 612-555-1234).');
 }
+// The privacy notice (sosmn.org/privacy) people confirm they have read (v0.31). Raise it when the notice changes in meaning: everyone is asked again.
+const PRIVACY_VERSION = 2;
 function contactOf(u) {
   return { email: u.email, phone: u.phone || null, smsOk: !!u.sms_ok, confirmedAt: u.contact_ack_at || null,
-    name: u.name, providerName: u.provider_name || u.name, zip: u.zip || null, noMessages: !!u.declined_at, culture: u.culture || null };
+    privacyOk: (u.privacy_version || 0) >= PRIVACY_VERSION, privacyVersion: PRIVACY_VERSION, privacyAgreedAt: u.privacy_ack_at || null,
+    name: u.name, providerName: u.provider_name || u.name, zip: u.zip || null, noMessages: !!u.declined_at };
 }
 function normZip(v) {
   const z = String(v == null ? '' : v).trim();
@@ -677,12 +684,12 @@ async function handle(request, env) {
     const ops = [
       db.prepare(`INSERT INTO users (id, provider, email, name, provider_name, created_at, last_seen_at, category, contact_ack_at) VALUES (?1, 'test', ?2, ?3, ?3, ?4, ?4, ?5, ?4)
         ON CONFLICT(id) DO UPDATE SET name = ?3, category = ?5, last_seen_at = ?4, blocked_at = NULL`).bind(uid, email, 'Test ' + r.label, t, cat),
-      db.prepare('UPDATE users SET initiate_confirmed_at = ?2, initiate_revoked_at = NULL WHERE id = ?1').bind(uid, cat === 'initiate' ? t : null),
+      db.prepare('UPDATE users SET initiate_confirmed_at = ?2, initiate_revoked_at = NULL, privacy_version = ?3, privacy_ack_at = ?4 WHERE id = ?1').bind(uid, cat === 'initiate' ? t : null, PRIVACY_VERSION, t),
       db.prepare('DELETE FROM staff WHERE email = ?1').bind(email),
       db.prepare('DELETE FROM seva_coordinators WHERE email = ?1').bind(email),
       db.prepare("UPDATE seva_members SET role = 'tm' WHERE user_id = ?1 AND role = 'tc'").bind(uid)
     ];
-    if (r.key === 'comms') ops.push(db.prepare("INSERT INTO staff (email, role, added_by, added_at) VALUES (?1, 'comms', 'test-as', ?2)").bind(email, t));
+    if (['host', 'comms', 'social'].includes(r.key)) ops.push(db.prepare("INSERT INTO staff (email, role, added_by, added_at) VALUES (?1, ?3, 'test-as', ?2)").bind(email, t, r.key));
     if (r.key === 'seva') ops.push(db.prepare("INSERT INTO seva_coordinators (email, added_by, added_at) VALUES (?1, 'test-as', ?2)").bind(email, t));
     if (r.key === 'tc') {
       const team = teams.find((x) => x.id === b.team) || teams[0];
@@ -925,7 +932,7 @@ async function handle(request, env) {
     return J({ ok: true }, 201);
   }
   if (path === '/api/admin/feedback' && request.method === 'GET') {
-    await requireComms(request, env);
+    await requireAdmin(request, env);   // v0.31: Suggestions is an admin tab
     const rows = (await db.prepare(`SELECT f.id, f.kind, f.rating, f.body, f.contact, f.version, f.platform, f.created_at AS createdAt, f.reviewed_at AS reviewedAt, u.name, u.email
       FROM feedback f LEFT JOIN users u ON u.id = f.user_id ORDER BY f.created_at DESC LIMIT 500`).all()).results;
     const avg = await db.prepare(`SELECT AVG(rating) AS avg, COUNT(*) AS n FROM feedback WHERE kind = 'rating'`).first();
@@ -937,7 +944,7 @@ async function handle(request, env) {
     return J({ feedback: rows, averageRating: avg.avg ? Math.round(avg.avg * 10) / 10 : null, ratings: avg.n });
   }
   if ((m = /^\/api\/admin\/feedback\/([\w-]+)$/.exec(path)) && request.method === 'PATCH') {
-    const s = await requireComms(request, env);
+    const s = await requireAdmin(request, env);
     const b = await body(request);
     if (!(await db.prepare('SELECT 1 FROM feedback WHERE id = ?1').bind(m[1]).first())) throw new HttpError(404, 'Suggestion not found');
     await db.prepare('UPDATE feedback SET reviewed_at = ?2 WHERE id = ?1').bind(m[1], b.reviewed ? now() : null).run();
@@ -1054,7 +1061,9 @@ async function handle(request, env) {
     const st = [db.prepare('UPDATE users SET phone = ?2, sms_ok = ?3, sms_consent_at = ?4, contact_ack_at = ?5 WHERE id = ?1')
       .bind(s.uid, phone, smsOk ? 1 : 0, consentAt, u.contact_ack_at || t)];
     if (zip !== undefined) st.push(db.prepare('UPDATE users SET zip = ?2 WHERE id = ?1').bind(s.uid, zip));
-    if (b.culture !== undefined) st.push(db.prepare('UPDATE users SET culture = ?2 WHERE id = ?1').bind(s.uid, normCulture(b.culture)));
+    // v0.31: primary culture is set by the center team only (People), and isn't shown to the person
+    // v0.31: "I have read the privacy notice" (the site asks at first sign-in, and again when the notice changes)
+    if (b.privacyAgree === true) st.push(db.prepare('UPDATE users SET privacy_version = ?2, privacy_ack_at = ?3 WHERE id = ?1').bind(s.uid, PRIVACY_VERSION, t));
     if (noMessages !== undefined) st.push(db.prepare('UPDATE users SET declined_at = ?2 WHERE id = ?1').bind(s.uid, noMessages ? (u.declined_at || t) : null));
     if (name !== undefined && name !== u.name) st.push(db.prepare('UPDATE users SET name = ?2, name_edited = CASE WHEN ?2 = COALESCE(provider_name, name) THEN 0 ELSE 1 END WHERE id = ?1').bind(s.uid, name));
     await db.batch(st);
@@ -1119,9 +1128,11 @@ async function handle(request, env) {
       const e = await pubEvent(m[1]), st = b.status, guests = st === 'no' ? 0 : guestsOf(b.guests);
       if (!['going', 'maybe', 'no'].includes(st)) throw bad('Please choose Going, Maybe or Can’t go.');
       if (!str(b.name, 80)) throw bad('Please enter your name.');
+      if (b.privacyAgree !== true) throw bad('Please tick that you have read the privacy notice.');
       if (e.status === 'cancelled') throw bad('This event was cancelled.');
       if (e.ends_at < now()) throw bad('This event has ended.');
       const u = await pubPerson(b);
+      await db.prepare('UPDATE users SET privacy_version = ?2, privacy_ack_at = ?3 WHERE id = ?1').bind(u.id, PRIVACY_VERSION, now()).run();
       if (!u.blocked_at) await db.prepare(`INSERT INTO rsvps (event_id, user_id, status, updated_at, guests, source) VALUES (?1, ?2, ?3, ?4, ?5, 'public')
         ON CONFLICT(event_id, user_id) DO UPDATE SET status = ?3, updated_at = ?4, guests = ?5, source = 'public'`).bind(e.id, u.id, st, now(), guests).run();
       return J({ ok: true, status: st, guests });
@@ -1159,7 +1170,9 @@ async function handle(request, env) {
     const to = Number(url.searchParams.get('to')) || now() + 120 * 86400000;
     // People see only events they can attend (seekers: public; seeker friends: + satsang; initiates: all)
     const vis = sqlIn(levelsFor(u, admin));
-    const rows = await db.prepare(`SELECT ${EVENT_COLS} FROM events e WHERE e.ends_at >= ?1 AND e.starts_at <= ?2 AND e.access IN ${vis} ORDER BY e.starts_at LIMIT 200`).bind(from, to).all();
+    const series = url.searchParams.get('series');   // v0.31: every date of one repeating event (add the whole series to a calendar)
+    const rows = await db.prepare(`SELECT ${EVENT_COLS} FROM events e WHERE e.ends_at >= ?1 AND e.starts_at <= ?2 AND e.access IN ${vis}${series ? ' AND e.series_id = ?3' : ''} ORDER BY e.starts_at LIMIT 200`)
+      .bind(...(series ? [from, to, series] : [from, to])).all();
     let mine = {}, myCk = {}, myG = {};
     if (s) {
       (await db.prepare('SELECT event_id, status, guests FROM rsvps WHERE user_id = ?1').bind(s.uid).all()).results.forEach((r) => { mine[r.event_id] = r.status; myG[r.event_id] = r.guests || 0; });
@@ -1346,7 +1359,7 @@ async function handle(request, env) {
 
   // Flyer: upload once, then attach to the event (or this and following).  Body: { mime, full, thumb } base64 (resized on the phone).
   if (path === '/api/admin/flyers' && request.method === 'POST') {
-    const s = await requireComms(request, env);   // flyers, book covers, news photos
+    const s = await requireRole(request, env, [...COMMS_ROLES, 'social'], 'Communications team and admins only');   // flyers, book covers, news photos
     const b = await body(request);
     if (!['image/jpeg', 'image/png'].includes(b.mime)) throw bad('Pictures must be JPG or PNG images');
     const full = b64urlDecode(esc(b.full)), thumb = b64urlDecode(esc(b.thumb));
@@ -1387,7 +1400,7 @@ async function handle(request, env) {
   }
 
   if ((m = /^\/api\/admin\/events\/([\w-]+)\/attendees$/.exec(path)) && request.method === 'GET') {
-    const sSt = await requireStaff(request, env);
+    const sSt = await requireEvents(request, env);
     const hostOnly = sSt.role === 'host';
     const rows = await db.prepare(`SELECT u.id AS userId, u.name, u.email, u.phone, u.sms_ok AS smsOk, u.category, u.provider, r.status AS rsvp, r.updated_at AS rsvpAt, r.source AS rsvpSource,
         COALESCE(r.guests, 0) AS guests, c.checked_in_at AS checkedInAt, c.method, c.source AS checkinSource, COALESCE(c.guests, 0) AS checkedInGuests,
@@ -1413,7 +1426,7 @@ async function handle(request, env) {
 
   // Host check-in / undo:  POST|DELETE /api/admin/events/:id/checkin?user=<user id>
   if ((m = /^\/api\/admin\/events\/([\w-]+)\/checkin$/.exec(path)) && (request.method === 'POST' || request.method === 'DELETE')) {
-    const s = await requireStaff(request, env);
+    const s = await requireEvents(request, env);
     let userId = url.searchParams.get('user') || '';
     const ev = await db.prepare('SELECT * FROM events WHERE id = ?1').bind(m[1]).first();
     if (!ev) throw new HttpError(404, 'Event not found');
@@ -1711,7 +1724,7 @@ async function handle(request, env) {
 
   // Analytics from the events server (personal sittings are never on the server)
   if (path === '/api/admin/stats' && request.method === 'GET') {
-    await requireAdmin(request, env);
+    await requireRole(request, env, OVERVIEW_ROLES, 'Admins and Comms Admins only');
     const t = now(), D = 86400000, dayStart = centerDayStart(t);
     const people = await db.prepare(`SELECT COUNT(*) AS total,
         SUM(CASE WHEN created_at >= ?1 THEN 1 ELSE 0 END) AS new7, SUM(CASE WHEN created_at >= ?2 THEN 1 ELSE 0 END) AS new30,
@@ -1751,6 +1764,7 @@ async function handle(request, env) {
         (SELECT COUNT(*) FROM buddies WHERE status = 'accepted' AND (inviter_id = ?1 OR invitee_id = ?1)) AS buddies`).bind(uid).first();
     await logAdmin(env, s, 'person_view', uid, u.name);
     return J({ person: { userId: u.id, name: u.name, email: u.email, phone: u.phone || null, smsOk: !!u.sms_ok, provider: u.provider, culture: u.culture || null,
+      privacyAgreedAt: (u.privacy_version || 0) >= PRIVACY_VERSION ? u.privacy_ack_at : null, privacyOlderAt: (u.privacy_version || 0) < PRIVACY_VERSION ? u.privacy_ack_at || null : null,
       category: u.category, createdAt: u.created_at, lastSeenAt: u.last_seen_at, blockedAt: u.blocked_at, blockReason: u.block_reason,
       points: u.points, pointsLevel: u.points_level, pointsAt: u.points_at, role: await roleOf(env, u.email), ...extra }, history });
   }
@@ -1878,7 +1892,7 @@ async function handle(request, env) {
 
   // Follow-ups: who to reach out to, worked out from what people did; handled ones drop off
   if (path === '/api/admin/followups' && request.method === 'GET') {
-    await requireComms(request, env);
+    await requireRole(request, env, FOLLOWUP_ROLES, 'Admins and hosts only');
     const t = now(), rows = (await journeyRows(db, t)).filter((r) => !r.blockedAt), by = Object.fromEntries(rows.map((r) => [r.userId, r]));
     const handled = new Set((await db.prepare('SELECT user_id, kind, ref FROM followups').all()).results.map((x) => x.user_id + '|' + x.kind + '|' + x.ref));
     const items = [];
@@ -1911,7 +1925,7 @@ async function handle(request, env) {
     return J({ items, counts, at: t });
   }
   if (path === '/api/admin/followups' && (request.method === 'POST' || request.method === 'DELETE')) {
-    const s = await requireComms(request, env);
+    const s = await requireRole(request, env, FOLLOWUP_ROLES, 'Admins and hosts only');
     const b = request.method === 'POST' ? await body(request) : { userId: url.searchParams.get('userId'), kind: url.searchParams.get('kind'), ref: url.searchParams.get('ref') };
     const kinds = ['first_visit', 'no_show', 'drifting', 'orientation', 'satsangi', 'mentor', 'level_up'];
     if (!kinds.includes(b.kind) || !b.userId) throw bad('Unknown follow-up');
@@ -1960,7 +1974,7 @@ async function handle(request, env) {
     const b = await body(request);
     const email = esc(b.email).trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad('Please enter a valid email address.');
-    if (!['admin', 'host', 'comms'].includes(b.role)) throw bad('Role must be admin, host or comms (communications)');
+    if (!['admin', 'host', 'comms', 'social'].includes(b.role)) throw bad('Role must be admin, host, comms (communications) or social (news)');
     if ((await roleOf(env, email)) === 'owner') throw bad('That person is already an owner.');
     await db.prepare(`INSERT INTO staff (email, role, added_by, added_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(email) DO UPDATE SET role = ?2, added_by = ?3, added_at = ?4`).bind(email, b.role, s.uid, now()).run();
     await logAdmin(env, s, 'team_add', email, b.role);
@@ -1981,7 +1995,7 @@ async function handle(request, env) {
     return J({ log: rows });
   }
   if (path === '/api/admin/log' && request.method === 'POST') {
-    const s = await requireStaff(request, env);
+    const s = await requireRole(request, env, [...EVENT_ROLES, 'social'], 'Center team only');
     const b = await body(request);
     const action = esc(b.action);
     if (!['email_rsvps', 'copy_emails', 'whatsapp_demo', 'invite_email', 'invite_copy', 'welcome_email', 'welcome_copy'].includes(action)) throw bad('Unknown action');

@@ -297,6 +297,17 @@ test('[copilot] an initiate begins the 10,000-hour journey (target year, recomme
   } catch (e) { await shot(p, 'FAILED-journey').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
 
+test('[admin] v0.31: the menu order for the Super Admin', async () => {
+  const { p, ctx, errors } = await page(DESKTOP);
+  try {
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn'); await p.waitForSelector('#admNav a', { timeout: 15000 });
+    assert.deepEqual(await p.$$eval('#admNav a', (a) => a.map((x) => x.textContent)), ['Overview', 'Events', 'Visitor log', 'Suggestions', 'People', 'Follow-ups', 'Invite', 'Newsletter', 'News', 'Seva',
+      'Auction', 'Team', 'Journey', 'Library', 'Quotes & tips', 'Challenges', 'Activity', 'Settings']);
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
+});
+
 test('[admin] visitor log, suggestions and settings tabs', async () => {
   const { p, ctx, errors } = await page(DESKTOP);
   try {
@@ -347,9 +358,10 @@ test('[newsletter] comms team: make drafts, write a note, publish; readers see i
   try {
     await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
     await p.fill('#tEmail', 'comms@example.com'); await p.click('#tBtn');
-    await p.waitForFunction(() => /Weekly issues/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    await p.waitForSelector('#admNav a', { timeout: 15000 });
     const tabs = await p.$$eval('#admNav a', (a) => a.map((x) => x.textContent));
-    assert.deepEqual(tabs, ['Newsletter', 'Follow-ups', 'People', 'Invite', 'Suggestions'], 'v0.27: Comms Admin sees only member communications and People');
+    assert.deepEqual(tabs, ['Overview', 'Events', 'People', 'Invite', 'Newsletter', 'News'], 'v0.31: Comms Admin tabs');
+    await p.goto(ADMIN + '/#newsletter'); await p.waitForFunction(() => /Weekly issues/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
     await p.click('#nlNext'); await p.waitForSelector('a.ad-row[href^="#nl/"]', { timeout: 15000 });
     await p.click('a.ad-row[href^="#nl/"] >> text=/^Week of/'); await p.waitForSelector('#nlF', { timeout: 15000 });
     assert.ok(await p.$('.nl-preview .nl-intros img[src*="sant-rajinder"]'), 'Who we are with Maharaj Ji’s picture');
@@ -365,8 +377,8 @@ test('[newsletter] comms team: make drafts, write a note, publish; readers see i
     const html = fs.readFileSync(await dl.path(), 'utf8');
     assert.match(html, /^<!DOCTYPE html>/); assert.match(html, /first<\/b> newsletter/); assert.match(html, /Contact us/); assert.match(html, /img src="http[^"]+\/img\/nl\/banner\.jpg"/);
     assert.doesNotMatch(html, /<link |<script|class="nl/, 'no outside styles or scripts');
-    await p.goto(ADMIN + '/#quotes/tips'); await p.waitForFunction(() => location.hash === '#newsletter', null, { timeout: 15000 });   // not for Comms Admins
-    await p.waitForSelector('#nlBanner img', { state: 'attached', timeout: 15000 });   // let the Newsletter page finish loading (the picture itself may still be downloading)
+    await p.goto(ADMIN + '/#quotes/tips'); await p.waitForFunction(() => location.hash === '#events', null, { timeout: 15000 });   // not for Comms Admins: back to their first tab
+    await p.waitForLoadState('networkidle');
     // "Test as" (local and test only): switch to Super Admin for site content
     await p.waitForSelector('#taRole', { timeout: 15000 });
     await Promise.all([p.waitForEvent('load'), p.selectOption('#taRole', 'super')]);
@@ -458,7 +470,7 @@ test('[seva] Seva Coordinator sets up a team in admin; the team coordinator tick
 });
 
 
-test('[people] admin adds someone by email and puts them on a team; they sign in at /welcome, add their culture and accept the seva role', async () => {
+test('[people] admin adds someone by email and puts them on a team; they sign in at /welcome, confirm their details and accept the seva role', async () => {
   const a = await page(DESKTOP);
   a.p.on('dialog', (d) => d.accept());
   try {
@@ -494,10 +506,12 @@ test('[people] admin adds someone by email and puts them on a team; they sign in
     await shot(b.p, 'welcome-signed-out-phone');
     await b.p.click('#wSign'); await b.p.waitForSelector('#tEmail', { timeout: 15000 });
     await b.p.fill('#tEmail', 'neha.welcome@example.com'); await b.p.click('#tBtn');
-    // First sign-in: her details, with her primary culture already there (an admin set it)
-    await b.p.waitForSelector('#cCult', { timeout: 15000 });
-    assert.equal(await b.p.inputValue('#cCult'), 'indian');
-    await b.p.click('#cSave');
+    // First sign-in: her details. v0.31: primary culture is set by the center team only, so it isn't shown here
+    await b.p.waitForSelector('#cSave', { timeout: 15000 });
+    assert.equal(await b.p.$('#cCult'), null);
+    await b.p.click('#cSave'); assert.match(await b.p.textContent('#cErr'), /privacy notice/, 'v0.31: the privacy notice box is required');
+    await shot(b.p, 'privacy-agree-phone');
+    await b.p.check('#cPriv'); await b.p.click('#cSave');
     await b.p.waitForFunction(() => /Welcome, [\s\S]*Satsangi[\s\S]*Langar[\s\S]*Please review and accept/.test(document.getElementById('wBody')?.textContent || ''), null, { timeout: 15000 });
     await shot(b.p, 'welcome-signed-in-phone');
     await b.p.click('#wBody a[href="/seva/"]');
@@ -528,7 +542,8 @@ test('[public] public calendar and program page: thin header, no sign-in or coun
     await b.p.click('[data-st="going"]');
     await b.p.waitForFunction(() => /Please enter your name/.test(document.getElementById('pErr')?.textContent || ''), null, { timeout: 15000 });
     await b.p.fill('#pName', 'Riya Public'); await b.p.fill('#pEmail', 'riya.public@example.com'); await b.p.fill('#pZip', '55421');
-    await b.p.click('[data-st="going"]');
+    await b.p.click('[data-st="going"]'); assert.match(await b.p.textContent('#pErr'), /privacy notice/, 'v0.31: tick the privacy notice first');
+    await b.p.check('#pPriv'); await b.p.click('[data-st="going"]');
     await b.p.waitForSelector('#pSaved:not([hidden])', { timeout: 15000 });
     await b.p.click('[data-g="1"]');
     await b.p.waitForFunction(() => document.getElementById('pGuests')?.textContent === '1', null, { timeout: 15000 });

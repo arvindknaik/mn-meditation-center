@@ -452,9 +452,10 @@ export async function newsletterRoutes(request, env, path, url, J, h) {
     } }
   };
   if ((m = /^\/api\/admin\/(quotes|tips|news)(?:\/([\w-]+))?$/.exec(path))) {
-    // Quotes, tips and news are site and spiritual content: Super Admin / admins only (v0.27). The newsletter still picks from them.
-    const s = await requireComms(), T = TABLES[m[1]], tb = m[1], t = h.now();
-    if (!['owner', 'admin'].includes(s.role)) throw new h.HttpError(403, 'Admins only');
+    // Quotes and tips are spiritual content: Super Admin / admins only (v0.27). News: also Comms Admins and Social Admins (v0.31).
+    const s = await h.requireUser(request, env); s.role = await h.roleOf(env, s.email);
+    const T = TABLES[m[1]], tb = m[1], t = h.now();
+    if (!(['owner', 'admin'].includes(s.role) || (tb === 'news' && ['comms', 'social'].includes(s.role)))) throw new h.HttpError(403, tb === 'news' ? 'Admins, Comms Admins and Social Admins only' : 'Admins only');
     if (method === 'GET' && !m[2]) return J({ [tb]: (await db.prepare(`SELECT * FROM ${tb} ORDER BY ${T.order} LIMIT 1000`).all()).results.map((r) => T.out(r)) });
     if (method === 'DELETE' && m[2]) {
       await db.prepare(`DELETE FROM ${tb} WHERE id = ?1`).bind(m[2]).run();

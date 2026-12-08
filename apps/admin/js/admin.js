@@ -30,12 +30,13 @@
   var MILESTONE = { challenge_done: 'Finished a challenge (told us in person)', questions_clear: 'No open questions on the teachings', met_master: 'Met Sant Rajinder Singh Ji in person' };
   function flyerThumb(e) { return e.flyerId ? S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(e.flyerId) + '?size=thumb' : null; }
   function stTag(st) { return st ? '<span class="tag st st-' + esc(st) + '" title="' + esc(STATUS[st][1]) + '">' + esc(STATUS[st][0]) + '</span>' : ''; }
-  // Third value = who sees the tab (admins see all): host → Events; comms (Comms Admin) → member communications and People;
-  // seva (Seva Coordinator) → Seva only. Quotes, tips, library and news are site and spiritual content: admins only.
-  var TABS = [['events', 'Events', 'host'], ['newsletter', 'Newsletter', 'comms'], ['followups', 'Follow-ups', 'comms'], ['people', 'People', 'comms'], ['invite', 'Invite', 'comms'],
-    ['suggestions', 'Suggestions', 'comms'], ['seva', 'Seva', 'seva'], ['auction', 'Auction', 'admin'], ['journey', 'Journey', 'admin'], ['challenges', 'Challenges', 'admin'],
-    ['news', 'News', 'admin'], ['quotes', 'Quotes & tips', 'admin'], ['library', 'Library', 'admin'],
-    ['visitors', 'Visitor log', 'admin'], ['settings', 'Settings', 'admin'], ['overview', 'Overview', 'admin'], ['team', 'Team', 'admin'], ['log', 'Activity', 'admin']];
+  // v0.31: menu order, and who sees each tab besides the Super Admin and admins (who see every tab):
+  //   host (Host Admin) → Events, Follow-ups, Invite · comms (Comms Admin) → Overview, Events, People, Invite, Newsletter, News
+  //   seva (Seva Coordinator) → Seva · social (Social Admin) → News. The server checks the same rules.
+  var TABS = [['overview', 'Overview', ['comms']], ['events', 'Events', ['host', 'comms']], ['visitors', 'Visitor log', []], ['suggestions', 'Suggestions', []],
+    ['people', 'People', ['comms']], ['followups', 'Follow-ups', ['host']], ['invite', 'Invite', ['host', 'comms']], ['newsletter', 'Newsletter', ['comms']],
+    ['news', 'News', ['comms', 'social']], ['seva', 'Seva', ['seva']], ['auction', 'Auction', []], ['team', 'Team', []], ['journey', 'Journey', []],
+    ['library', 'Library', []], ['quotes', 'Quotes & tips', []], ['challenges', 'Challenges', []], ['log', 'Activity', []], ['settings', 'Settings', []]];
   var ACTIONS = {
     sign_in: 'Signed in', checkin: 'Checked someone in', checkin_undo: 'Undid a check-in', event_create: 'Created an event', event_edit: 'Edited an event',
     event_cancel: 'Cancelled an event', event_restore: 'Restored an event', event_new_code: 'New check-in code', event_delete: 'Removed an event', hero_set: 'Featured an event', hero_clear: 'Unfeatured an event',
@@ -82,8 +83,9 @@
   var sevaCoord = false;
   function isAdmin() { return role === 'owner' || role === 'admin'; }
   // Which tabs a role sees: hosts → events; communications team → newsletter, news, quotes & tips, library; admins → everything
-  function canSee(level) { return isAdmin() || (level === 'host' && role === 'host') || (level === 'comms' && role === 'comms') || (level === 'seva' && sevaCoord); }
-  function homeTab() { return isAdmin() ? 'events' : role === 'comms' ? 'newsletter' : role === 'host' ? 'events' : sevaCoord ? 'seva' : 'events'; }
+  function canSee(who) { return isAdmin() || who.some(function (r) { return r === 'seva' ? sevaCoord : r === role; }); }
+  function tabSeen(key) { var t = TABS.filter(function (x) { return x[0] === key; })[0]; return !!(t && canSee(t[2])); }
+  function homeTab() { var t = TABS.filter(function (x) { return x[0] !== 'overview' && canSee(x[2]); })[0]; return isAdmin() ? 'events' : t ? t[0] : 'events'; }
   // Wall-clock time in Minneapolis → epoch ms (works whatever time zone this computer is in)
   function centerTime(y, mo, d, h, mi) {
     var guess = Date.UTC(y, mo, d, h, mi);
@@ -113,9 +115,9 @@
     S.api('GET', '/api/me').then(function (j) {
       me = j.user || {};
       sevaCoord = !!me.isSevaCoordinator;
-      if (!(me.isStaff || me.isAdmin || me.isComms || me.isSevaCoordinator)) { S.signOut(); return gate('<b>' + esc(me.email || '') + '</b> isn’t on the center’s team (admin, host, comms or seva coordinator). Sign in with a different account, or ask the owner to add you in Team.'); }
+      if (!(me.isStaff || me.isAdmin || me.isComms || me.isSocial || me.isSevaCoordinator)) { S.signOut(); return gate('<b>' + esc(me.email || '') + '</b> isn’t on the center’s team (admin, host, comms, social or seva coordinator). Sign in with a different account, or ask the owner to add you in Team.'); }
       role = me.role || (me.isAdmin ? 'admin' : me.isStaff ? 'host' : null);
-      $('admAcct').innerHTML = '<span class="tag role">' + esc({ owner: 'Super Admin', admin: 'Admin', host: 'Host', comms: 'Comms Admin' }[role] || (sevaCoord ? 'Seva Coordinator' : role)) + '</span> <button class="btn btn-ghost btn-sm" id="outBtn" type="button">Sign out</button>';
+      $('admAcct').innerHTML = '<span class="tag role">' + esc({ owner: 'Super Admin', admin: 'Admin', host: 'Host Admin', comms: 'Comms Admin', social: 'Social Admin' }[role] || (sevaCoord ? 'Seva Coordinator' : role)) + '</span> <button class="btn btn-ghost btn-sm" id="outBtn" type="button">Sign out</button>';
       $('outBtn').onclick = function () { S.signOut(); gate('Signed out.'); };
       var nav = $('admNav'); nav.hidden = false;
       nav.innerHTML = TABS.filter(function (t) { return canSee(t[2]); }).map(function (t) { return '<a href="#' + t[0] + '" data-nav="' + t[0] + '">' + t[1] + '</a>'; }).join('');
@@ -577,13 +579,13 @@
         '<p style="margin:0 0 12px">Our center now has its own site for programs and satsangs, the weekly newsletter, seva teams and Meditation Copilot. Please sign in once so we can stay in touch and, if you do seva, so you can see your team.</p>' +
         '<table role="presentation" cellpadding="0" cellspacing="0" width="100%">' +
           step(1, 'Sign in with this email address', 'Use the email this message came to, with Google or Microsoft. (Not Gmail or Outlook? Google lets you sign in with your current email address too.)') +
-          step(2, 'Check your details', 'Your name, phone, ZIP code and primary culture. Kept confidential by the center’s volunteers.') +
+          step(2, 'Check your details', 'Your name, phone and ZIP code. Kept confidential by the center’s volunteers.') +
           step(3, 'See your seva', 'If you’re on a seva team, read your role and press <i>Accept</i>.') +
         '</table></td></tr>' +
       '<tr><td align="center" style="padding:8px 28px 24px"><a href="' + link + '" style="display:inline-block;background:' + navy + ';color:#ffffff;font:bold 17px Arial,sans-serif;text-decoration:none;padding:14px 32px;border-radius:30px">Sign in to sosmn.org</a>' +
         '<p style="font:13px/1.5 Arial,sans-serif;color:#777;margin:10px 0 0">Or open ' + link.replace(/\?.*$/, '') + '</p></td></tr>' +
       '<tr><td style="padding:16px 28px 28px;border-top:3px solid ' + gold + ';font:14px/1.6 Arial,sans-serif;color:#555">Questions? Reply to this email, write to <a href="mailto:MinneapolisCenter@sos.org" style="color:' + navy + '">MinneapolisCenter@sos.org</a>, or message us on WhatsApp # 612-216-4444.<br><br>' +
-        'With warm regards,<br>Science of Spirituality Minneapolis Meditation Center<br>4054 Van Buren St NE, Columbia Heights, MN 55421</td></tr>' +
+        'With warm regards,<br>Science of Spirituality Minneapolis Meditation Center<br>4054 Van Buren St NE, Columbia Heights, MN 55421<br><a href="https://sosmn.org/" style="color:' + navy + '">sosmn.org</a> · <a href="https://www.sos.org/" style="color:' + navy + '">www.sos.org</a></td></tr>' +
       '</table></td></tr></table></body></html>';
   }
   function drawInvite() {
@@ -641,7 +643,7 @@
       $('wlWa').onclick = function () {
         copy('Namaste 🙏\n\nThe Minneapolis Meditation Center now has its own site for programs, satsangs, the newsletter and seva: sosmn.org.\n\n' +
           'Please sign in once, using the email address the center sends you messages to (with Google or Microsoft), and check your details:\n' + wl + '\n\n' +
-          'If you do seva, you’ll see your team there. Questions? Reply here or write to MinneapolisCenter@sos.org.\n\nWith warm regards,\nScience of Spirituality Minneapolis Meditation Center', 'Copied. Paste it into the WhatsApp group.');
+          'If you do seva, you’ll see your team there. Questions? Reply here or write to MinneapolisCenter@sos.org.\n\nWith warm regards,\nScience of Spirituality Minneapolis Meditation Center\nsosmn.org · www.sos.org', 'Copied. Paste it into the WhatsApp group.');
         report('welcome_copy', 'site', 'WhatsApp');
       };
       $('wlPoster').onclick = function () { printPage('Sign in to sosmn.org', '<div style="font-size:48px">🙏</div><h1>Welcome to sosmn.org</h1><p>Scan to sign in, check your details and see your seva teams</p><div class="qr">' + qrSvg(wl) + '</div>' +
@@ -800,11 +802,11 @@
           var detail = it.kind === 'first_visit' ? 'Came to ' + esc(it.eventTitle) + ' · ' + esc(day(it.at)) : it.kind === 'no_show' ? 'Said Going to ' + esc(it.eventTitle) + ' · ' + esc(day(it.at))
             : it.kind === 'orientation' ? it.workshops + ' workshops · ' + it.challenges + ' challenges' : it.kind === 'satsangi' ? it.satsangs90 + ' satsangs in 3 months'
             : it.visits + ' visits · last ' + esc(ago(it.lastVisitAt));
-          return '<div class="ad-row fu-row" data-i="' + items.indexOf(it) + '"><span class="ag-main"><a href="#person/' + encodeURIComponent(it.userId) + '"><b>' + esc(it.name || '(no name)') + '</b></a> ' + lvTag(it.level) +
+          return '<div class="ad-row fu-row" data-i="' + items.indexOf(it) + '"><span class="ag-main">' + (tabSeen('people') ? '<a href="#person/' + encodeURIComponent(it.userId) + '"><b>' + esc(it.name || '(no name)') + '</b></a> ' : '<b>' + esc(it.name || '(no name)') + '</b> ') + lvTag(it.level) +
             '<small>' + detail + (it.mentorName ? ' · mentor ' + esc(it.mentorName) : '') + '</small></span><span class="fu-acts">' +
             (m && it.email ? '<a class="btn btn-ghost btn-sm" data-act="mail" href="mailto:' + esc(it.email) + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body) + '">✉ Email</a>' : '') +
             (m && digits ? '<a class="btn btn-ghost btn-sm" data-act="wa" target="_blank" rel="noopener" href="https://wa.me/' + digits + '?text=' + encodeURIComponent(m.body) + '">WhatsApp</a>' : '') +
-            (m ? '<button class="btn btn-ghost btn-sm" type="button" data-act="copy">Copy</button>' : '') + (it.kind === 'mentor' || it.kind === 'satsangi' ? '<a class="btn btn-ghost btn-sm" href="#person/' + encodeURIComponent(it.userId) + '">' + (it.kind === 'mentor' ? 'Assign mentor ›' : 'Open their page ›') + '</a>' : '') +
+            (m ? '<button class="btn btn-ghost btn-sm" type="button" data-act="copy">Copy</button>' : '') + (tabSeen('people') && (it.kind === 'mentor' || it.kind === 'satsangi') ? '<a class="btn btn-ghost btn-sm" href="#person/' + encodeURIComponent(it.userId) + '">' + (it.kind === 'mentor' ? 'Assign mentor ›' : 'Open their page ›') + '</a>' : '') +
             '<button class="btn btn-soft btn-sm" type="button" data-act="done">✓ Done</button><button class="btn btn-ghost btn-sm" type="button" data-act="skip" title="Not needed">Skip</button></span></div>';
         }).join('') + '</div>';
       }).join('');
@@ -894,6 +896,7 @@
         '<span>Account</span><span>' + esc({ google: 'Google', microsoft: 'Microsoft', manual: 'Added by an admin: never signed in' }[p.provider] || p.provider) +
           (p.provider === 'manual' ? ' <button class="btn btn-ghost btn-sm" id="pMerge" type="button">Signed in with another email? Merge…</button>' : '') + '</span>' +
         '<span>Primary culture</span><span><select class="input sv-sel" id="pCult" aria-label="Primary culture"><option value="">—</option>' + Object.keys(CULTURE).map(function (k) { return '<option value="' + k + '"' + (p.culture === k ? ' selected' : '') + '>' + CULTURE[k] + '</option>'; }).join('') + '</select></span>' +
+        '<span>Privacy notice</span><span>' + (p.privacyAgreedAt ? 'Read and agreed ' + esc(day(p.privacyAgreedAt)) : p.privacyOlderAt ? 'Agreed to an earlier version (' + esc(day(p.privacyOlderAt)) + '); asked again at next sign-in' : 'Not yet (asked at sign-in)') + '</span>' +
         '<span>Joined</span><span>' + esc(day(p.createdAt)) + '</span><span>Last seen</span><span>' + esc(when(p.lastSeenAt)) + '</span>' +
         '<span>Copilot points</span><span>' + (p.points == null ? '—' : n(p.points) + (p.pointsLevel ? ' · ' + esc(p.pointsLevel) : '')) + '</span></div>' +
         '<div class="adm-actions"><button class="btn btn-ghost btn-sm' + (p.blockedAt ? '' : ' danger') + '" id="pBlock" type="button">' + (p.blockedAt ? 'Unblock' : 'Block from events') + '</button></div>' +
@@ -1243,11 +1246,11 @@
       app.innerHTML = '<div class="sec-head page-head"><h1>Team</h1></div><div class="grid2 top"><div class="card">' +
         j.owners.map(function (o) { return '<div class="ad-row"><span class="ag-main"><b>' + esc(o) + '</b><small>Owner · set on the server</small></span><span class="tag role">owner</span></div>'; }).join('') +
         (j.staff || []).map(function (s) {
-          return '<div class="ad-row"><span class="ag-main"><b>' + esc(s.name || s.email) + '</b><small>' + esc(s.email) + ' · added ' + esc(day(s.addedAt)) + '</small></span><span class="tag role">' + esc(s.role) + '</span>' +
+          return '<div class="ad-row"><span class="ag-main"><b>' + esc(s.name || s.email) + '</b><small>' + esc(s.email) + ' · added ' + esc(day(s.addedAt)) + '</small></span><span class="tag role">' + esc({ host: 'Host Admin', comms: 'Comms Admin', social: 'Social Admin', admin: 'Admin' }[s.role] || s.role) + '</span>' +
             (j.canEdit ? '<button class="btn btn-ghost btn-sm" data-rm="' + esc(s.email) + '" type="button">Remove</button>' : '') + '</div>';
         }).join('') +
         (j.canEdit ? '<form id="tm"><label class="field" for="tmE">Add a person (their Google or Microsoft sign-in email)</label><input class="input" id="tmE" type="email" required>' +
-          '<div class="radio-row"><label><input type="radio" name="tmR" value="host" checked> Host: check-in only</label><label><input type="radio" name="tmR" value="comms"> Communications: newsletter, news, quotes, tips, library</label><label><input type="radio" name="tmR" value="admin"> Admin: everything except Team</label></div>' +
+          '<div class="radio-row"><label><input type="radio" name="tmR" value="host" checked> Host Admin: Events (check-in), Follow-ups, Invite</label><label><input type="radio" name="tmR" value="comms"> Comms Admin: Overview, Events, People, Invite, Newsletter, News</label><label><input type="radio" name="tmR" value="social"> Social Admin: News</label><label><input type="radio" name="tmR" value="admin"> Admin: everything except Team</label></div>' +
           '<p class="error" id="tmErr"></p><button class="btn btn-primary" type="submit">Add</button></form>' : '<p class="small muted">Only the owner can change the team.</p>') + '</div>' +
         '<div class="card"><h2>Protecting this site</h2><p class="small">admin.sosmn.org is linked from nowhere, and the events server refuses anyone who isn’t on this team. Cloudflare Access adds an email check before this page even loads: add new admins there too.</p></div></div>';
       app.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { if (window.confirm('Remove ' + b.dataset.rm + '?')) S.api('DELETE', '/api/admin/staff?email=' + encodeURIComponent(b.dataset.rm)).then(drawTeam).catch(function (x) { toast(x.message); }); }; });

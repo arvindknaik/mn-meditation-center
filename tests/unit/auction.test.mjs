@@ -1,7 +1,7 @@
 // [auction] v0.30: the bid rules and the guidelines (api/src/auction.js)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bidError, nextMin, stateOf, whyNot, guidelines, TERMS_VERSION } from '../../api/src/auction.js';
+import { bidError, nextMin, stateOf, whyNot, guidelines, TERMS_VERSION, audiencesOf, normAudiences } from '../../api/src/auction.js';
 
 const T = Date.UTC(2027, 3, 10, 18, 0);
 const A = { status: 'open', starts_at: T - 3600000, ends_at: T + 3600000, bid_increment: 5, notes: '' };
@@ -30,11 +30,12 @@ test('[auction] bid rules: whole dollars, the minimum, the highest bidder can’
   assert.match(bidError(A, item(), 'u1', 20, A.starts_at - 1), /hasn’t started/);
   assert.match(bidError(A, item({ status: 'withdrawn' }), 'u1', 20, T), /isn’t open/);
 });
-test('[auction] who can bid: Satsangis and confirmed Initiates; not New seekers, unconfirmed initiates or blocked accounts', () => {
+test('[auction] who can bid (default): Satsangis and confirmed Initiates; not New seekers, unconfirmed initiates or blocked accounts', () => {
   assert.equal(whyNot({ category: 'friend' }), '');
   assert.equal(whyNot({ category: 'initiate', initiate_confirmed_at: 1 }), '');
-  assert.match(whyNot({ category: 'initiate' }), /Satsangis and Initiates/);
-  assert.match(whyNot({ category: 'seeker' }), /Satsangis and Initiates/);
+  assert.match(whyNot({ category: 'initiate' }), /initiate status hasn’t been confirmed yet\. Please contact the center admin/, 'v0.31: a clearer message');
+  assert.match(whyNot({ category: 'initiate', initiate_confirmed_at: 1, initiate_revoked_at: 2 }), /hasn’t been confirmed/);
+  assert.match(whyNot({ category: 'seeker' }), /for Initiates and Satsangis/);
   assert.match(whyNot({ category: 'friend', blocked_at: 1 }), /can’t take part/);
   assert.match(whyNot(null), /sign in/);
 });
@@ -45,4 +46,15 @@ test('[auction] guidelines: ten plain points with the increment, the closing tim
   assert.ok(g.some((x) => x.includes('Saturday, April 10') && x.includes('Minneapolis time')));
   assert.ok(g.some((x) => x.includes('promise to pay')) && g.some((x) => x.includes('not on this website')));
   assert.ok(g[6].endsWith('Pick up on Sunday.'));
+});
+test('[auction] v0.31: who can bid is chosen per auction (Initiates, Satsangis, Seekers)', () => {
+  assert.deepEqual(audiencesOf({}), ['initiate', 'satsangi'], 'default');
+  assert.deepEqual(audiencesOf({ audiences: 'seeker,initiate' }), ['seeker', 'initiate']);
+  assert.equal(normAudiences(['seeker', 'initiate', 'x']), 'initiate,seeker');
+  assert.equal(normAudiences([]), null);
+  assert.equal(whyNot({ category: 'seeker' }, ['initiate', 'satsangi', 'seeker']), '', 'everyone signed in');
+  assert.equal(whyNot({ category: 'initiate' }, ['seeker']), '', 'an unconfirmed initiate counts as a Seeker');
+  assert.match(whyNot({ category: 'friend' }, ['initiate']), /for Initiates\./);
+  assert.match(whyNot({ category: 'initiate' }, ['initiate']), /hasn’t been confirmed/);
+  assert.match(whyNot({ category: 'seeker', blocked_at: 1 }, ['seeker']), /can’t take part/);
 });

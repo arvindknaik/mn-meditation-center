@@ -63,13 +63,14 @@
         (e.description ? '<div class="ev-desc-full">' + esc(e.description).replace(/\n/g, '<br>') + '</div>' : '') +
         (e.format !== 'online' ? '<p class="ev-kids">' + (e.children ? '👧 <b>Children’s program available.</b> Children are welcome in their own program during this event.'
           : '👪 No separate children’s program at this event. Parents, please keep children with you.') + '</p>' +
-          '<p class="small muted">The center is monitored by video for safety and security, and photography needs permission.</p>' : '') +
+          '<p class="small muted">The center is monitored by video for safety and security, and photos and video may be taken at programs (<a href="/privacy/#photos" target="_blank" rel="noopener">privacy notice</a>).</p>' : '') +
         '</div></article>';
       // RSVP
       if (!cx && !past) html += '<section class="card" aria-labelledby="rsvpH"><div class="rsvp-head"><h2 id="rsvpH">Will you join?</h2><span class="rsvp-saved" id="pSaved" hidden><span aria-hidden="true">✓</span> Saved</span></div>' +
         '<form id="pRsvp" novalidate>' + who +
         '<div class="grid2"><div><label class="field" for="pPhone">Mobile phone <span class="muted">(optional)</span></label><input class="input" id="pPhone" type="tel" autocomplete="tel" value="' + esc(me.phone || '') + '"></div>' +
         '<div><label class="field" for="pZip">ZIP code <span class="muted">(optional)</span></label><input class="input" id="pZip" inputmode="numeric" autocomplete="postal-code" maxlength="10" value="' + esc(me.zip || '') + '"></div></div>' +
+        '<label class="check small priv-agree"><input type="checkbox" id="pPriv"' + (me.privacyVersion === 2 ? ' checked' : '') + '> <span>I have read the <a href="/privacy/" target="_blank" rel="noopener">privacy notice</a>, including <a href="/privacy/#photos" target="_blank" rel="noopener">photos and video at center programs</a>.</span></label>' +
         '<div class="rsvp" role="group" aria-label="RSVP">' + [['going', 'Going'], ['maybe', 'Maybe'], ['no', 'Can’t go']].map(function (o) {
           return '<button type="button" class="rsvp-btn" data-st="' + o[0] + '" aria-pressed="false">' + o[1] + '</button>'; }).join('') + '</div>' +
         '<div class="guests" id="pGuestsRow" hidden><span>Bringing anyone? <small class="muted">family or friends, not counting you</small></span>' +
@@ -104,7 +105,9 @@
       var v = details('p'); $('pErr').textContent = '';
       if (typeof v === 'string') { $('pErr').textContent = v; $('pSaved').hidden = true; return; }
       v.phone = $('pPhone').value.trim(); v.zip = $('pZip').value.trim();
-      call('POST', '/api/public/events/' + encodeURIComponent(e.id) + '/rsvp', { name: v.name, email: v.email, phone: v.phone, zip: v.zip, status: st, guests: guests, noMessages: $('pNoMsg').checked, website: $('pWeb').value })
+      if (!$('pPriv').checked) { $('pErr').textContent = 'Please tick that you have read the privacy notice.'; $('pSaved').hidden = true; return; }
+      v.privacyVersion = 2;
+      call('POST', '/api/public/events/' + encodeURIComponent(e.id) + '/rsvp', { name: v.name, email: v.email, phone: v.phone, zip: v.zip, status: st, guests: guests, noMessages: $('pNoMsg').checked, privacyAgree: true, website: $('pWeb').value })
         .then(function () { put(v); $('pSaved').hidden = false; toast(st === 'no' ? 'Thanks for letting us know.' : 'Thank you! We look forward to seeing you. 🙏'); })
         .catch(function (x) { $('pSaved').hidden = true; $('pErr').textContent = x.message; });
     };

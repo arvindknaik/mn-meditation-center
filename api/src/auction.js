@@ -2,8 +2,9 @@
  *
  * Who can do what
  *   Owner / admins ........ create auctions and items, open and close bidding, enter or retract bids, block a bidder, payments, report
- *   Satsangi / Initiate ... agree to the guidelines once per auction, then bid (initiates count once a Comms Admin has confirmed them)
- *   Everyone else ......... sees a short "for community members" note, no items
+ *   Bidders ............... the groups the admin picks for each auction (v0.31): Initiates (confirmed by a Comms Admin), Satsangis,
+ *                           Seekers (everyone else who is signed in). They agree to the guidelines once per auction, then bid.
+ *   Everyone else ......... sees a short note saying who the auction is for, no items
  * Rules (checked here, never only in the browser):
  *   - bidding only while the auction is open (starts_at ≤ now < ends_at) and the item is active
  *   - a bid ≥ the starting price (first bid), otherwise ≥ the current high bid + the increment; whole dollars
@@ -46,13 +47,24 @@ export function guidelines(a) {
 export function nextMin(item, increment) { return item.high_bid == null ? item.min_price : item.high_bid + increment; }
 // Where an auction stands right now (an open auction past its end time counts as closed until it is settled)
 export function stateOf(a, t) { return a.status === 'draft' ? 'draft' : a.status === 'closed' || t >= a.ends_at ? 'closed' : t < a.starts_at ? 'upcoming' : 'open'; }
+// Who can bid (v0.31): the admin picks one or more groups per auction
+export const AUDIENCES = ['initiate', 'satsangi', 'seeker'];
+const AUD_NAME = { initiate: 'Initiates', satsangi: 'Satsangis', seeker: 'Seekers' };
+export function audiencesOf(a) { const l = String((a && a.audiences) || 'initiate,satsangi').split(',').filter((x) => AUDIENCES.includes(x)); return l.length ? l : ['initiate', 'satsangi']; }
+export function normAudiences(v) {
+  const l = AUDIENCES.filter((x) => (Array.isArray(v) ? v : String(v || '').split(',')).includes(x));
+  return l.length ? l.join(',') : null;
+}
+const listText = (l) => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
 // May this person bid at all? '' = yes, otherwise the reason
-export function whyNot(u) {
+export function whyNot(u, aud) {
+  aud = aud || ['initiate', 'satsangi'];
   if (!u) return 'Please sign in.';
   if (u.blocked_at) return 'Your account can’t take part. Please contact ' + CONTACT + '.';
-  const st = sevaStatus(u);
-  if (st === 'satsangi' || st === 'initiate') return '';
-  return 'This auction is for our community members (Satsangis and Initiates). Questions? Please contact ' + CONTACT + '.';
+  if (aud.includes(sevaStatus(u))) return '';
+  // A self-declared initiate whom a Comms Admin hasn't confirmed (yet) counts as a Seeker
+  if (u.category === 'initiate' && aud.includes('initiate')) return 'Your initiate status hasn’t been confirmed yet. Please contact the center admin (' + CONTACT + ').';
+  return 'This auction is for ' + listText(AUDIENCES.filter((x) => aud.includes(x)).map((x) => AUD_NAME[x])) + '. Questions? Please contact ' + CONTACT + '.';
 }
 // The friendly check before the transaction (the transaction checks the same again). '' = OK.
 export function bidError(a, item, uid, amount, t) {
@@ -79,7 +91,7 @@ export async function auctionRoutes(request, env, path, url, J, h) {
   const itemRow = async (id) => { const i = await db.prepare('SELECT * FROM auction_items WHERE id = ?1').bind(id).first(); if (!i) throw new h.HttpError(404, 'Item not found'); return i; };
   const bidderRow = (aid, uid) => db.prepare('SELECT * FROM auction_bidders WHERE auction_id = ?1 AND user_id = ?2').bind(aid, uid).first();
   const auctionOut = (a) => ({ id: a.id, title: a.title, description: a.description, notes: a.notes, startsAt: a.starts_at, endsAt: a.ends_at, increment: a.bid_increment,
-    status: a.status, state: stateOf(a, t), closedAt: a.closed_at || null });
+    status: a.status, state: stateOf(a, t), closedAt: a.closed_at || null, audiences: audiencesOf(a) });
   // Agreed to the guidelines (or an admin entered a bid on someone's behalf): give them the next bidder number
   const addBidder = async (aid, uid) => {
     for (let i = 0; i < 3; i++) {
@@ -127,8 +139,9 @@ export async function auctionRoutes(request, env, path, url, J, h) {
     let a = await db.prepare("SELECT * FROM auctions WHERE status = 'open' ORDER BY starts_at LIMIT 1").first();
     if (!a) a = await db.prepare("SELECT * FROM auctions WHERE status = 'closed' AND ends_at > ?1 ORDER BY ends_at DESC LIMIT 1").bind(t - 60 * 86400000).first();
     if (!s) return J({ signedIn: false, auction: a ? { title: a.title, state: stateOf(a, t), endsAt: a.ends_at } : null });
-    const u = await h.loadUser(db, s.uid), why = whyNot(u);
-    if (!a) return J({ signedIn: true, auction: null, eligible: !why });
+    const u = await h.loadUser(db, s.uid);
+    if (!a) return J({ signedIn: true, auction: null });
+    const why = whyNot(u, audiencesOf(a));
     if (why) return J({ signedIn: true, eligible: false, reason: why, auction: { title: a.title, state: stateOf(a, t), endsAt: a.ends_at } });
     const b = await bidderRow(a.id, s.uid);
     const mine = Object.fromEntries((await db.prepare("SELECT item_id, MAX(amount) AS amt FROM auction_bids WHERE auction_id = ?1 AND user_id = ?2 AND status = 'valid' GROUP BY item_id")
@@ -149,8 +162,8 @@ export async function auctionRoutes(request, env, path, url, J, h) {
   // Agree to the guidelines (once per auction)
   if ((m = /^\/api\/auction\/([\w-]+)\/accept$/.exec(path)) && method === 'POST') {
     const s = await h.requireUser(request, env), b = await h.body(request);
-    const why = whyNot(await h.loadUser(db, s.uid)); if (why) throw new h.HttpError(403, why);
     const a = await auctionRow(m[1]);
+    const why = whyNot(await h.loadUser(db, s.uid), audiencesOf(a)); if (why) throw new h.HttpError(403, why);
     if (!['open', 'upcoming'].includes(stateOf(a, t))) throw bad('This auction isn’t open');
     if (b.agree !== true || Number(b.version) !== TERMS_VERSION) throw bad('Please tick the box to agree to the guidelines');
     await addBidder(a.id, s.uid);
@@ -160,8 +173,8 @@ export async function auctionRoutes(request, env, path, url, J, h) {
   // Bid
   if ((m = /^\/api\/auction\/items\/([\w-]+)\/bid$/.exec(path)) && method === 'POST') {
     const s = await h.requireUser(request, env), b = await h.body(request);
-    const why = whyNot(await h.loadUser(db, s.uid)); if (why) throw new h.HttpError(403, why);
     const item = await itemRow(m[1]), a = await auctionRow(item.auction_id);
+    const why = whyNot(await h.loadUser(db, s.uid), audiencesOf(a)); if (why) throw new h.HttpError(403, why);
     const br = await bidderRow(a.id, s.uid);
     if (!br || br.terms_version !== TERMS_VERSION) throw new h.HttpError(403, 'Please read and agree to the auction guidelines first');
     if (br.status === 'blocked') throw new h.HttpError(403, 'Bidding isn’t available on your account for this auction. Please contact ' + CONTACT + '.');
@@ -194,9 +207,10 @@ export async function auctionRoutes(request, env, path, url, J, h) {
     const title = txt(b.title, 120); if (!title) throw bad('Title is needed');
     const st = when(b.startsAt, 'Start'), en = when(b.endsAt, 'End'); if (en <= st) throw bad('The end must be after the start');
     const inc = b.increment == null || b.increment === '' ? 5 : dollars(b.increment); if (!(inc >= 1 && inc <= 10000)) throw bad('Bid increment: a whole dollar amount');
+    const aud = b.audiences === undefined ? 'initiate,satsangi' : normAudiences(b.audiences); if (!aud) throw bad('Who can bid: choose at least one group');
     const id = crypto.randomUUID();
-    await db.prepare(`INSERT INTO auctions (id, title, description, notes, starts_at, ends_at, bid_increment, status, created_by, created_at, updated_at)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'draft', ?8, ?9, ?9)`).bind(id, title, txt(b.description, 2000), txt(b.notes, 600), st, en, inc, s.uid, t).run();
+    await db.prepare(`INSERT INTO auctions (id, title, description, notes, starts_at, ends_at, bid_increment, status, created_by, created_at, updated_at, audiences)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'draft', ?8, ?9, ?9, ?10)`).bind(id, title, txt(b.description, 2000), txt(b.notes, 600), st, en, inc, s.uid, t, aud).run();
     await log('auction_create', id, title);
     return J({ auction: auctionOut(await auctionRow(id)) }, 201);
   }
@@ -209,7 +223,7 @@ export async function auctionRoutes(request, env, path, url, J, h) {
     const bidders = (await db.prepare(`SELECT x.*, u.name, u.email, u.phone, (SELECT COUNT(*) FROM auction_bids b WHERE b.auction_id = x.auction_id AND b.user_id = x.user_id AND b.status = 'valid') AS bids
       FROM auction_bidders x JOIN users u ON u.id = x.user_id WHERE x.auction_id = ?1 ORDER BY x.bidder_no`).bind(a.id).all()).results;
     return J({
-      auction: auctionOut(a), guidelines: guidelines(a),
+      auction: auctionOut(a), guidelines: guidelines(a), canBid: await eligibleCount(db, audiencesOf(a)),
       items: items.map((i) => ({ id: i.id, itemNo: i.item_no, name: i.name, description: i.description, pictureId: i.picture_id || null, minPrice: i.min_price, estValue: i.est_value,
         donor: i.donor, displayOrder: i.display_order, status: i.status, highBid: i.high_bid, bidCount: i.bid_count, nextMin: nextMin(i, a.bid_increment),
         highBidder: i.high_bidder_id ? { userId: i.high_bidder_id, name: i.high_name, bidderNo: i.high_no } : null,
@@ -224,6 +238,7 @@ export async function auctionRoutes(request, env, path, url, J, h) {
     if (b.title !== undefined) { const v = txt(b.title, 120); if (!v) throw bad('Title is needed'); set('title', v, 'title'); }
     if (b.description !== undefined) set('description', txt(b.description, 2000), 'description');
     if (b.notes !== undefined) set('notes', txt(b.notes, 600), 'payment and pick-up notes');
+    if (b.audiences !== undefined) { const v = normAudiences(b.audiences); if (!v) throw bad('Who can bid: choose at least one group'); if (v !== audiencesOf(a).join(',')) set('audiences', v, 'who can bid: ' + v); }
     if (a.status === 'closed' && (b.startsAt !== undefined || b.endsAt !== undefined || b.increment !== undefined)) throw bad('This auction has closed');
     const ns = b.startsAt !== undefined ? when(b.startsAt, 'Start') : a.starts_at, ne = b.endsAt !== undefined ? when(b.endsAt, 'End') : a.ends_at;
     if (b.startsAt !== undefined && ns !== a.starts_at) { if (st === 'open') throw bad('Bidding has started: the start can’t change'); set('starts_at', ns, 'start'); }
@@ -336,7 +351,7 @@ export async function auctionRoutes(request, env, path, url, J, h) {
   if ((m = /^\/api\/admin\/auction-items\/([\w-]+)\/bids$/.exec(path)) && method === 'POST') {
     const cur = await itemRow(m[1]), a = await auctionRow(cur.auction_id), b = await h.body(request);
     const u = await h.loadUser(db, txt(b.userId, 120)); if (!u) throw new h.HttpError(404, 'Person not found');
-    if (whyNot(u)) throw bad((u.name || 'This person') + ' can’t bid: only Satsangis and Initiates can.');
+    if (whyNot(u, audiencesOf(a))) throw bad((u.name || 'This person') + ' can’t bid in this auction: it’s for ' + listText(audiencesOf(a).map((x) => AUD_NAME[x])) + '.');
     const br = await bidderRow(a.id, u.id); if (br && br.status === 'blocked') throw bad((u.name || 'This person') + ' is blocked for this auction');
     const amount = dollars(b.amount), err = bidError(a, cur, u.id, amount, t); if (err) throw bad(err);
     if (!br) await addBidder(a.id, u.id);
@@ -388,6 +403,15 @@ export async function auctionRoutes(request, env, path, url, J, h) {
     });
   }
   throw new h.HttpError(404, 'Not found');
+}
+
+// How many people can bid: not blocked, in one of the chosen groups (same rule as sevaStatus in seva.js)
+export async function eligibleCount(db, aud) {
+  const INI = "u.category = 'initiate' AND u.initiate_confirmed_at IS NOT NULL AND u.initiate_revoked_at IS NULL", SAT = "u.category = 'friend'";
+  const w = { initiate: `(${INI})`, satsangi: `(${SAT})`, seeker: `(NOT (${INI}) AND NOT (${SAT}))` };
+  const r = await db.prepare(`SELECT ${aud.map((x) => `SUM(CASE WHEN ${w[x]} THEN 1 ELSE 0 END) AS ${x}`).join(', ')} FROM users u WHERE u.blocked_at IS NULL`).first();
+  const by = Object.fromEntries(aud.map((x) => [x, (r && r[x]) || 0]));
+  return { total: aud.reduce((n, x) => n + by[x], 0), ...by };
 }
 
 // Close every open auction whose end time has passed: items with a valid bid are Sold to the highest bidder, the rest Unsold.

@@ -161,6 +161,7 @@ VALUES ('mpls', 'Minneapolis Center', 'America/Chicago', NULL);
 -- ---------- v0.24 (migrations 0015–0016): library "For", communications role, quotes, tips, news, newsletter ----------
 -- library.audience TEXT NOT NULL DEFAULT 'all' CHECK (audience IN ('all', 'seeker', 'initiate'))
 -- staff.role now also allows 'comms' (newsletter, news, quotes, tips, library)
+-- staff.role also allows 'social' (v0.31, migration 0025: Social Admin, News tab only)
 CREATE TABLE IF NOT EXISTS quotes (id TEXT PRIMARY KEY, text TEXT NOT NULL, author TEXT NOT NULL DEFAULT 'Sant Rajinder Singh Ji Maharaj', source TEXT NOT NULL,
   audience TEXT NOT NULL DEFAULT 'all', active INTEGER NOT NULL DEFAULT 1, created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS tips (id TEXT PRIMARY KEY, title TEXT NOT NULL, short TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', app TEXT NOT NULL DEFAULT 'site', link TEXT NOT NULL DEFAULT '',
@@ -183,6 +184,7 @@ CREATE TABLE IF NOT EXISTS auctions (
   bid_increment  INTEGER NOT NULL DEFAULT 5,        -- whole dollars
   status         TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'open', 'closed')),
   closed_at      INTEGER,
+  audiences      TEXT NOT NULL DEFAULT 'initiate,satsangi',   -- v0.31 (migration 0024): who can bid
   created_by     TEXT,
   created_at     INTEGER NOT NULL,
   updated_at     INTEGER NOT NULL
@@ -242,3 +244,7 @@ CREATE TABLE IF NOT EXISTS auction_bidders (
   PRIMARY KEY (auction_id, user_id)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_auction_bidder_no ON auction_bidders(auction_id, bidder_no);
+
+
+-- ---------- v0.31: privacy notice agreement (migration 0026) ----------
+-- users.privacy_version INTEGER, users.privacy_ack_at INTEGER: the privacy notice version a person confirmed reading, and when

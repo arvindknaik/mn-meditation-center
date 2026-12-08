@@ -73,18 +73,19 @@
   function contactSheet(first) {
     var s = S.session(), c = (s && s.contact) || {}, nm = c.name || (s && s.user && s.user.name) || '';
     return new Promise(function (res, rej) {
-      sheet('<h2 class="sheet-title">' + (first ? 'Your details' : 'Your details') + '</h2>' +
+      var needPriv = !c.privacyOk;   // v0.31: first sign-in, or the notice changed since they last agreed
+      sheet('<h2 class="sheet-title">Your details</h2>' +
+        (needPriv && c.confirmedAt ? '<p class="notice small">We’ve updated our privacy notice, including how photos and video are taken at center programs. Please read it and tick the box below.</p>' : '') +
         '<label class="field" for="cName">Your name</label><input class="input" id="cName" autocomplete="name" maxlength="80" value="' + esc(nm) + '">' +
         (c.providerName && c.providerName !== nm ? '<p class="small muted" style="margin:4px 0 0">From ' + (s.provider === 'microsoft' ? 'Microsoft' : 'Google') + ': ' + esc(c.providerName) + '</p>' : '') +
         '<label class="field">Email</label><input class="input" value="' + esc(c.email || (s && s.user && s.user.email) || '') + '" disabled>' +
         '<label class="field" for="cZip">ZIP code <span class="muted">(optional)</span></label><input class="input" id="cZip" inputmode="numeric" autocomplete="postal-code" maxlength="10" placeholder="55421" value="' + esc(c.zip || '') + '">' +
-        '<label class="field" for="cCult">Primary culture <span class="muted">(optional)</span></label><select class="input" id="cCult"><option value="">Prefer not to say</option>' +
-          [['english', 'English'], ['indian', 'Indian'], ['spanish', 'Spanish'], ['other', 'Other']].map(function (o) { return '<option value="' + o[0] + '"' + (c.culture === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
-        '<p class="small muted" style="margin:4px 0 0">Helps us plan satsangs and messages in the right language.</p>' +
         '<label class="field" for="cPhone">Mobile phone <span class="muted">(optional)</span></label><input class="input" id="cPhone" type="tel" autocomplete="tel" value="' + esc(c.phone || '') + '" placeholder="612-555-0100">' +
         '<label class="check" id="cSmsRow"' + (c.phone ? '' : ' hidden') + '><input type="checkbox" id="cSms"' + (c.smsOk || !c.phone ? ' checked' : '') + '> OK to send me event reminders by text or WhatsApp <span class="muted">(uncheck if you’d rather not)</span></label>' +
         '<label class="check"><input type="checkbox" id="cNoMsg"' + (c.noMessages ? ' checked' : '') + '> Please don’t send me any messages from the center</label>' +
         '<p class="privacy-note small">🔒 <b>Your privacy:</b> we use your details only to share center programs and reminders, and to know roughly where our visitors come from (ZIP code). They are kept confidential by the Minneapolis Center volunteers, never sold or shared, and you can ask us to delete them at any time. <a href="/privacy/">Privacy notice</a></p>' +
+        (needPriv ? '<label class="check priv-agree"><input type="checkbox" id="cPriv"> <span>I have read the <a href="/privacy/" target="_blank" rel="noopener">privacy notice</a>, including <a href="/privacy/#photos" target="_blank" rel="noopener">photos and video at center programs</a>.</span></label>' :
+          '<p class="small muted">✓ You confirmed reading the privacy notice' + (c.privacyAgreedAt ? ' on ' + esc(new Date(c.privacyAgreedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : '') + '.</p>') +
         '<p class="error" id="cErr" role="alert"></p>' +
         '<div class="actions"><button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" id="cSave" type="button">Save</button></div>');
       // Typing a number ticks the reminders box (people can untick it); clearing the number hides it
@@ -97,7 +98,8 @@
       $('cNoMsg').addEventListener('change', function () { if (this.checked) $('cSms').checked = false; });
       $('cSave').onclick = function () {
         var phone = $('cPhone').value.trim() || null;
-        S.saveContact({ name: $('cName').value.trim(), zip: $('cZip').value.trim() || null, culture: $('cCult').value || null, phone: phone, smsOk: !!phone && $('cSms').checked && !$('cNoMsg').checked, noMessages: $('cNoMsg').checked })
+        if (needPriv && !$('cPriv').checked) { $('cErr').textContent = 'Please tick that you have read the privacy notice.'; return; }
+        S.saveContact({ name: $('cName').value.trim(), zip: $('cZip').value.trim() || null, phone: phone, smsOk: !!phone && $('cSms').checked && !$('cNoMsg').checked, noMessages: $('cNoMsg').checked, privacyAgree: needPriv || undefined })
           .then(function () { return S.refreshMe(); }).then(function () { closeSheet(); toast('Saved.'); res(S.session()); }, function (x) { $('cErr').textContent = x.message; });
       };
       $('sheet').addEventListener('close', function once() { if (!S.contactOk()) rej(new Error('cancelled')); }, { once: true });
@@ -154,7 +156,7 @@
     upcoming().then(function (ev) {
       var up = T.homeUpcoming(ev, 4), hero = up[0], rest = up.slice(1);
       $('upcoming').innerHTML = up.length ? heroCard(hero) + '<div class="up-rest">' + rest.map(function (e) { return smallCard(e); }).join('') + '</div>'
-        : '<div class="card empty"><p>No upcoming events are scheduled right now.</p><p class="small muted">Check back soon, or see <a href="https://sos.org/location/Minneapolis-StPaul/" target="_blank" rel="noopener">our page on sos.org</a>.</p></div>';
+        : '<div class="card empty"><p>No upcoming events are scheduled right now.</p><p class="small muted">Check back soon, or see <a href="https://sos.org/location/Minneapolis" target="_blank" rel="noopener">our page on sos.org</a>.</p></div>';
     }).catch(function (x) { $('upcoming').innerHTML = '<div class="card empty"><p>' + esc(x.message) + '</p></div>'; });
     var t = Date.now();
     if ($('recent')) loadEvents(t - 120 * 86400000, t).then(function (ev) {
@@ -188,8 +190,9 @@
     if (!$('tipDay')) return;
     S.api('GET', '/api/tips/today').then(function (j) {
       var x = j.tip; $('tipSec').hidden = !x; if (!x) return;
-      $('tipDay').innerHTML = '<h3>' + esc(x.title) + '</h3><p>' + esc(x.short) + '</p>' + (x.detail ? '<details><summary>Show me how</summary>' + mini(x.detail) + '</details>' : '') +
-        (x.link ? '<p><a class="link" href="' + esc(x.link) + '">Try it ›</a></p>' : '');
+      $('tipDay').innerHTML = '<h3>' + esc(x.title) + '</h3><p>' + esc(x.short) + '</p>' + ((x.detail || x.link) ? '<p class="tip-acts">' + (x.detail ? '<button class="linkbtn" type="button" id="tipHow" aria-expanded="false" aria-controls="tipMore">Show me how ▸</button>' : '') +
+          (x.link ? '<a class="link" href="' + esc(x.link) + '">Try it ›</a>' : '') + '</p>' : '') + (x.detail ? '<div id="tipMore" hidden>' + mini(x.detail) + '</div>' : '');   // v0.31: both on one line
+      if ($('tipHow')) $('tipHow').onclick = function () { var o = $('tipMore').hidden; $('tipMore').hidden = !o; this.setAttribute('aria-expanded', o); this.textContent = o ? 'Show me how ▾' : 'Show me how ▸'; };
     }).catch(function () { $('tipSec').hidden = true; });
   }
 
@@ -371,24 +374,23 @@
       (e.description ? '<div class="ev-desc-full">' + esc(e.description).replace(/\n/g, '<br>') + '</div>' : '') +
       (e.format !== 'online' ? '<p class="ev-kids">' + (e.children ? '👧 <b>Children’s program available.</b> Children are welcome in their own program during this event.'
         : '👪 No separate children’s program at this event. Parents, please keep children with you.') + '</p>' : '') +
-      (e.format !== 'online' ? '<p class="small muted">Please read our <a href="/guidelines/">visitor guidelines</a>: the center is monitored by video for safety and security, and photography needs permission.</p>' : '') +
+      (e.format !== 'online' ? '<p class="small muted">Please read our <a href="/guidelines/">visitor guidelines</a>: the center is monitored by video for safety and security, and photos and video may be taken at programs (<a href="/privacy/#photos">privacy notice</a>).</p>' : '') +
       '<p class="muted small">' + esc(headcount(e)) + (e.checkedIn ? ' · ' + (e.checkedIn + (e.checkedInGuests || 0)) + ' checked in' : '') + '</p>' +
       '<div class="fav-row">' + favButtons(e) + '</div></div></article>';
 
     // RSVP
     if (!cx && !past) {
       html += '<section class="card" aria-labelledby="rsvpH"><div class="rsvp-head"><h2 id="rsvpH">Will you join?</h2>' +
-        (S.valid() && e.myRsvp ? '<span class="rsvp-saved" id="rsvpNote" title="You can change this any time."><span aria-hidden="true">✓</span> Saved</span>' : '') + '</div>';
+        (S.valid() && e.myRsvp ? '<span class="rsvp-note"><span class="rsvp-saved" id="rsvpNote"><span aria-hidden="true">✓</span> Saved</span> <small class="muted">· you can change this any time</small></span>' : '') + '</div>';
       if (!S.valid()) html += '<p class="small">Sign in with Google or Microsoft to RSVP. It takes a few seconds.</p><button class="btn btn-primary" id="rsvpSign" type="button">Sign in to RSVP</button>';
       else {
         html += '<div class="rsvp" role="group" aria-label="RSVP">' + [['going', 'Going'], ['maybe', 'Maybe'], ['no', 'Can\u2019t go']].map(function (o) {
           return '<button type="button" class="rsvp-btn' + (e.myRsvp === o[0] ? ' on' : '') + '" data-rsvp="' + o[0] + '" aria-pressed="' + (e.myRsvp === o[0]) + '">' + o[1] + '</button>';
         }).join('') + '</div>' +
           '<div class="guests" id="guestsRow"' + (e.myRsvp === 'going' || e.myRsvp === 'maybe' ? '' : ' hidden') + '><span>Bringing anyone? <small class="muted">family or friends, not counting you</small></span>' +
-          '<span class="stepper"><button type="button" class="step" data-g="-1" aria-label="One fewer guest">−</button><b id="gVal" aria-live="polite">' + guests + '</b><button type="button" class="step" data-g="1" aria-label="One more guest">+</button></span></div>' +
-          (e.myRsvp ? '<p class="small muted">You can change this any time.</p>' : '');
+          '<span class="stepper"><button type="button" class="step" data-g="-1" aria-label="One fewer guest">−</button><b id="gVal" aria-live="polite">' + guests + '</b><button type="button" class="step" data-g="1" aria-label="One more guest">+</button></span></div>';
       }
-      html += '</section>';
+      html += calCard(e, true) + '</section>';
     }
     // Check-in
     if (!cx && (e.format !== 'online' || e.onlineUrl || !S.valid())) {
@@ -409,12 +411,7 @@
     }
     // Visitor log: a private note for the center, after checking in (until 7 days after the event)
     if (e.myCheckin && Date.now() <= (e.noteUntil || e.endsAt + 7 * 86400000)) html += '<section class="card" id="noteCard" aria-labelledby="noteH"><h2 id="noteH">Leave a note for the center</h2><p class="small muted">Loading…</p></section>';
-    // Add to calendar + share
-    if (!cx && !past) html += '<section class="card"><h2>Add to your calendar</h2><div class="cal-btns">' +
-      '<a class="btn btn-ghost btn-sm" href="' + esc(googleCal(e)) + '" target="_blank" rel="noopener">Google Calendar</a>' +
-      '<a class="btn btn-ghost btn-sm" href="' + esc(outlookCal(e)) + '" target="_blank" rel="noopener">Outlook.com</a>' +
-      '<button class="btn btn-ghost btn-sm" id="icsBtn" type="button">Apple / Outlook (.ics)</button>' +
-      '<button class="btn btn-ghost btn-sm" id="shareBtn" type="button">↗ Share</button></div></section>';
+    // v0.31: add to calendar sits inside the RSVP card (above); share stays on its own
     $('event').innerHTML = html;
     wireEvent();
     if ($('noteCard')) loadNote();
@@ -473,7 +470,7 @@
     });
     if ($('ckGo')) $('ckGo').onclick = function () { checkIn(new URLSearchParams(location.search).get('code') ? 'qr' : 'code'); };
     if ($('ckOnline')) $('ckOnline').onclick = function () { checkIn('online'); };
-    if ($('icsBtn')) $('icsBtn').onclick = function () { downloadIcs(e); };
+    bindCal(e);
     if ($('shareBtn')) $('shareBtn').onclick = function () {
       var url = location.origin + '/event/?id=' + encodeURIComponent(e.id);
       if (navigator.share) navigator.share({ title: e.title, text: e.title + ' · ' + whenText(e), url: url }).catch(function () {});
@@ -518,11 +515,78 @@
       '&startdt=' + encodeURIComponent(new Date(e.startsAt).toISOString()) + '&enddt=' + encodeURIComponent(new Date(e.endsAt).toISOString()) +
       '&body=' + encodeURIComponent('Details & check-in: ' + evUrl(e)) + '&location=' + encodeURIComponent(evPlace(e));
   }
+  // v0.31: add this event, or the whole series (every upcoming date of a repeating event), to a calendar.
+  // Shown right under "Bringing anyone?" in the RSVP card. Whole series: one .ics with each remaining date (exact, skipped dates left out),
+  // or Google Calendar with a repeat rule (Outlook.com links can't repeat, so the .ics is offered instead).
+  var calScope = 'one', seriesDates = null;
+  var FREQ_TEXT = { weekly: 'every week', biweekly: 'every other week', monthly: 'every month' };
+  function calCard(e) {
+    var ser = !!(e.seriesId && e.repeats);
+    return '<div class="cal-in"><h3 class="h-sm">Add to my calendar</h3>' +
+      (ser ? '<div class="seg cal-scope" role="group" aria-label="What to add"><button type="button" data-scope="one" class="' + (calScope === 'one' ? 'on' : '') + '">This event</button>' +
+        '<button type="button" data-scope="all" class="' + (calScope === 'all' ? 'on' : '') + '">Whole series (' + FREQ_TEXT[e.repeats] + ')</button></div>' : '') +
+      '<div class="cal-btns" id="calBtns">' + calButtons(e) + '</div><p class="small muted" id="calNote">' + calNote(e) + '</p>' +
+      '<div class="cal-btns"><button class="btn btn-ghost btn-sm" id="shareBtn" type="button">↗ Share</button></div></div>';
+  }
+  function calButtons(e) {
+    var all = calScope === 'all';
+    return '<a class="btn btn-ghost btn-sm" id="gcalBtn" href="' + esc(all ? googleSeries(e) : googleCal(e)) + '" target="_blank" rel="noopener">Google Calendar</a>' +
+      (all ? '' : '<a class="btn btn-ghost btn-sm" href="' + esc(outlookCal(e)) + '" target="_blank" rel="noopener">Outlook.com</a>') +
+      '<button class="btn btn-ghost btn-sm" id="icsBtn" type="button">Apple / Outlook (.ics)</button>';
+  }
+  function calNote(e) {
+    if (calScope !== 'all') return '';
+    var n = seriesDates ? seriesDates.length : 0;
+    return seriesDates ? n + ' upcoming date' + (n === 1 ? '' : 's') + (n ? ', until ' + esc(fmt(seriesDates[n - 1].startsAt, { month: 'short', day: 'numeric', year: 'numeric' })) : '') +
+      ' (the .ics file has the exact dates).' : 'Loading the dates…';
+  }
+  function bindCal(e) {
+    box().querySelectorAll('[data-scope]').forEach(function (b) {
+      b.onclick = function () {
+        calScope = b.dataset.scope;
+        box().querySelectorAll('[data-scope]').forEach(function (x) { x.classList.toggle('on', x === b); });
+        var paint = function () { $('calBtns').innerHTML = calButtons(e); $('calNote').innerHTML = calNote(e); $('icsBtn').onclick = function () { calScope === 'all' ? downloadIcs(e, seriesDates) : downloadIcs(e); }; };
+        paint();
+        if (calScope === 'all' && !seriesDates) loadSeries(e).then(paint);
+      };
+    });
+    if ($('icsBtn')) $('icsBtn').onclick = function () { calScope === 'all' ? downloadIcs(e, seriesDates) : downloadIcs(e); };
+  }
+  function box() { return $('event'); }
+  function loadSeries(e) {
+    return S.api('GET', '/api/events?series=' + encodeURIComponent(e.seriesId) + '&from=' + Date.now() + '&to=' + (Date.now() + 400 * 86400000))
+      .then(function (j) { seriesDates = j.events.filter(function (x) { return x.status !== 'cancelled'; }); }).catch(function () { seriesDates = [e]; });
+  }
+  // Local time in Minneapolis for Google's repeat rule (so the time stays right across daylight saving)
+  function localStamp(ms) {
+    var p = {}; new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + p.month + p.day + 'T' + p.hour + p.minute + p.second;
+  }
+  function seriesRule(e, first, last) {
+    var rule = e.repeats === 'monthly' ? 'FREQ=MONTHLY' : 'FREQ=WEEKLY' + (e.repeats === 'biweekly' ? ';INTERVAL=2' : '');
+    if (e.repeats === 'monthly') {
+      var d = new Date(localStamp(first.startsAt).replace(/^(\d{4})(\d{2})(\d{2}).*/, '$1-$2-$3T12:00:00Z'));
+      var lastWeek = new Date(d.getTime() + 7 * 86400000).getUTCMonth() !== d.getUTCMonth(), nth = Math.floor((d.getUTCDate() - 1) / 7) + 1;
+      rule += ';BYDAY=' + (lastWeek && nth > 4 ? '-1' : nth) + ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][d.getUTCDay()];
+    }
+    return 'RRULE:' + rule + ';UNTIL=' + utc(last.endsAt);
+  }
+  function googleSeries(e) {
+    var l = seriesDates && seriesDates.length ? seriesDates : [e], first = l[0], last = l[l.length - 1];
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(e.title) + '&dates=' + localStamp(first.startsAt) + '/' + localStamp(first.endsAt) +
+      '&ctz=' + encodeURIComponent(TZ) + '&recur=' + encodeURIComponent(seriesRule(e, first, last)) +
+      '&details=' + encodeURIComponent((e.description ? e.description + '\n\n' : '') + 'Details & check-in: ' + evUrl(e)) + '&location=' + encodeURIComponent(evPlace(e));
+  }
   function icsText(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, function (c) { return '\\' + c; }); }
-  function downloadIcs(e) {
-    var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//sosmn.org//Events//EN', 'BEGIN:VEVENT', 'UID:' + e.id + '@sosmn.org', 'DTSTAMP:' + utc(Date.now()),
-      'DTSTART:' + utc(e.startsAt), 'DTEND:' + utc(e.endsAt), 'SUMMARY:' + icsText(e.title), 'DESCRIPTION:' + icsText((e.description ? e.description + '\n\n' : '') + 'Details & check-in: ' + evUrl(e)),
-      'LOCATION:' + icsText(evPlace(e)), 'URL:' + evUrl(e), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  function downloadIcs(e, list) {
+    var ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//sosmn.org//Events//EN'];
+    (list && list.length ? list : [e]).forEach(function (x) {
+      ics.push('BEGIN:VEVENT', 'UID:' + x.id + '@sosmn.org', 'DTSTAMP:' + utc(Date.now()),
+        'DTSTART:' + utc(x.startsAt), 'DTEND:' + utc(x.endsAt), 'SUMMARY:' + icsText(x.title), 'DESCRIPTION:' + icsText((x.description ? x.description + '\n\n' : '') + 'Details & check-in: ' + evUrl(x)),
+        'LOCATION:' + icsText(evPlace(x)), 'URL:' + evUrl(x), 'END:VEVENT');
+    });
+    ics.push('END:VCALENDAR'); ics = ics.join('\r\n');
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
     a.download = e.title.replace(/[^\w]+/g, '-').slice(0, 40) + '.ics';
@@ -626,7 +690,7 @@
   layoutSwitch();
   paintAccount();
   S.handleRedirect().catch(function (x) { toast(x.message, 5000); }).then(function (signedIn) {
-    if (signedIn) ensureContact().catch(function () {});
+    if (signedIn || S.valid()) ensureContact().catch(function () {});   // v0.31: also asks people already signed in to read the updated privacy notice
     if (page === 'home') loadHome();
     else if (page === 'calendar') loadCalendar();
     else if (page === 'event') loadEvent();

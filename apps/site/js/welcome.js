@@ -10,7 +10,7 @@
     box.innerHTML = '<section class="card welcome-card"><p class="welcome-om" aria-hidden="true">🙏</p><h1>Welcome to sosmn.org</h1>' +
       '<p>The Minneapolis Meditation Center’s site for programs and satsangs, the newsletter, your seva teams and Meditation Copilot.</p>' +
       '<ol class="welcome-steps"><li><b>Sign in once</b> with <b>the email address the center sends messages to</b>, using Google or Microsoft.</li>' +
-      '<li><b>Check your details</b> (name, phone, ZIP code, primary culture).</li><li>See <b>your seva teams</b> and upcoming programs.</li></ol>' +
+      '<li><b>Check your details</b> (name, phone, ZIP code).</li><li>See <b>your seva teams</b> and upcoming programs.</li></ol>' +
       '<p><button class="btn btn-primary" type="button" id="wSign">Sign in</button></p>' +
       '<details class="how"><summary>My email isn’t Gmail or Outlook</summary><p class="small">You can still sign in with Google: on the Google sign-in page choose <b>Create account → Use my current email address instead</b>. ' +
       'It’s free, and you keep using your own email. Or ask us to note another email for you: <a href="mailto:MinneapolisCenter@sos.org">MinneapolisCenter@sos.org</a>.</p></details>' +
@@ -29,7 +29,7 @@
         '<p class="muted">Signed in as ' + esc(u.email || '') + (status ? ' · ' + status : '') + '</p>' +
         '<ul class="welcome-list">' +
           '<li>' + ok(true) + '<div><b>Signed in</b><small>Use this same account next time, on any device.</small></div></li>' +
-          '<li>' + ok(!!c.confirmedAt && !!c.culture) + '<div><b>Your details</b><small>' + (c.confirmedAt ? 'Name, phone, ZIP code' + (c.culture ? '' : ' (add your primary culture if you like)') : 'Please confirm your name and contact details.') + '</small>' +
+          '<li>' + ok(!!c.confirmedAt && !!c.privacyOk) + '<div><b>Your details</b><small>' + (c.confirmedAt ? 'Name, phone, ZIP code' : 'Please confirm your name and contact details.') + '</small>' +
             '<button class="btn btn-ghost btn-sm" type="button" id="wDetails">Review your details</button></div></li>' +
           '<li>' + ok(teams.length && !toAccept.length) + '<div><b>Seva</b><small>' + (teams.length ? 'You’re on ' + teams.length + ' seva team' + (teams.length === 1 ? '' : 's') + ': ' + teams.map(function (t) { return esc(t.name); }).join(', ') + '.' +
               (toAccept.length ? ' <b>Please review and accept ' + (toAccept.length === 1 ? 'your role' : 'your roles') + '.</b>' : '') : 'Not on a seva team yet. You can see the teams and offer to help.') + '</small>' +
