@@ -32,10 +32,10 @@
   function stTag(st) { return st ? '<span class="tag st st-' + esc(st) + '" title="' + esc(STATUS[st][1]) + '">' + esc(STATUS[st][0]) + '</span>' : ''; }
   // v0.31: menu order, and who sees each tab besides the Super Admin and admins (who see every tab):
   //   host (Host Admin) → Events, Follow-ups, Invite · comms (Comms Admin) → Overview, Events, People, Invite, Newsletter, News
-  //   seva (Seva Coordinator) → Seva · social (Social Admin) → News. The server checks the same rules.
+  //   seva (Seva Coordinator) → Seva · social (Social Admin) → News · smile (SMiLE Coordinator, v0.32) → SMiLE. The server checks the same rules.
   var TABS = [['overview', 'Overview', ['comms']], ['events', 'Events', ['host', 'comms']], ['visitors', 'Visitor log', []], ['suggestions', 'Suggestions', []],
     ['people', 'People', ['comms']], ['followups', 'Follow-ups', ['host']], ['invite', 'Invite', ['host', 'comms']], ['newsletter', 'Newsletter', ['comms']],
-    ['news', 'News', ['comms', 'social']], ['seva', 'Seva', ['seva']], ['auction', 'Auction', []], ['team', 'Team', []], ['journey', 'Journey', []],
+    ['news', 'News', ['comms', 'social']], ['seva', 'Seva', ['seva']], ['smile', 'SMiLE', ['smile']], ['auction', 'Auction', []], ['team', 'Team', []], ['journey', 'Journey', []],
     ['library', 'Library', []], ['quotes', 'Quotes & tips', []], ['challenges', 'Challenges', []], ['log', 'Activity', []], ['settings', 'Settings', []]];
   var ACTIONS = {
     sign_in: 'Signed in', checkin: 'Checked someone in', checkin_undo: 'Undid a check-in', event_create: 'Created an event', event_edit: 'Edited an event',
@@ -80,10 +80,10 @@
   function loading() { app.innerHTML = '<div class="card skeleton"></div>'; }
   function qrSvg(text) { try { var q = window.qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (x) { return ''; } }
   function eventLink(e, extra) { return SITE + '/event/?id=' + encodeURIComponent(e.id) + (extra || ''); }
-  var sevaCoord = false;
+  var sevaCoord = false, smileCoord = false;
   function isAdmin() { return role === 'owner' || role === 'admin'; }
   // Which tabs a role sees: hosts → events; communications team → newsletter, news, quotes & tips, library; admins → everything
-  function canSee(who) { return isAdmin() || who.some(function (r) { return r === 'seva' ? sevaCoord : r === role; }); }
+  function canSee(who) { return isAdmin() || who.some(function (r) { return r === 'seva' ? sevaCoord : r === 'smile' ? smileCoord : r === role; }); }
   function tabSeen(key) { var t = TABS.filter(function (x) { return x[0] === key; })[0]; return !!(t && canSee(t[2])); }
   function homeTab() { var t = TABS.filter(function (x) { return x[0] !== 'overview' && canSee(x[2]); })[0]; return isAdmin() ? 'events' : t ? t[0] : 'events'; }
   // Wall-clock time in Minneapolis → epoch ms (works whatever time zone this computer is in)
@@ -114,10 +114,10 @@
     loading();
     S.api('GET', '/api/me').then(function (j) {
       me = j.user || {};
-      sevaCoord = !!me.isSevaCoordinator;
-      if (!(me.isStaff || me.isAdmin || me.isComms || me.isSocial || me.isSevaCoordinator)) { S.signOut(); return gate('<b>' + esc(me.email || '') + '</b> isn’t on the center’s team (admin, host, comms, social or seva coordinator). Sign in with a different account, or ask the owner to add you in Team.'); }
+      sevaCoord = !!me.isSevaCoordinator; smileCoord = !!me.isSmileCoordinator;
+      if (!(me.isStaff || me.isAdmin || me.isComms || me.isSocial || me.isSevaCoordinator || me.isSmileCoordinator)) { S.signOut(); return gate('<b>' + esc(me.email || '') + '</b> isn’t on the center’s team (admin, host, comms, social, seva or SMiLE coordinator). Sign in with a different account, or ask the owner to add you in Team.'); }
       role = me.role || (me.isAdmin ? 'admin' : me.isStaff ? 'host' : null);
-      $('admAcct').innerHTML = '<span class="tag role">' + esc({ owner: 'Super Admin', admin: 'Admin', host: 'Host Admin', comms: 'Comms Admin', social: 'Social Admin' }[role] || (sevaCoord ? 'Seva Coordinator' : role)) + '</span> <button class="btn btn-ghost btn-sm" id="outBtn" type="button">Sign out</button>';
+      $('admAcct').innerHTML = '<span class="tag role">' + esc({ owner: 'Super Admin', admin: 'Admin', host: 'Host Admin', comms: 'Comms Admin', social: 'Social Admin' }[role] || (sevaCoord ? 'Seva Coordinator' : smileCoord ? 'SMiLE Coordinator' : role)) + '</span> <button class="btn btn-ghost btn-sm" id="outBtn" type="button">Sign out</button>';
       $('outBtn').onclick = function () { S.signOut(); gate('Signed out.'); };
       var nav = $('admNav'); nav.hidden = false;
       nav.innerHTML = TABS.filter(function (t) { return canSee(t[2]); }).map(function (t) { return '<a href="#' + t[0] + '" data-nav="' + t[0] + '">' + t[1] + '</a>'; }).join('');
@@ -138,6 +138,7 @@
       followups: drawFollowups, journey: function () { drawJourney(p[1] || ''); },
       invite: drawInvite, challenges: drawChallenges, library: drawLibrary, newsletter: drawNewsletters, nl: function () { drawNewsletter(decodeURIComponent(p[1] || '')); },
       news: drawNews, quotes: function () { drawQuotes(p[1] || 'quotes'); }, seva: function () { drawSeva(p[1]); }, sv: function () { drawSevaTeam(decodeURIComponent(p[1] || '')); },
+      smile: function () { window.ADMIN_SMILE.draw(p[1], decodeURIComponent(p[2] || '')); },
       auction: function () { window.ADMIN_AUCTION.drawList(); }, au: function () { window.ADMIN_AUCTION.drawAuction(decodeURIComponent(p[1] || '')); }, visitors: drawVisitors, suggestions: drawSuggestions, settings: drawSettings, overview: drawOverview, team: drawTeam, log: drawLog }[p[0]] || drawEvents)();
   }
   window.addEventListener('hashchange', route);

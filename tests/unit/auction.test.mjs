@@ -58,3 +58,19 @@ test('[auction] v0.31: who can bid is chosen per auction (Initiates, Satsangis, 
   assert.match(whyNot({ category: 'initiate' }, ['initiate']), /hasn’t been confirmed/);
   assert.match(whyNot({ category: 'seeker', blocked_at: 1 }, ['seeker']), /can’t take part/);
 });
+
+// [smile] v0.32: the program year and groups (api/src/smile.js)
+import { programYear, groupFor, ageAt } from '../../api/src/smile.js';
+test('[smile] program year: the calendar year, or the coming one from November 1 (Minneapolis time)', () => {
+  assert.equal(programYear(Date.UTC(2026, 11, 8, 18)), 2027);
+  assert.equal(programYear(Date.UTC(2026, 10, 1, 12)), 2027);
+  assert.equal(programYear(Date.UTC(2026, 9, 31, 12)), 2026);
+  assert.equal(programYear(Date.UTC(2027, 1, 1, 12)), 2027);
+  assert.equal(programYear(Date.UTC(2027, 0, 1, 3)), 2027, 'Dec 31 evening in Minneapolis: already registering for 2027');
+});
+test('[smile] groups from the birth month and year; a coordinator can set one', () => {
+  const t = Date.UTC(2027, 1, 15, 18);
+  assert.equal(ageAt('2020-03', t), 6); assert.equal(groupFor('2020-03', t), 'juniors');
+  assert.equal(groupFor('2017-01', t), 'seniors'); assert.equal(groupFor('2013-06', t), 'teens'); assert.equal(groupFor('2010-01', t), 'senior_teens');
+  assert.equal(groupFor('2023-01', t), 'under5'); assert.equal(groupFor('2020-03', t, 'seniors'), 'seniors');
+});

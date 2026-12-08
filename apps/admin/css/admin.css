@@ -203,3 +203,10 @@ html.mc-desktop .nl-preview { position: sticky; top: 12px; max-height: calc(100v
 .au-th { width: 56px; height: 42px; object-fit: cover; border-radius: 8px; display: block; }
 .au-pic img { max-width: 200px; max-height: 150px; border-radius: 10px; display: block; margin: 4px 0 8px; }
 .au-aud { display: flex; flex-wrap: wrap; gap: 14px; }
+
+/* SMiLE (v0.32) */
+.sm-nav { margin: 0 0 14px; }
+.sm-q { padding: 14px; }
+.sm-kv { display: grid; grid-template-columns: 180px 1fr; gap: 8px 14px; margin: 14px 0; }
+.sm-kv > span:nth-child(odd) { color: var(--muted); font-size: .85rem; }
+@media (max-width: 600px) { .sm-kv { grid-template-columns: 1fr; } }

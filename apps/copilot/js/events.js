@@ -216,12 +216,23 @@
     return m ? decodeURIComponent(m[1]) : null;
   }
 
+  // v0.32 fix: wait for the person's events session before asking for events. Before, the first request after opening the app could go out
+  // signed out (session not ready yet or just expired): the list then had no "✓ Checked in" or RSVP marks (and no Community events),
+  // and that list was kept for a while. Now we sign in quietly first, and remember whether the list was fetched signed in.
+  function eventsGet(qs) {
+    var pre = signedInMode() && !valid() ? ensureSession().catch(function () {}) : Promise.resolve();
+    return pre.then(function () {
+      var signed = valid();
+      return api('GET', '/api/events' + qs).then(function (j) { j.signed = signed; return j; });
+    });
+  }
+
   /* ---------- Upcoming events (Calendar tab) ---------- */
   var cache = MC.store.get(CACHE_KEY, { events: [], at: 0 }) || { events: [], at: 0 };
   function loadUpcoming() {
     if (!MC.events.enabled()) return Promise.resolve(cache.events);
     var from = Date.now() - 6 * 3600000, to = Date.now() + 90 * 86400000;
-    return api('GET', '/api/events?from=' + from + '&to=' + to).then(function (j) {
+    return eventsGet('?from=' + from + '&to=' + to).then(function (j) {
       cache = { events: j.events || [], at: Date.now(), blocked: !!j.blocked, blockedMessage: j.message || '' };
       MC.store.set(CACHE_KEY, cache);
       return cache.events;
@@ -306,11 +317,13 @@
     if (!MC.events.enabled()) { el.innerHTML = ''; return; }
     el.innerHTML = homeEventsHTML();
     syncMe();
+    if (signedInMode() && !homeList.signed) homeAt = 0;   // a list fetched while signed out: fetch again now
     if (Date.now() - homeAt < 5 * 60000) return;
     homeAt = Date.now();
     var t = Date.now();
-    api('GET', '/api/events?from=' + (t - 120 * 86400000) + '&to=' + (t + 180 * 86400000)).then(function (j) {
-      homeList = { events: j.events || [], at: Date.now() }; MC.store.set('meditation-copilot:home-events', homeList);
+    eventsGet('?from=' + (t - 120 * 86400000) + '&to=' + (t + 180 * 86400000)).then(function (j) {
+      if (signedInMode() && !j.signed) homeAt = 0;   // couldn't sign in just now: try again next time
+      homeList = { events: j.events || [], at: Date.now(), signed: j.signed }; MC.store.set('meditation-copilot:home-events', homeList);
       if (MC.current === 'home' && $('homeEvents')) $('homeEvents').innerHTML = homeEventsHTML();
     }).catch(function () { homeAt = 0; });
   };

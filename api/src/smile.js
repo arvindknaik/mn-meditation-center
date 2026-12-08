@@ -1,0 +1,431 @@
+/* SMiLE for Families, phase 1 (v0.32). School for Meditation & Life Skills Education — working name. Spec: docs/SMILE-FAMILIES.md.
+ *
+ * Who can do what
+ *   Parent / guardian ...... sosmn.org/smile (not linked from the site yet): their family, children, other guardians, emergency contact,
+ *                            guidelines ("I agree", each calendar year), orientation (once) and annual training, the yearly registration,
+ *                            children's sign-ups for events with a children's program, asking to withdraw a child
+ *   SMiLE Coordinator ...... (lead) admin.sosmn.org/smile, full control: approves each child once a program year, sees health and care details
+ *                            (each view is recorded), approves withdrawals, writes and publishes the guidelines and training, marks events with a
+ *                            children's program, appoints SMiLE Assistants
+ *   SMiLE Assistant ........ (junior admin) reviews registrations (approve / ask for information), programs, children's details; not: declining,
+ *                            withdrawals, publishing guidelines or training, appointing
+ *   Owner / admins ......... everything, and appoint SMiLE Coordinators
+ * Rules
+ *   - children are 5–17; groups Juniors 5–8, Seniors 9–12, Teens 13–15, Senior Teens 16–17 (a coordinator can change a child's group)
+ *   - a parent or designated guardian stays on site, for every age (the guidelines say so; the server doesn't check presence)
+ *   - the program year is the calendar year; from November 1 families register (and agree, train) for the coming year
+ *   - before the yearly registration: the published guidelines agreed for that year, orientation done once, that year's training done
+ *   - once a child is approved for the year, event sign-ups are automatic
+ *   - withdrawal: the parent asks, a coordinator approves, the child's record is deleted 14 days later
+ *   - no registration or event for 12 months: the child is archived and health and care details are cleared
+ *   - no fees, ever
+ */
+const DAY = 86400000;
+const GRACE_DAYS = 14, ARCHIVE_DAYS = 365;
+const ADMIN = ['owner', 'admin'];
+export const GROUPS = [
+  { key: 'juniors', name: 'Juniors', from: 5, to: 8 }, { key: 'seniors', name: 'Seniors', from: 9, to: 12 },
+  { key: 'teens', name: 'Teens', from: 13, to: 15 }, { key: 'senior_teens', name: 'Senior Teens', from: 16, to: 17 }];
+const GROUP_KEYS = GROUPS.map((g) => g.key);
+
+const txt = (v, max) => String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, max);
+const yearOf = (t) => Number(new Date(t).toLocaleString('en-US', { timeZone: 'America/Chicago', year: 'numeric' }));
+// The program year families register for: the calendar year, or the coming one from November 1 (registration opens early)
+export function programYear(t) {
+  const y = yearOf(t), mo = Number(new Date(t).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'numeric' }));
+  return mo >= 11 ? y + 1 : y;
+}
+
+// Age in whole years on a date (birth month known, day not: counts from the 1st of the month)
+export function ageAt(birthYm, t) {
+  const m = /^(\d{4})-(\d{2})$/.exec(birthYm || ''); if (!m) return null;
+  const d = new Date(t), y = Number(d.toLocaleString('en-US', { timeZone: 'America/Chicago', year: 'numeric' })), mo = Number(d.toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'numeric' }));
+  return y - Number(m[1]) - (mo < Number(m[2]) ? 1 : 0);
+}
+export function groupFor(birthYm, t, override) {
+  if (override && GROUP_KEYS.includes(override)) return override;
+  const a = ageAt(birthYm, t); if (a == null) return null;
+  const g = GROUPS.find((x) => a >= x.from && a <= x.to); return g ? g.key : a < 5 ? 'under5' : 'adult';
+}
+// What still stands between this family and the yearly registration ([] = ready)
+export function readiness({ guidelinesOk, orientationOk, trainingOk, hasPublishedGuidelines }) {
+  const l = [];
+  if (!hasPublishedGuidelines) l.push('The guidelines aren’t published yet');
+  else if (!guidelinesOk) l.push('Read and agree to the guidelines for this year');
+  if (!orientationOk) l.push('Complete the parents’ orientation');
+  if (!trainingOk) l.push('Complete this year’s refresher training');
+  return l;
+}
+
+export async function smileRoutes(request, env, path, url, J, h) {
+  if (!path.startsWith('/api/smile')) return null;
+  const db = env.DB, method = request.method, bad = h.bad, t = h.now(), year = programYear(t);
+  let m;
+  await tidy(db, t);
+  const s = await h.requireUser(request, env);
+  const email = String(s.email || '').toLowerCase();
+  s.role = await h.roleOf(env, s.email);
+  const isAdmin = ADMIN.includes(s.role);
+  const coordRow = await db.prepare('SELECT role FROM smile_coordinators WHERE email = ?1').bind(email).first();
+  const isLead = isAdmin || !!(coordRow && coordRow.role === 'lead'), isCoord = isLead || !!coordRow;
+  const mustLead = () => { if (!isLead) throw new h.HttpError(403, 'Only a SMiLE Coordinator can do that (SMiLE Assistants can’t)'); };
+  const log = (action, target, detail) => h.logAdmin(env, s, action, target, detail);
+  const mustCoord = () => { if (!isCoord) throw new h.HttpError(403, 'SMiLE Coordinators only'); };
+
+  // Accept guardian invitations for this email (they join when they first open SMiLE signed in)
+  await db.prepare("UPDATE smile_guardians SET user_id = ?1, status = 'active' WHERE email = ?2 AND (user_id IS NULL OR status = 'invited')").bind(s.uid, email).run();
+
+  /* ---------- helpers ---------- */
+  const myFamily = async () => db.prepare("SELECT f.* FROM smile_families f JOIN smile_guardians g ON g.family_id = f.id WHERE g.user_id = ?1 AND g.status = 'active' ORDER BY f.created_at LIMIT 1").bind(s.uid).first();
+  const mustFamily = async () => { const f = await myFamily(); if (!f) throw new h.HttpError(404, 'Set up your family first'); return f; };
+  const childOf = async (fid, cid) => { const c = await db.prepare('SELECT * FROM smile_children WHERE id = ?1 AND family_id = ?2').bind(cid, fid).first(); if (!c) throw new h.HttpError(404, 'Child not found'); return c; };
+  const guidelines = () => db.prepare("SELECT * FROM smile_docs WHERE kind = 'guidelines' AND status = 'published' ORDER BY version DESC LIMIT 1").first();
+  const modules = (kind) => db.prepare("SELECT id, kind, title, body, version, sort FROM smile_docs WHERE kind = ?1 AND status = 'published' ORDER BY sort, title").bind(kind).all().then((r) => r.results);
+  // A person's agreements and training for this year
+  const statusOf = async (uid) => {
+    const g = await guidelines(), rows = (await db.prepare('SELECT kind, year, version, ref, at FROM smile_consents WHERE user_id = ?1').bind(uid).all()).results;
+    const ori = await modules('orientation'), tr = await modules('training');
+    const done = (kind, ref, yr) => rows.find((r) => r.kind === kind && r.ref === ref && (yr == null || r.year === yr));
+    return {
+      hasPublishedGuidelines: !!g,
+      guidelinesOk: !!(g && rows.find((r) => r.kind === 'guidelines' && r.year === year && r.version === g.version)),
+      guidelinesAt: (rows.filter((r) => r.kind === 'guidelines' && r.year === year).sort((a, b) => b.at - a.at)[0] || {}).at || null,
+      orientationOk: ori.every((x) => done('orientation', x.id, null)),
+      trainingOk: tr.every((x) => done('training', x.id, year)),
+      modules: [...ori.map((x) => ({ ...x, done: !!done('orientation', x.id, null), doneAt: (done('orientation', x.id, null) || {}).at || null })),
+        ...tr.map((x) => ({ ...x, done: !!done('training', x.id, year), doneAt: (done('training', x.id, year) || {}).at || null }))]
+    };
+  };
+  const childOut = (c, reg, full) => ({
+    id: c.id, firstName: c.first_name, lastName: c.last_name, birthYm: c.birth_ym, age: ageAt(c.birth_ym, t), group: groupFor(c.birth_ym, t, c.group_override),
+    groupOverride: c.group_override || null, initiated: !!c.initiated, photoOk: !!c.photo_ok, status: c.status,
+    withdrawReason: c.withdraw_reason, withdrawRequestedAt: c.withdraw_requested_at, withdrawnAt: c.withdrawn_at, deleteAfter: c.delete_after,
+    ...(full ? { allergies: c.allergies, careNeeds: c.care_needs, teacherNotes: c.teacher_notes } : {}),
+    registration: reg ? { id: reg.id, year: reg.year, status: reg.status, note: reg.note, submittedAt: reg.submitted_at, decidedAt: reg.decided_at } : null
+  });
+  const childFields = (b, cur) => {
+    const f = {};
+    if (b.firstName !== undefined || !cur) { const v = txt(b.firstName, 60); if (!v) throw bad('First name is needed'); f.first_name = v; }
+    if (b.lastName !== undefined) f.last_name = txt(b.lastName, 60);
+    if (b.birthYm !== undefined || !cur) {
+      const v = txt(b.birthYm, 7); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) throw bad('Birth month and year: choose a month');
+      const a = ageAt(v, t); if (a == null || a < 0 || a > 17) throw bad('SMiLE is for children up to 17. Children under 5 stay with a parent at the program.');
+      f.birth_ym = v;
+    }
+    if (b.allergies !== undefined) f.allergies = txt(b.allergies, 500);
+    if (b.careNeeds !== undefined) f.care_needs = txt(b.careNeeds, 1000);
+    if (b.teacherNotes !== undefined) f.teacher_notes = txt(b.teacherNotes, 1000);
+    if (b.initiated !== undefined) f.initiated = b.initiated ? 1 : 0;
+    if (b.photoOk !== undefined) f.photo_ok = b.photoOk ? 1 : 0;
+    return f;
+  };
+  const upcomingEvents = async (u, from, to) => {
+    const lv = h.levelsFor(u, false);
+    return (await db.prepare(`SELECT id, title, starts_at, ends_at, status, access, children_groups FROM events WHERE children_program = 1 AND status != 'cancelled' AND ends_at >= ?1 AND starts_at <= ?2
+      AND access IN ${h.sqlIn(lv)} ORDER BY starts_at LIMIT 60`).bind(from, to).all()).results;
+  };
+
+  /* =============== parents =============== */
+  if (path === '/api/smile/me' && method === 'GET') {
+    const f = await myFamily(), st = await statusOf(s.uid), g = await guidelines();
+    const base = { year, groups: GROUPS, isCoordinator: isCoord, guidelines: g ? { id: g.id, title: g.title, body: g.body, version: g.version } : null, ...st };
+    if (!f) return J({ ...base, family: null, children: [], guardians: [], events: [] });
+    const kids = (await db.prepare("SELECT * FROM smile_children WHERE family_id = ?1 AND status != 'archived' ORDER BY birth_ym").bind(f.id).all()).results;
+    const regs = (await db.prepare(`SELECT * FROM smile_registrations WHERE year = ?1 AND child_id IN (SELECT id FROM smile_children WHERE family_id = ?2)`).bind(year, f.id).all()).results;
+    const guardians = (await db.prepare('SELECT g.*, u.name AS uname FROM smile_guardians g LEFT JOIN users u ON u.id = g.user_id WHERE g.family_id = ?1 ORDER BY g.role DESC, g.created_at').bind(f.id).all()).results;
+    const u = await h.loadUser(db, s.uid), evs = await upcomingEvents(u, t - 6 * 3600000, t + 90 * DAY);
+    const ec = evs.length && kids.length ? (await db.prepare(`SELECT * FROM smile_event_children WHERE event_id IN (${evs.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...evs.map((e) => e.id)).all()).results : [];
+    return J({
+      ...base,
+      family: { id: f.id, emergency: { name: f.emergency_name, relation: f.emergency_relation, phone: f.emergency_phone } },
+      children: kids.map((c) => childOut(c, regs.find((r) => r.child_id === c.id), true)),   // parents see their own children's details
+      guardians: guardians.map((x) => ({ email: x.email, name: x.uname || x.name, relation: x.relation, role: x.role, status: x.status, me: x.user_id === s.uid })),
+      events: evs.map((e) => ({ id: e.id, title: e.title, startsAt: e.starts_at, endsAt: e.ends_at, groups: String(e.children_groups || '').split(','),
+        children: kids.filter((c) => ec.some((x) => x.event_id === e.id && x.child_id === c.id && x.status === 'going')).map((c) => c.id) }))
+    });
+  }
+  if (path === '/api/smile/family' && method === 'POST') {
+    if (await myFamily()) throw bad('You already have a family set up');
+    const b = await h.body(request), id = crypto.randomUUID(), u = await h.loadUser(db, s.uid);
+    await db.batch([
+      db.prepare('INSERT INTO smile_families (id, emergency_name, emergency_relation, emergency_phone, created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)')
+        .bind(id, txt(b.emergency && b.emergency.name, 80), txt(b.emergency && b.emergency.relation, 40), txt(b.emergency && b.emergency.phone, 30), s.uid, t),
+      db.prepare("INSERT INTO smile_guardians (family_id, email, user_id, name, relation, role, status, invited_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'parent', 'active', ?3, ?6)")
+        .bind(id, email, s.uid, (u && u.name) || '', txt(b.relation, 40), t)
+    ]);
+    return J({ familyId: id }, 201);
+  }
+  if (path === '/api/smile/family' && method === 'PATCH') {
+    const f = await mustFamily(), b = await h.body(request), e = b.emergency || {};
+    if (e.phone !== undefined && txt(e.phone, 30).replace(/\D/g, '').length < 7) throw bad('Emergency contact: a phone number');
+    await db.prepare(`UPDATE smile_families SET emergency_name = COALESCE(?2, emergency_name), emergency_relation = COALESCE(?3, emergency_relation), emergency_phone = COALESCE(?4, emergency_phone), updated_at = ?5 WHERE id = ?1`)
+      .bind(f.id, e.name === undefined ? null : txt(e.name, 80), e.relation === undefined ? null : txt(e.relation, 40), e.phone === undefined ? null : txt(e.phone, 30), t).run();
+    return J({ ok: true });
+  }
+  // Invite another parent or a designated guardian (by email); remove one
+  if (path === '/api/smile/guardians' && method === 'POST') {
+    const f = await mustFamily(), b = await h.body(request), em = txt(b.email, 120).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw bad('Please enter an email address');
+    const role = b.role === 'parent' ? 'parent' : 'guardian', name = txt(b.name, 80); if (!name) throw bad('Name is needed');
+    const other = await db.prepare('SELECT family_id FROM smile_guardians WHERE email = ?1 AND family_id != ?2').bind(em, f.id).first();
+    if (other) throw bad('This person is already part of another family in SMiLE. Please contact the SMiLE Coordinator.');
+    const known = await db.prepare("SELECT id, provider FROM users WHERE lower(email) = ?1 AND provider != 'manual' ORDER BY last_seen_at DESC LIMIT 1").bind(em).first();
+    await db.prepare(`INSERT INTO smile_guardians (family_id, email, user_id, name, relation, role, status, invited_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+      ON CONFLICT(family_id, email) DO UPDATE SET name = ?4, relation = ?5, role = ?6`).bind(f.id, em, known && known.provider !== 'manual' ? known.id : null, name, txt(b.relation, 40), role,
+      known && known.provider !== 'manual' ? 'active' : 'invited', s.uid, t).run();
+    return J({ ok: true }, 201);
+  }
+  if ((m = /^\/api\/smile\/guardians\/(.+)$/.exec(path)) && method === 'DELETE') {
+    const f = await mustFamily(), em = decodeURIComponent(m[1]).toLowerCase();
+    if (em === email) throw bad('You can’t remove yourself');
+    const parents = (await db.prepare("SELECT email FROM smile_guardians WHERE family_id = ?1 AND role = 'parent' AND status = 'active'").bind(f.id).all()).results;
+    if (parents.length <= 1 && parents.some((p) => p.email === em)) throw bad('A family needs at least one parent');
+    await db.prepare('DELETE FROM smile_guardians WHERE family_id = ?1 AND email = ?2').bind(f.id, em).run();
+    return J({ ok: true });
+  }
+  // Children
+  if (path === '/api/smile/children' && method === 'POST') {
+    const f = await mustFamily(), b = await h.body(request), c = childFields(b, null), id = crypto.randomUUID(), cols = Object.keys(c);
+    await db.prepare(`INSERT INTO smile_children (id, family_id, ${cols.join(', ')}, created_by, created_at, updated_at, last_active_at) VALUES (?1, ?2, ${cols.map((_, i) => '?' + (i + 3)).join(', ')}, ?${cols.length + 3}, ?${cols.length + 4}, ?${cols.length + 4}, ?${cols.length + 4})`)
+      .bind(id, f.id, ...cols.map((k) => c[k]), s.uid, t).run();
+    return J({ childId: id }, 201);
+  }
+  if ((m = /^\/api\/smile\/children\/([\w-]+)$/.exec(path)) && method === 'PATCH') {
+    const f = await mustFamily(), cur = await childOf(f.id, m[1]), c = childFields(await h.body(request), cur), cols = Object.keys(c);
+    if (cur.status !== 'active') throw bad('This child is being withdrawn');
+    if (cols.length) await db.prepare(`UPDATE smile_children SET ${cols.map((k, i) => `${k} = ?${i + 2}`).join(', ')}, updated_at = ?${cols.length + 2} WHERE id = ?1`).bind(cur.id, ...cols.map((k) => c[k]), t).run();
+    return J({ ok: true });
+  }
+  // Ask to withdraw a child (a coordinator approves; the record is deleted 14 days later). Or take the request back.
+  if ((m = /^\/api\/smile\/children\/([\w-]+)\/withdraw$/.exec(path)) && (method === 'POST' || method === 'DELETE')) {
+    const f = await mustFamily(), cur = await childOf(f.id, m[1]);
+    if (method === 'DELETE') {
+      if (cur.status !== 'withdraw_requested') throw bad('There’s no request to take back');
+      await db.prepare("UPDATE smile_children SET status = 'active', withdraw_reason = '', withdraw_requested_at = NULL, withdraw_requested_by = NULL, updated_at = ?2 WHERE id = ?1").bind(cur.id, t).run();
+      return J({ ok: true });
+    }
+    if (cur.status !== 'active') throw bad('This child is already being withdrawn');
+    const reason = txt((await h.body(request)).reason, 300);
+    await db.prepare("UPDATE smile_children SET status = 'withdraw_requested', withdraw_reason = ?2, withdraw_requested_at = ?3, withdraw_requested_by = ?4, updated_at = ?3 WHERE id = ?1").bind(cur.id, reason, t, s.uid).run();
+    return J({ ok: true });
+  }
+  // Agree to the guidelines (this year) or mark a training module done
+  if (path === '/api/smile/consents' && method === 'POST') {
+    const f = await mustFamily(), b = await h.body(request);
+    if (b.kind === 'guidelines') {
+      const g = await guidelines(); if (!g) throw bad('The guidelines aren’t published yet');
+      if (b.agree !== true || Number(b.version) !== g.version) throw bad('Please tick the box to agree to the guidelines');
+      await db.prepare("INSERT OR REPLACE INTO smile_consents (user_id, family_id, kind, year, version, ref, at) VALUES (?1, ?2, 'guidelines', ?3, ?4, '', ?5)").bind(s.uid, f.id, year, g.version, t).run();
+    } else if (b.kind === 'orientation' || b.kind === 'training') {
+      const d = await db.prepare("SELECT * FROM smile_docs WHERE id = ?1 AND kind = ?2 AND status = 'published'").bind(txt(b.ref, 60), b.kind).first();
+      if (!d) throw new h.HttpError(404, 'Module not found');
+      await db.prepare('INSERT OR REPLACE INTO smile_consents (user_id, family_id, kind, year, version, ref, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(s.uid, f.id, b.kind, year, d.version, d.id, t).run();
+    } else throw bad('Unknown kind');
+    return J({ ok: true, ...(await statusOf(s.uid)) });
+  }
+  // The yearly registration (calendar year) for one or more children
+  if (path === '/api/smile/register' && method === 'POST') {
+    const f = await mustFamily(), b = await h.body(request), st = await statusOf(s.uid), need = readiness(st);
+    if (need.length) throw bad(need.join('. ') + '.');
+    if (!f.emergency_phone) throw bad('Please add an emergency contact first');
+    const ids = Array.isArray(b.childIds) ? b.childIds.slice(0, 12) : []; if (!ids.length) throw bad('Choose a child');
+    for (const cid of ids) {
+      const c = await childOf(f.id, cid); if (c.status !== 'active') throw bad(c.first_name + ' is being withdrawn');
+      const g = groupFor(c.birth_ym, t, c.group_override); if (!GROUP_KEYS.includes(g)) throw bad(c.first_name + ': SMiLE is for children aged 5 to 17');
+      await db.prepare(`INSERT INTO smile_registrations (id, child_id, year, status, submitted_by, submitted_at) VALUES (?1, ?2, ?3, 'submitted', ?4, ?5)
+        ON CONFLICT(child_id, year) DO UPDATE SET status = CASE WHEN status IN ('info_needed', 'withdrawn', 'declined') THEN 'submitted' ELSE status END, submitted_by = ?4, submitted_at = ?5`)
+        .bind(crypto.randomUUID(), c.id, year, s.uid, t).run();
+      await db.prepare('UPDATE smile_children SET last_active_at = ?2 WHERE id = ?1').bind(c.id, t).run();
+    }
+    return J({ ok: true });
+  }
+  // Children's sign-ups for one event: automatic for children approved this year, in the event's groups
+  if ((m = /^\/api\/smile\/events\/([\w-]+)\/children$/.exec(path)) && method === 'PUT') {
+    const f = await mustFamily(), b = await h.body(request), u = await h.loadUser(db, s.uid);
+    const e = (await upcomingEvents(u, t - 6 * 3600000, t + 400 * DAY)).find((x) => x.id === m[1]); if (!e) throw new h.HttpError(404, 'This event has no children’s program');
+    const groups = String(e.children_groups || '').split(','), want = new Set(Array.isArray(b.childIds) ? b.childIds : []), ey = programYear(e.starts_at);   // Nov–Dec programs count toward the coming year
+    const kids = (await db.prepare("SELECT * FROM smile_children WHERE family_id = ?1 AND status = 'active'").bind(f.id).all()).results;
+    for (const c of kids) {
+      if (want.has(c.id)) {
+        const reg = await db.prepare("SELECT 1 FROM smile_registrations WHERE child_id = ?1 AND year = ?2 AND status = 'approved'").bind(c.id, ey).first();
+        if (!reg) throw bad(c.first_name + ' isn’t approved for ' + ey + ' yet. Register them for the year first; the SMiLE Coordinator approves once a year.');
+        if (!groups.includes(groupFor(c.birth_ym, e.starts_at, c.group_override))) throw bad(c.first_name + '’s group doesn’t have a program at this event');
+      }
+      await db.prepare(`INSERT INTO smile_event_children (event_id, child_id, status, by_user, at) VALUES (?1, ?2, ?3, ?4, ?5)
+        ON CONFLICT(event_id, child_id) DO UPDATE SET status = ?3, by_user = ?4, at = ?5`).bind(e.id, c.id, want.has(c.id) ? 'going' : 'not_going', s.uid, t).run();
+      if (want.has(c.id)) await db.prepare('UPDATE smile_children SET last_active_at = ?2 WHERE id = ?1').bind(c.id, t).run();
+    }
+    return J({ ok: true });
+  }
+
+  /* =============== SMiLE Coordinator (admin.sosmn.org/smile) =============== */
+  if (!path.startsWith('/api/smile/admin')) throw new h.HttpError(404, 'Not found');
+  mustCoord();
+
+  if (path === '/api/smile/admin/overview' && method === 'GET') {
+    const y = Number(url.searchParams.get('year')) || year;
+    const kids = (await db.prepare(`SELECT c.id, c.family_id, c.first_name, c.last_name, c.birth_ym, c.group_override, c.initiated, c.photo_ok, c.status, c.withdraw_reason, c.withdraw_requested_at,
+      c.withdrawn_at, c.delete_after, (c.allergies != '' OR c.care_needs != '') AS has_needs, r.id AS reg_id, r.status AS reg_status, r.note AS reg_note, r.submitted_at, r.decided_at, r.notified_at
+      FROM smile_children c LEFT JOIN smile_registrations r ON r.child_id = c.id AND r.year = ?1 WHERE c.status != 'archived' ORDER BY c.last_name, c.first_name`).bind(y).all()).results;
+    const fam = (await db.prepare(`SELECT g.family_id, g.email, g.role, g.status, g.relation, COALESCE(u.name, g.name) AS name, u.phone, g.user_id FROM smile_guardians g LEFT JOIN users u ON u.id = g.user_id`).all()).results;
+    const cons = (await db.prepare('SELECT user_id, kind, year, version, ref FROM smile_consents').all()).results;
+    const g = await guidelines(), ori = await modules('orientation'), tr = await modules('training');
+    const ready = (uid) => !!uid && readiness({ hasPublishedGuidelines: !!g, guidelinesOk: !!(g && cons.find((c) => c.user_id === uid && c.kind === 'guidelines' && c.year === y && c.version === g.version)),
+      orientationOk: ori.every((o) => cons.find((c) => c.user_id === uid && c.kind === 'orientation' && c.ref === o.id)),
+      trainingOk: tr.every((o) => cons.find((c) => c.user_id === uid && c.kind === 'training' && c.ref === o.id && c.year === y)) }).length === 0;
+    const familyOut = (fid) => fam.filter((x) => x.family_id === fid).map((x) => ({ email: x.email, name: x.name, role: x.role, status: x.status, relation: x.relation, phone: x.phone || '', ready: ready(x.user_id) }));
+    const counts = {}; for (const gk of GROUP_KEYS) counts[gk] = { approved: 0, pending: 0 };
+    const out = kids.map((c) => {
+      const gr = groupFor(c.birth_ym, t, c.group_override);
+      if (counts[gr] && c.reg_status === 'approved') counts[gr].approved++; else if (counts[gr] && c.reg_status === 'submitted') counts[gr].pending++;
+      return { id: c.id, familyId: c.family_id, firstName: c.first_name, lastName: c.last_name, birthYm: c.birth_ym, age: ageAt(c.birth_ym, t), group: gr, groupOverride: c.group_override || null,
+        initiated: !!c.initiated, photoOk: !!c.photo_ok, hasNeeds: !!c.has_needs, status: c.status, withdrawReason: c.withdraw_reason, withdrawRequestedAt: c.withdraw_requested_at,
+        withdrawnAt: c.withdrawn_at, deleteAfter: c.delete_after,
+        registration: c.reg_id ? { id: c.reg_id, status: c.reg_status, note: c.reg_note, submittedAt: c.submitted_at, decidedAt: c.decided_at, notifiedAt: c.notified_at } : null,
+        family: familyOut(c.family_id) };
+    });
+    const approved = out.filter((c) => c.registration && c.registration.status === 'approved');
+    return J({ year: y, groups: GROUPS, children: out, counts,
+      totals: { children: out.length, approved: approved.length, pending: out.filter((c) => c.registration && c.registration.status === 'submitted').length,
+        initiated: approved.filter((c) => c.initiated).length, families: new Set(approved.map((c) => c.familyId)).size, withdrawals: out.filter((c) => c.status === 'withdraw_requested').length },
+      isAdmin, isLead });
+  }
+  // One child, with health and care details and the emergency contact (each view is recorded in Activity)
+  if ((m = /^\/api\/smile\/admin\/children\/([\w-]+)$/.exec(path)) && method === 'GET') {
+    const c = await db.prepare('SELECT * FROM smile_children WHERE id = ?1').bind(m[1]).first(); if (!c) throw new h.HttpError(404, 'Child not found');
+    const f = await db.prepare('SELECT * FROM smile_families WHERE id = ?1').bind(c.family_id).first();
+    const regs = (await db.prepare('SELECT * FROM smile_registrations WHERE child_id = ?1 ORDER BY year DESC').bind(c.id).all()).results;
+    const sibs = (await db.prepare("SELECT id, first_name, last_name, birth_ym, status FROM smile_children WHERE family_id = ?1 AND id != ?2 AND status != 'archived'").bind(c.family_id, c.id).all()).results;
+    await log('smile_child_view', c.id, c.first_name + ' ' + c.last_name);
+    return J({ child: childOut(c, regs.find((r) => r.year === year), true), registrations: regs.map((r) => ({ year: r.year, status: r.status, note: r.note, decidedAt: r.decided_at })),
+      emergency: { name: f.emergency_name, relation: f.emergency_relation, phone: f.emergency_phone },
+      siblings: sibs.map((x) => ({ id: x.id, name: x.first_name + ' ' + x.last_name, age: ageAt(x.birth_ym, t), group: groupFor(x.birth_ym, t, null), status: x.status })) });
+  }
+  if ((m = /^\/api\/smile\/admin\/children\/([\w-]+)$/.exec(path)) && method === 'PATCH') {
+    const b = await h.body(request), c = await db.prepare('SELECT * FROM smile_children WHERE id = ?1').bind(m[1]).first(); if (!c) throw new h.HttpError(404, 'Child not found');
+    if (b.groupOverride !== undefined) {
+      const v = b.groupOverride || null; if (v && !GROUP_KEYS.includes(v)) throw bad('Group: juniors, seniors, teens or senior_teens');
+      await db.prepare('UPDATE smile_children SET group_override = ?2, updated_at = ?3 WHERE id = ?1').bind(c.id, v, t).run();
+      await log('smile_group', c.id, c.first_name + ': ' + (v || 'by age'));
+    }
+    return J({ ok: true });
+  }
+  // Approve / ask for more information / decline a yearly registration; record that the parents were emailed
+  if ((m = /^\/api\/smile\/admin\/registrations\/([\w-]+)$/.exec(path)) && method === 'PATCH') {
+    const b = await h.body(request), r = await db.prepare('SELECT r.*, c.first_name FROM smile_registrations r JOIN smile_children c ON c.id = r.child_id WHERE r.id = ?1').bind(m[1]).first();
+    if (!r) throw new h.HttpError(404, 'Registration not found');
+    if (b.notified) { await db.prepare('UPDATE smile_registrations SET notified_at = ?2 WHERE id = ?1').bind(r.id, t).run(); return J({ ok: true }); }
+    if (!['approved', 'info_needed', 'declined'].includes(b.status)) throw bad('Status: approved, info_needed or declined');
+    if (b.status === 'declined') mustLead();
+    const note = txt(b.note, 500); if (b.status !== 'approved' && !note) throw bad('Please add a note for the parents');
+    await db.prepare('UPDATE smile_registrations SET status = ?2, note = ?3, decided_by = ?4, decided_at = ?5, notified_at = NULL WHERE id = ?1').bind(r.id, b.status, note, s.uid, t).run();
+    await log('smile_registration', r.child_id, `${r.first_name} ${r.year}: ${b.status}${note ? ' — ' + note : ''}`);
+    return J({ ok: true });
+  }
+  // Withdrawal: approve (deleted after 14 days) or decline (stays active)
+  if ((m = /^\/api\/smile\/admin\/children\/([\w-]+)\/withdraw$/.exec(path)) && method === 'POST') {
+    mustLead();
+    const b = await h.body(request), c = await db.prepare('SELECT * FROM smile_children WHERE id = ?1').bind(m[1]).first(); if (!c) throw new h.HttpError(404, 'Child not found');
+    if (c.status !== 'withdraw_requested') throw bad('There’s no withdrawal request for this child');
+    if (b.approve) {
+      await db.batch([
+        db.prepare("UPDATE smile_children SET status = 'withdrawn', withdrawn_at = ?2, withdrawn_by = ?3, delete_after = ?4, updated_at = ?2 WHERE id = ?1").bind(c.id, t, s.uid, t + GRACE_DAYS * DAY),
+        db.prepare("UPDATE smile_registrations SET status = 'withdrawn' WHERE child_id = ?1 AND year >= ?2").bind(c.id, year)
+      ]);
+    } else await db.prepare("UPDATE smile_children SET status = 'active', withdraw_requested_at = NULL, updated_at = ?2 WHERE id = ?1").bind(c.id, t).run();
+    await log('smile_withdraw_' + (b.approve ? 'approved' : 'declined'), c.id, c.first_name + ' ' + c.last_name + (c.withdraw_reason ? ' — ' + c.withdraw_reason : ''));
+    return J({ ok: true });
+  }
+  // Undo an approved withdrawal during the grace period
+  if ((m = /^\/api\/smile\/admin\/children\/([\w-]+)\/restore$/.exec(path)) && method === 'POST') {
+    mustLead();
+    const c = await db.prepare('SELECT * FROM smile_children WHERE id = ?1').bind(m[1]).first(); if (!c || c.status !== 'withdrawn') throw bad('Only a withdrawn child can be restored (within 14 days)');
+    await db.prepare("UPDATE smile_children SET status = 'active', withdrawn_at = NULL, withdrawn_by = NULL, delete_after = NULL, withdraw_requested_at = NULL, updated_at = ?2 WHERE id = ?1").bind(c.id, t).run();
+    await log('smile_restore', c.id, c.first_name + ' ' + c.last_name);
+    return J({ ok: true });
+  }
+  // Guidelines and training modules
+  if (path === '/api/smile/admin/docs' && method === 'GET') {
+    const d = (await db.prepare("SELECT * FROM smile_docs WHERE status != 'retired' ORDER BY kind, sort, version DESC").all()).results;
+    return J({ isLead, docs: d.map((x) => ({ id: x.id, kind: x.kind, title: x.title, body: x.body, version: x.version, status: x.status, sort: x.sort, publishedAt: x.published_at, updatedAt: x.updated_at })) });
+  }
+  if (path === '/api/smile/admin/docs' && method === 'POST') {
+    mustLead();
+    const b = await h.body(request); if (!['orientation', 'training'].includes(b.kind)) throw bad('Kind: orientation or training');
+    const title = txt(b.title, 120); if (!title) throw bad('Title is needed');
+    const id = crypto.randomUUID();
+    await db.prepare("INSERT INTO smile_docs (id, kind, title, body, version, status, sort, updated_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 1, 'draft', ?5, ?6, ?7, ?7)")
+      .bind(id, b.kind, title, txt(b.body, 20000), Number(b.sort) || 100, s.uid, t).run();
+    await log('smile_doc_add', id, b.kind + ': ' + title);
+    return J({ id }, 201);
+  }
+  if ((m = /^\/api\/smile\/admin\/docs\/([\w-]+)$/.exec(path)) && method === 'PATCH') {
+    mustLead();
+    const b = await h.body(request), d = await db.prepare('SELECT * FROM smile_docs WHERE id = ?1').bind(m[1]).first(); if (!d) throw new h.HttpError(404, 'Not found');
+    const title = b.title !== undefined ? txt(b.title, 120) : d.title, body = b.body !== undefined ? txt(b.body, 20000) : d.body;
+    if (!title) throw bad('Title is needed');
+    // Publishing a changed text raises the version: parents agree to the guidelines again, or redo that module this year
+    const changed = body !== d.body || title !== d.title;
+    let status = b.status || d.status; if (!['draft', 'published', 'retired'].includes(status)) throw bad('Status: draft, published or retired');
+    const version = d.status === 'published' && changed ? d.version + 1 : b.status === 'published' && d.status !== 'published' && d.published_at ? d.version + 1 : d.version;
+    await db.prepare('UPDATE smile_docs SET title = ?2, body = ?3, status = ?4, version = ?5, sort = COALESCE(?6, sort), published_at = CASE WHEN ?4 = \'published\' AND status != \'published\' THEN ?7 ELSE published_at END, updated_by = ?8, updated_at = ?7 WHERE id = ?1')
+      .bind(d.id, title, body, status, version, b.sort === undefined ? null : Number(b.sort) || 100, t, s.uid).run();
+    await log('smile_doc_edit', d.id, `${d.kind}: ${title} (${status}, v${version})`);
+    return J({ ok: true, version });
+  }
+  // Events with a children's program (and for which groups)
+  if (path === '/api/smile/admin/events' && method === 'GET') {
+    const rows = (await db.prepare(`SELECT e.id, e.title, e.starts_at, e.ends_at, e.status, e.children_program, e.children_groups,
+      (SELECT COUNT(*) FROM smile_event_children x WHERE x.event_id = e.id AND x.status = 'going') AS kids
+      FROM events e WHERE e.ends_at >= ?1 AND e.starts_at <= ?2 AND e.status != 'cancelled' ORDER BY e.starts_at LIMIT 120`).bind(t - 6 * 3600000, t + 120 * DAY).all()).results;
+    return J({ events: rows.map((e) => ({ id: e.id, title: e.title, startsAt: e.starts_at, endsAt: e.ends_at, childrenProgram: !!e.children_program, groups: String(e.children_groups || '').split(',').filter(Boolean), children: e.kids })) });
+  }
+  if ((m = /^\/api\/smile\/admin\/events\/([\w-]+)$/.exec(path)) && method === 'PATCH') {
+    const b = await h.body(request), groups = (Array.isArray(b.groups) ? b.groups : GROUP_KEYS).filter((g) => GROUP_KEYS.includes(g));
+    if (b.childrenProgram && !groups.length) throw bad('Choose at least one group');
+    const r = await db.prepare('UPDATE events SET children_program = ?2, children_groups = ?3 WHERE id = ?1').bind(m[1], b.childrenProgram ? 1 : 0, groups.join(',')).run();
+    if (!r.meta || !r.meta.changes) throw new h.HttpError(404, 'Event not found');
+    await log('smile_event', m[1], (b.childrenProgram ? 'children’s program: ' + groups.join(', ') : 'no children’s program'));
+    return J({ ok: true });
+  }
+  // Children coming to one event (names, group and an allergy flag; details on the child's page)
+  if ((m = /^\/api\/smile\/admin\/events\/([\w-]+)\/children$/.exec(path)) && method === 'GET') {
+    const e = await db.prepare('SELECT id, starts_at FROM events WHERE id = ?1').bind(m[1]).first(); if (!e) throw new h.HttpError(404, 'Event not found');
+    const rows = (await db.prepare(`SELECT c.*, x.at FROM smile_event_children x JOIN smile_children c ON c.id = x.child_id WHERE x.event_id = ?1 AND x.status = 'going' ORDER BY c.first_name`).bind(e.id).all()).results;
+    return J({ children: rows.map((c) => ({ id: c.id, name: c.first_name + ' ' + c.last_name, age: ageAt(c.birth_ym, e.starts_at), group: groupFor(c.birth_ym, e.starts_at, c.group_override), hasNeeds: !!(c.allergies || c.care_needs), photoOk: !!c.photo_ok })) });
+  }
+  // SMiLE Coordinators (owner and admins appoint them)
+  if (path === '/api/smile/admin/coordinators' && method === 'GET') {
+    return J({ isLead, isAdmin, coordinators: (await db.prepare("SELECT c.email, c.role, c.added_by AS addedBy, u.name FROM smile_coordinators c LEFT JOIN users u ON lower(u.email) = c.email GROUP BY c.email ORDER BY c.role DESC, c.email").all()).results });
+  }
+  if ((m = /^\/api\/smile\/admin\/coordinators(?:\/(.+))?$/.exec(path)) && (method === 'POST' || method === 'DELETE')) {
+    // Admins appoint SMiLE Coordinators (lead) and Assistants; a SMiLE Coordinator appoints and removes Assistants
+    mustLead();
+    const b = method === 'POST' ? await h.body(request) : {};
+    const em = (method === 'POST' ? txt(b.email, 120) : decodeURIComponent(m[1] || '')).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw bad('Please enter an email address');
+    const role = method === 'POST' ? (b.role === 'assistant' ? 'assistant' : 'lead') : null;
+    const cur = await db.prepare('SELECT role FROM smile_coordinators WHERE email = ?1').bind(em).first();
+    if (!isAdmin && (role === 'lead' || (cur && cur.role === 'lead'))) throw new h.HttpError(403, 'Only the Super Admin and admins appoint or remove SMiLE Coordinators; you can add SMiLE Assistants');
+    if (method === 'POST') await db.prepare('INSERT INTO smile_coordinators (email, added_by, added_at, role) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(email) DO UPDATE SET role = ?4').bind(em, s.email, t, role).run();
+    else await db.prepare('DELETE FROM smile_coordinators WHERE email = ?1').bind(em).run();
+    await log(method === 'POST' ? 'smile_coordinator_add' : 'smile_coordinator_remove', em, role);
+    return J({ ok: true });
+  }
+  throw new h.HttpError(404, 'Not found');
+}
+
+// Housekeeping (runs with SMiLE requests and the weekly cron): delete children 14 days after an approved withdrawal;
+// archive children with no registration or event for 12 months (health and care details cleared).
+export async function tidy(db, t) {
+  const gone = (await db.prepare("SELECT id FROM smile_children WHERE status = 'withdrawn' AND delete_after <= ?1").bind(t).all().catch(() => ({ results: [] }))).results;
+  for (const c of gone) {
+    await db.batch([
+      db.prepare('DELETE FROM smile_event_children WHERE child_id = ?1').bind(c.id),
+      db.prepare('DELETE FROM smile_registrations WHERE child_id = ?1').bind(c.id),
+      db.prepare('DELETE FROM smile_children WHERE id = ?1').bind(c.id)
+    ]);
+  }
+  await db.prepare(`UPDATE smile_children SET status = 'archived', allergies = '', care_needs = '', teacher_notes = '', updated_at = ?1
+    WHERE status = 'active' AND COALESCE(last_active_at, created_at) < ?2`).bind(t, t - ARCHIVE_DAYS * DAY).run().catch(() => {});
+}

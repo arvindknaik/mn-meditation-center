@@ -487,3 +487,22 @@ html.mc-desktop .recent-grid { grid-template-columns: 1fr 1fr; }
 .linkbtn { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; }
 .about-photo-sm { max-width: 340px; margin: 4px 0 14px; } .about-photo-sm img { width: 100%; height: auto; border-radius: 12px; }
 @media (max-width: 520px) { .learn-row .learn span { display: none; } .learn-row .learn b { font-size: .88rem; } }
+
+/* v0.32: SMiLE for Families (sosmn.org/smile) */
+.smile-page { max-width: 820px; }
+.sm-intro { margin: -4px 0 14px; }
+.sm-step h2 { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; margin: 0 0 8px; }
+.sm-n { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--navy-soft); color: var(--navy); font-size: .9rem; font-weight: 700; flex: none; }
+.sm-step.done .sm-n { background: var(--ok-soft); color: var(--ok); }
+.sm-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.sm-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sm-people { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 6px; }
+.sm-child, .sm-ev { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.sm-child:first-child { border-top: 0; }
+.sm-ev { flex-wrap: wrap; } .sm-ev small { display: block; }
+.sm-note { display: block; margin-top: 4px; color: #7a5300; }
+.sm-pick { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 8px; }
+.sm-mods { margin: 0; padding-left: 18px; } .sm-mods li { margin: 4px 0; }
+.sm-doc h2 { margin-top: 4px; }
+.sm-foot { margin-top: 18px; }
+.smile-page .chk { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; } .sheet .chk { display: flex; gap: 8px; align-items: center; margin: 10px 0; }

@@ -19,13 +19,14 @@
 import { newsletterRoutes, weeklyDrafts, COMMS_ROLES } from './newsletter.js';
 import { sevaRoutes } from './seva.js';
 import { auctionRoutes } from './auction.js';
+import { smileRoutes, tidy as smileTidy } from './smile.js';
 
 const SESSION_DAYS = 30;
 // "Test as" roles (local and test only): see /api/test/as
 const TEST_ROLES = [
   { key: 'guest', label: 'Guest' }, { key: 'seeker', label: 'New seeker' }, { key: 'satsangi', label: 'Satsangi' }, { key: 'initiate', label: 'Initiate' },
   { key: 'tc', label: 'Team Coordinator' }, { key: 'seva', label: 'Seva Coordinator' }, { key: 'host', label: 'Host Admin' }, { key: 'comms', label: 'Comms Admin' },
-  { key: 'social', label: 'Social Admin' }, { key: 'super', label: 'Super Admin' }];
+  { key: 'social', label: 'Social Admin' }, { key: 'smile', label: 'SMiLE Coordinator' }, { key: 'smile_asst', label: 'SMiLE Assistant' }, { key: 'super', label: 'Super Admin' }];
 const TEST_PERSONA_OWNER = 'test-super@example.test';
 const testRolesOn = (env) => env.DEV_LOGIN === 'true' || env.TEST_ROLES === 'on';
 // The center team (Super Admin, admins, hosts, Comms Admins, Seva Coordinators): a session stays open while they use it,
@@ -33,7 +34,8 @@ const testRolesOn = (env) => env.DEV_LOGIN === 'true' || env.TEST_ROLES === 'on'
 const TEAM_IDLE_MS = 4 * 3600000, TEAM_MAX_MS = 7 * 86400000;
 async function isTeam(env, email, role) {
   if ([...STAFF_ROLES, 'comms', 'social'].includes(role)) return true;
-  return !!(await env.DB.prepare('SELECT 1 FROM seva_coordinators WHERE lower(email) = ?1').bind(String(email || '').toLowerCase()).first());
+  const e = String(email || '').toLowerCase();
+  return !!(await env.DB.prepare('SELECT 1 FROM seva_coordinators WHERE lower(email) = ?1 UNION SELECT 1 FROM smile_coordinators WHERE email = ?1').bind(e).first().catch(() => null));
 }
 const MS_ISSUER = 'https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0'; // personal accounts
 const MIN = 60000;
@@ -49,7 +51,10 @@ export default {
     }
   },
   // Cron trigger (Thursdays, see wrangler.toml): next week's newsletter drafts. Email reminders arrive in a later phase.
-  async scheduled(event, env, ctx) { ctx.waitUntil(weeklyDrafts(env, H).catch((e) => console.error('newsletter cron', e && e.stack || e))); }
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(weeklyDrafts(env, H).catch((e) => console.error('newsletter cron', e && e.stack || e)));
+    ctx.waitUntil(smileTidy(env.DB, Date.now()).catch((e) => console.error('smile tidy', e && e.stack || e)));   // v0.32: withdrawals and archiving
+  }
 };
 
 /* ---------------- helpers ---------------- */
@@ -213,8 +218,10 @@ async function meOf(s, u, env) {
   const role = await roleOf(env, s.email);
   let sevaCoord = ADMIN_ROLES.includes(role);
   if (!sevaCoord && s.email) sevaCoord = !!(await env.DB.prepare('SELECT 1 FROM seva_coordinators WHERE email = ?1').bind(String(s.email).toLowerCase()).first().catch(() => null));
+  let smileCoord = ADMIN_ROLES.includes(role);   // v0.32: SMiLE Coordinator (admin.sosmn.org/smile)
+  if (!smileCoord && s.email) smileCoord = !!(await env.DB.prepare('SELECT 1 FROM smile_coordinators WHERE email = ?1').bind(String(s.email).toLowerCase()).first().catch(() => null));
   return { id: s.uid, email: s.email, name: (u && u.name) || s.name, role: role || null, isAdmin: ADMIN_ROLES.includes(role), isStaff: STAFF_ROLES.includes(role), isComms: COMMS_ROLES.includes(role), isSocial: role === 'social',
-    isSevaCoordinator: sevaCoord,
+    isSevaCoordinator: sevaCoord, isSmileCoordinator: smileCoord,
     category: (u && u.category) || 'seeker', blocked: !!(u && u.blocked_at),
     initiateConfirmed: !!(u && u.initiate_confirmed_at), initiateRevoked: !!(u && u.initiate_revoked_at) };
 }
@@ -691,6 +698,8 @@ async function handle(request, env) {
     ];
     if (['host', 'comms', 'social'].includes(r.key)) ops.push(db.prepare("INSERT INTO staff (email, role, added_by, added_at) VALUES (?1, ?3, 'test-as', ?2)").bind(email, t, r.key));
     if (r.key === 'seva') ops.push(db.prepare("INSERT INTO seva_coordinators (email, added_by, added_at) VALUES (?1, 'test-as', ?2)").bind(email, t));
+    ops.push(db.prepare('DELETE FROM smile_coordinators WHERE email = ?1').bind(email));
+    if (r.key === 'smile' || r.key === 'smile_asst') ops.push(db.prepare("INSERT INTO smile_coordinators (email, added_by, added_at, role) VALUES (?1, 'test-as', ?2, ?3)").bind(email, t, r.key === 'smile' ? 'lead' : 'assistant'));
     if (r.key === 'tc') {
       const team = teams.find((x) => x.id === b.team) || teams[0];
       if (!team) throw bad('There are no seva teams yet');
@@ -2012,11 +2021,14 @@ async function handle(request, env) {
   // v0.30: Online Auction (api/src/auction.js)
   const au = await auctionRoutes(request, env, path, url, J, H);
   if (au) return au;
+  // v0.32: SMiLE for Families (api/src/smile.js)
+  const sm = await smileRoutes(request, env, path, url, J, H);
+  if (sm) return sm;
 
   throw new HttpError(404, 'Not found');
 }
 // Helpers shared with api/src/newsletter.js
-const H = { personByEmail, bad, HttpError, body, now, str, requireUser, readSession, roleOf, loadUser, logAdmin, centerDay, centerDayStart, youtubeId };
+const H = { personByEmail, bad, HttpError, body, now, str, requireUser, readSession, roleOf, loadUser, logAdmin, centerDay, centerDayStart, youtubeId, levelsFor, sqlIn };
 
 // For unit tests (tests/unit). Not used by the Worker runtime.
 export { calcJourney, calcStage, calcStatus, validateChallenge, challengeOut, validateEvent, centerDayStart, windowFor, validateLibrary, validateQuiz, checkApproval, libraryOut, TOPICS, bookRef, fromGoogleBooks, fromOpenLibrary };

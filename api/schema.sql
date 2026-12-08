@@ -248,3 +248,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_auction_bidder_no ON auction_bidders(aucti
 
 -- ---------- v0.31: privacy notice agreement (migration 0026) ----------
 -- users.privacy_version INTEGER, users.privacy_ack_at INTEGER: the privacy notice version a person confirmed reading, and when
+
+-- ---------- v0.32: SMiLE for Families (migration 0027) ----------
+-- smile_coordinators, smile_families, smile_guardians, smile_children, smile_consents, smile_registrations, smile_event_children, smile_docs;
+-- events.children_program INTEGER, events.children_groups TEXT. See api/migrations/0027_smile.sql for the columns.

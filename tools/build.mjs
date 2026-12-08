@@ -279,7 +279,7 @@ write(OUT, '_headers', `/news/media/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300
 `);
-write(OUT, 'robots.txt', env.robots ? `User-agent: *\nAllow: /\nDisallow: /checkin/\nSitemap: ${SITE}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n');
+write(OUT, 'robots.txt', env.robots ? `User-agent: *\nAllow: /\nDisallow: /checkin/\nDisallow: /smile/\nSitemap: ${SITE}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n');
 const urls = ['/', '/calendar/', '/newsletter/', '/newsletter/archive/', '/news/', '/about/', '/privacy/', '/whats-new/', ...arts.map((x) => `/news/${x.slug}/`)];
 write(OUT, 'sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>\n`).join('') + '</urlset>\n');
 const info = { version: ver.version, build: ver.build, buildId, label: versionLabel, env: ENV, center: CENTER_ID, commit, builtAt: new Date().toISOString() };

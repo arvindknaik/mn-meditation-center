@@ -302,7 +302,7 @@ test('[admin] v0.31: the menu order for the Super Admin', async () => {
   try {
     await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
     await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn'); await p.waitForSelector('#admNav a', { timeout: 15000 });
-    assert.deepEqual(await p.$$eval('#admNav a', (a) => a.map((x) => x.textContent)), ['Overview', 'Events', 'Visitor log', 'Suggestions', 'People', 'Follow-ups', 'Invite', 'Newsletter', 'News', 'Seva',
+    assert.deepEqual(await p.$$eval('#admNav a', (a) => a.map((x) => x.textContent)), ['Overview', 'Events', 'Visitor log', 'Suggestions', 'People', 'Follow-ups', 'Invite', 'Newsletter', 'News', 'Seva', 'SMiLE',
       'Auction', 'Team', 'Journey', 'Library', 'Quotes & tips', 'Challenges', 'Activity', 'Settings']);
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
@@ -631,4 +631,67 @@ test('[auction] admin sets up and opens an auction; a Satsangi must tick the gui
     await shot(b.p, 'auction-my-bids-phone');
     assert.deepEqual(b.errors, []);
   } catch (e) { await shot(b.p, 'FAILED-auction-bidder').catch(() => {}); throw e; } finally { await b.ctx.close(); }
+});
+
+test('[copilot] v0.32: recent events show "✓ Checked in" for a check-in made by an admin, even when the app opens with an expired events session', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const owner = (await api('POST', '/api/session', null, { provider: 'dev', email: 'owner@example.com', name: 'Arvind Owner' })).token;
+  const t = Date.now(), ev = (await api('POST', '/api/admin/events', owner, { title: 'Satsang just finished (test)', format: 'in_person', access: 'public', kind: 'satsang', startsAt: t - 2 * 3600000, endsAt: t - 600000, timezone: 'America/Chicago' })).event;
+  assert.equal((await api('POST', `/api/admin/events/${ev.id}/checkin?user=${encodeURIComponent('dev:kim@example.com')}`, owner, {})).ok, true);
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await signInCopilot(p, 'kim@example.com');
+    await p.waitForFunction(() => !!localStorage.getItem('meditation-copilot:events-session'), null, { timeout: 15000 });
+    // What used to go wrong: the events session had run out, so the first list was fetched signed out (no check-in marks) and kept
+    await p.goto(SITE + '/privacy/');   // leave the app, so it can't save its session over ours
+    await p.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('meditation-copilot:events-session') || 'null'); if (s) { s.exp = Date.now() - 1000; localStorage.setItem('meditation-copilot:events-session', JSON.stringify(s)); }
+      localStorage.removeItem('meditation-copilot:home-events');
+    });
+    // …and getting a new one takes a moment (Google sign-in on a phone)
+    await p.route('**/api/session', async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue(); });
+    await p.goto(SITE + '/copilot/#home');
+    await p.waitForFunction((title) => [...document.querySelectorAll('#homeEvents .ev-row.past')].some((r) => r.textContent.includes(title) && /Checked in/.test(r.textContent)), ev.title, { timeout: 20000 });
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-copilot-recent-checkin').catch(() => {}); throw e; } finally { await ctx.close(); }
+});
+
+test('[smile] v0.32: a parent sets up the family and registers a child at sosmn.org/smile; the SMiLE Coordinator approves in admin', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const coordTok = (await api('POST', '/api/test/as', null, { role: 'smile' })).token;
+  await api('PATCH', '/api/smile/admin/docs/smile-guidelines', coordTok, { body: 'Made-up approved guidelines.\n\nA parent or guardian stays at the center.', status: 'published' });
+  const y = new Date().getFullYear();
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await p.goto(SITE + '/smile/', { waitUntil: 'networkidle' });
+    assert.equal(await p.$('a[href="/smile/"]'), null, 'not linked from the menu');
+    await p.click('#smSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'ravi@example.com'); await p.click('#tBtn');
+    if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
+    await p.waitForSelector('#fmSave', { timeout: 15000 });
+    await p.fill('#fmRel', 'Father'); await p.fill('#fmEN', 'Aunt Leela'); await p.fill('#fmER', 'Aunt'); await p.fill('#fmEP', '612-555-0199'); await p.click('#fmSave');
+    await p.waitForSelector('#smAdd', { timeout: 15000 }); await p.click('#smAdd');
+    await p.fill('#chF', 'Anaya'); await p.fill('#chL', 'Test'); await p.fill('#chB', `${y - 10}-03`); await p.fill('#chA', 'Cashews'); await p.click('#chOk');
+    await p.waitForFunction(() => /Anaya Test/.test(document.getElementById('smBody').textContent), null, { timeout: 15000 });
+    assert.match(await p.textContent('#smBody'), /Seniors \(9–12\)/);
+    await p.click('a[href="#guidelines"]'); await p.waitForSelector('#gAgree'); assert.equal(await p.isDisabled('#gOk'), true);
+    await p.check('#gAgree'); await p.click('#gOk'); await p.waitForSelector('#smAdd', { timeout: 15000 });
+    for (const id of ['smile-orientation', 'smile-training']) { await p.goto(SITE + '/smile/#training/' + id); await p.waitForSelector('#tDone'); await p.click('#tDone'); await p.waitForSelector('#smAdd', { timeout: 15000 }); }
+    await p.waitForSelector('#smReg'); await p.click('#smReg');
+    await p.waitForFunction(() => /Waiting for approval/.test(document.getElementById('smBody').textContent), null, { timeout: 15000 });
+    await shot(p, 'smile-parent-phone');
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-smile-parent').catch(() => {}); throw e; } finally { await ctx.close(); }
+  const a = await page(DESKTOP);
+  a.p.on('dialog', (d) => d.accept(''));
+  try {
+    await a.p.goto(ADMIN + '/smile/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
+    await a.p.waitForSelector('[data-dec="approved"]', { timeout: 15000 });
+    assert.match(await a.p.textContent('#app'), /Anaya Test[\s\S]*Allergies \/ care needs/);
+    assert.ok(!(await a.p.textContent('#app')).includes('Cashews'), 'allergy details only on the child’s page');
+    await a.p.click('[data-dec="approved"]'); await a.p.waitForFunction(() => /Approved/.test(document.getElementById('app').textContent) && !document.querySelector('[data-dec]'), null, { timeout: 15000 });
+    await a.p.click('text=Anaya Test'); await a.p.waitForFunction(() => /Cashews/.test(document.getElementById('app').textContent), null, { timeout: 15000 });
+    await shot(a.p, 'smile-admin-child-desktop');
+    assert.deepEqual(a.errors, []);
+  } catch (e) { await shot(a.p, 'FAILED-smile-admin').catch(() => {}); throw e; } finally { await a.ctx.close(); }
 });

@@ -440,6 +440,10 @@ test('[checkin] v0.28: walk-ins checked in by the center team with an email, wit
   assert.equal((await c.call('POST', '/api/admin/events/' + recent.id + '/checkin', host, { email: 'walkin.two@example.com', name: 'Walk Two' })).ok, true);
   // Someone already known, found by search, with no RSVP
   assert.equal((await c.call('POST', '/api/admin/events/' + recent.id + '/checkin?user=' + encodeURIComponent('dev:kim@example.com'), owner, {})).ok, true);
+  // v0.32: the person sees "✓ Checked in" for a check-in made by an admin (Copilot's recent events and sosmn.org use this list)
+  const kimT = await c.login('kim@example.com', 'Kim Test');
+  const kl = await c.call('GET', `/api/events?from=${recent.startsAt - 86400000}&to=${Date.now() + 86400000}`, kimT);
+  assert.ok(kl.events.find((e) => e.id === recent.id).myCheckin, 'admin check-in shows for the person');
 });
 
 test('[public] v0.28: public event pages — public programs only, RSVP and check-in with an email, nothing shown back', async () => {
@@ -589,7 +593,7 @@ test('[seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helpe
 
 test('[test-as] v0.27: local and test only; each role is a real test account with that role', async () => {
   const info = await c.call('GET', '/api/test/as'); assert.equal(info.enabled, true);
-  assert.deepEqual(info.roles.map((r) => r.key), ['guest', 'seeker', 'satsangi', 'initiate', 'tc', 'seva', 'host', 'comms', 'social', 'super']);
+  assert.deepEqual(info.roles.map((r) => r.key), ['guest', 'seeker', 'satsangi', 'initiate', 'tc', 'seva', 'host', 'comms', 'social', 'smile', 'smile_asst', 'super']);
   const as = async (role, team) => { const r = await c.call('POST', '/api/test/as', null, { role, team }); assert.ok(r.token, role); return r; };
   const seeker = await as('seeker'), sats = await as('satsangi'), ini = await as('initiate'), tc = await as('tc', 'langar'), seva = await as('seva'), comms = await as('comms'), sup = await as('super');
   assert.equal(seeker.user.category, 'seeker'); assert.equal(sats.user.category, 'friend');
@@ -739,4 +743,72 @@ test('[events] v0.31: every upcoming date of one series (to add the whole series
   const sid = sr.event.seriesId; assert.ok(sid);
   const j = await c.call('GET', `/api/events?series=${sid}&from=${Date.now()}&to=${Date.now() + 400 * 86400000}`, seeker);
   assert.equal(j.events.length, 3); assert.ok(j.events.every((e) => e.seriesId === sid && e.repeats === 'biweekly'));
+});
+
+test('[smile] v0.32: a family registers a child; the SMiLE Coordinator approves once a year; event sign-ups are then automatic; withdrawal needs approval', async () => {
+  const parent = await c.login('sara@example.com', 'Sara Test'), other = await c.login('omar@example.com', 'Omar Test');
+  const coord = (await c.call('POST', '/api/test/as', null, { role: 'smile' })).token;
+  assert.equal((await c.call('GET', '/api/smile/admin/overview', parent)).status, 403, 'coordinators only');
+  let me = await c.call('GET', '/api/smile/me', parent);
+  assert.equal(me.family, null); assert.equal(me.hasPublishedGuidelines, false);
+  // Family, emergency contact, a child, a second guardian
+  assert.equal((await c.call('POST', '/api/smile/family', parent, { relation: 'Mother', emergency: { name: 'Aunt May', relation: 'Aunt', phone: '612-555-0101' } })).status, 201);
+  const y = new Date().getFullYear(), ym = (age) => `${y - age}-01`;
+  assert.match((await c.call('POST', '/api/smile/children', parent, { firstName: 'Old', birthYm: ym(19) })).error, /up to 17/);
+  const kid = (await c.call('POST', '/api/smile/children', parent, { firstName: 'Mira', lastName: 'Test', birthYm: ym(7), allergies: 'Peanuts', careNeeds: 'Inhaler', initiated: false, photoOk: false })).childId;
+  assert.equal((await c.call('POST', '/api/smile/guardians', parent, { email: 'omar@example.com', name: 'Omar Test', relation: 'Uncle' })).status, 201);
+  me = await c.call('GET', '/api/smile/me', other);
+  assert.equal(me.family.id !== undefined, true, 'the guardian sees the family'); assert.equal(me.children[0].group, 'juniors');
+  // Registration needs published guidelines, orientation and this year's training
+  assert.match((await c.call('POST', '/api/smile/register', parent, { childIds: [kid] })).error, /guidelines aren’t published/);
+  const docs = (await c.call('GET', '/api/smile/admin/docs', coord)).docs;
+  assert.equal((await c.call('PATCH', '/api/smile/admin/docs/smile-guidelines', coord, { body: 'Approved guidelines (made up). A parent or guardian stays on site.', status: 'published' })).ok, true);
+  me = await c.call('GET', '/api/smile/me', parent);
+  assert.match((await c.call('POST', '/api/smile/register', parent, { childIds: [kid] })).error, /agree to the guidelines.*orientation.*refresher/);
+  assert.equal((await c.call('POST', '/api/smile/consents', parent, { kind: 'guidelines', agree: true, version: me.guidelines.version })).guidelinesOk, true);
+  for (const d of docs.filter((x) => x.kind !== 'guidelines' && x.status === 'published')) await c.call('POST', '/api/smile/consents', parent, { kind: d.kind, ref: d.id });
+  assert.equal((await c.call('POST', '/api/smile/register', parent, { childIds: [kid] })).ok, true);
+  // The coordinator sees health details only on the child's page (recorded), and approves
+  let ov = await c.call('GET', '/api/smile/admin/overview', coord);
+  const row = ov.children.find((x) => x.id === kid);
+  assert.equal(row.registration.status, 'submitted'); assert.equal(row.hasNeeds, true); assert.equal(row.allergies, undefined); assert.equal(row.family.find((f) => f.role === 'parent').ready, true);
+  const cd = await c.call('GET', '/api/smile/admin/children/' + kid, coord);
+  assert.equal(cd.child.allergies, 'Peanuts'); assert.equal(cd.emergency.phone, '612-555-0101');
+  // An event with a children's program: sign-up refused before approval, automatic after
+  const st = Date.now() + 5 * 86400000;
+  const ev = (await c.call('POST', '/api/admin/events', owner, { title: 'Satsang with SMiLE (test)', format: 'in_person', kind: 'satsang', access: 'public', startsAt: st, endsAt: st + 5400000, timezone: 'America/Chicago' })).event;
+  assert.equal((await c.call('PATCH', `/api/smile/admin/events/${ev.id}`, coord, { childrenProgram: true, groups: ['juniors', 'seniors'] })).ok, true);
+  assert.match((await c.call('PUT', `/api/smile/events/${ev.id}/children`, parent, { childIds: [kid] })).error, /isn’t approved/);
+  assert.match((await c.call('PATCH', `/api/smile/admin/registrations/${row.registration.id}`, coord, { status: 'info_needed' })).error, /note/);
+  assert.equal((await c.call('PATCH', `/api/smile/admin/registrations/${row.registration.id}`, coord, { status: 'approved' })).ok, true);
+  assert.equal((await c.call('PUT', `/api/smile/events/${ev.id}/children`, other, { childIds: [kid] })).ok, true, 'the guardian can sign the child up');
+  assert.deepEqual((await c.call('GET', '/api/smile/me', parent)).events.find((e) => e.id === ev.id).children, [kid]);
+  assert.equal((await c.call('GET', `/api/smile/admin/events/${ev.id}/children`, coord)).children[0].hasNeeds, true);
+  ov = await c.call('GET', '/api/smile/admin/overview', coord);
+  assert.equal(ov.counts.juniors.approved, 1); assert.equal(ov.totals.families, 1);
+  // Withdrawal: the parent asks, the coordinator approves, deleted after 14 days (restorable until then)
+  assert.equal((await c.call('POST', `/api/smile/children/${kid}/withdraw`, parent, { reason: 'Moving to Chicago (made up)' })).ok, true);
+  assert.equal((await c.call('POST', `/api/smile/admin/children/${kid}/withdraw`, coord, { approve: true })).ok, true);
+  const w = (await c.call('GET', '/api/smile/admin/overview', coord)).children.find((x) => x.id === kid);
+  assert.equal(w.status, 'withdrawn'); assert.ok(w.deleteAfter - Date.now() > 13 * 86400000);
+  assert.equal((await c.call('POST', `/api/smile/admin/children/${kid}/restore`, coord)).ok, true);
+  const log = JSON.stringify(await c.call('GET', '/api/admin/log', owner)); assert.ok(log.includes('smile_child_view') && log.includes('smile_registration'));
+});
+
+test('[smile] v0.32: registration opens for the coming year on November 1; SMiLE Coordinators have full control, SMiLE Assistants have limits', async () => {
+  const lead = (await c.call('POST', '/api/test/as', null, { role: 'smile' })).token, asst = (await c.call('POST', '/api/test/as', null, { role: 'smile_asst' })).token;
+  const now = new Date(), mo = Number(now.toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'numeric' })), y = Number(now.toLocaleString('en-US', { timeZone: 'America/Chicago', year: 'numeric' }));
+  assert.equal((await c.call('GET', '/api/smile/me', asst)).year, mo >= 11 ? y + 1 : y);
+  // An Assistant reviews but doesn't publish, appoint or handle withdrawals
+  const ov = await c.call('GET', '/api/smile/admin/overview', asst); assert.equal(ov.isLead, false);
+  assert.equal((await c.call('PATCH', '/api/smile/admin/docs/smile-orientation', asst, { body: 'x' })).status, 403);
+  assert.equal((await c.call('POST', '/api/smile/admin/coordinators', asst, { email: 'helper@example.com', role: 'assistant' })).status, 403);
+  // A Coordinator appoints Assistants (not Coordinators); admins appoint both
+  assert.equal((await c.call('POST', '/api/smile/admin/coordinators', lead, { email: 'helper@example.com', role: 'assistant' })).ok, true);
+  assert.equal((await c.call('POST', '/api/smile/admin/coordinators', lead, { email: 'other.lead@example.com', role: 'lead' })).status, 403);
+  assert.equal((await c.call('POST', '/api/smile/admin/coordinators', owner, { email: 'children.lead@example.com', role: 'lead' })).ok, true);
+  const team = (await c.call('GET', '/api/smile/admin/coordinators', owner)).coordinators;
+  assert.equal(team.find((x) => x.email === 'helper@example.com').role, 'assistant'); assert.equal(team.find((x) => x.email === 'children.lead@example.com').role, 'lead');
+  assert.equal((await c.call('DELETE', '/api/smile/admin/coordinators/children.lead%40example.com', lead)).status, 403);
+  assert.equal((await c.call('DELETE', '/api/smile/admin/coordinators/helper%40example.com', lead)).ok, true);
 });
