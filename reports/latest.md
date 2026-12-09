@@ -1,12 +1,12 @@
 # Test report — v0.35-b0 — ❌ FAILED
 
-Dec 9, 2026, 2:46 AM · commit 87bf178 · suites: unit, api, e2e
+Dec 9, 2026, 2:54 AM · commit e1bebb1 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 33 | 0 | 5 s |
-| api | 34 | 0 | 50 s |
-| e2e | 28 | 1 | 289 s |
+| unit | 33 | 0 | 6 s |
+| api | 34 | 0 | 52 s |
+| e2e | 28 | 1 | 304 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -15,7 +15,7 @@ Dec 9, 2026, 2:46 AM · commit 87bf178 · suites: unit, api, e2e
 | calendar | 1 | 0 |
 | challenges | 13 | 0 |
 | checkin | 2 | 0 |
-| copilot | 1 | 1 |
+| copilot | 2 | 0 |
 | events | 4 | 0 |
 | library | 12 | 0 |
 | newsletter | 3 | 0 |
@@ -29,15 +29,15 @@ Dec 9, 2026, 2:46 AM · commit 87bf178 · suites: unit, api, e2e
 | site | 6 | 0 |
 | smile | 10 | 0 |
 | srm | 7 | 0 |
-| start | 1 | 0 |
+| start | 0 | 1 |
 | test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
 ## Failures
-- **[copilot] an initiate begins the 10,000-hour journey (target year, recommended daily time)** (e2e)
+- **[start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge** (e2e)
 
   ```
-  page.screenshot: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - taking page screenshot[22m&#10;[2m  - waiting for fonts to load...[22m&#10;[2m  - fonts loaded[22m
+  page.reload: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - waiting for navigation until "networkidle"[22m
   ```
 
 <details><summary>All tests</summary>
@@ -112,7 +112,7 @@ Dec 9, 2026, 2:46 AM · commit 87bf178 · suites: unit, api, e2e
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
-- ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
+- ❌ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [srm] admin: local test sign-in, follow-ups and journey (e2e)
 - ✅ [library] Daily Quote: read the quote of the day and it counts toward the challenge (e2e)
 - ✅ [library] books: choose a book, tick chapters, finish it; mark an article as read (e2e)
@@ -120,7 +120,7 @@ Dec 9, 2026, 2:46 AM · commit 87bf178 · suites: unit, api, e2e
 - ✅ [library] admin: Library tab lists books and opens the form (e2e)
 - ✅ [release] What’s new pages open on the site and the admin site (e2e)
 - ✅ [site] calendar: Upcoming (yesterday + 30 days), Recent with Show earlier, Month; home upcoming and recent (e2e)
-- ❌ [copilot] an initiate begins the 10,000-hour journey (target year, recommended daily time) (e2e)
+- ✅ [copilot] an initiate begins the 10,000-hour journey (target year, recommended daily time) (e2e)
 - ✅ [admin] v0.31: the menu order for the Super Admin (e2e)
 - ✅ [admin] visitor log, suggestions and settings tabs (e2e)
 - ✅ [site] after checking in: a private note for the center, and ☆ favourites (e2e)

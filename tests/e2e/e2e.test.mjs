@@ -25,6 +25,9 @@ after(async () => { if (browser) await browser.close(); site && site.close(); ad
 
 async function page(opts, init = {}) {
   const ctx = await browser.newContext(opts);
+  // Keep the tests on this computer: requests to the internet (Google and Microsoft sign-in scripts, fonts, YouTube thumbnails…) are
+  // blocked. On a computer with internet they could keep the page from ever going quiet ("networkidle") and stall a test at random.
+  await ctx.route((u) => !/^(https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/|data:|blob:)/.test(u.href), (r) => r.abort('blockedbyclient'));
   const seed = { 'meditation-copilot:api-override': srv.base, ...init };
   await ctx.addInitScript((s) => { if (!sessionStorage.getItem('seeded')) { for (const k in s) localStorage.setItem(k, JSON.stringify(s[k])); sessionStorage.setItem('seeded', '1'); } }, seed);
   const p = await ctx.newPage(); const errors = [];
