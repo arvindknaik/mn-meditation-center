@@ -1,12 +1,12 @@
-# Test report — v0.33-b1 — ✅ passed
+# Test report — v0.34-b0 — ❌ FAILED
 
-Dec 8, 2026, 8:13 PM · commit 3932b56 · suites: unit, api, e2e
+Dec 8, 2026, 11:12 PM · commit 605ea3f · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 32 | 0 | 7 s |
-| api | 33 | 0 | 47 s |
-| e2e | 27 | 0 | 244 s |
+| unit | 33 | 0 | 8 s |
+| api | 34 | 0 | 64 s |
+| e2e | 27 | 1 | 311 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -27,13 +27,18 @@ Dec 8, 2026, 8:13 PM · commit 3932b56 · suites: unit, api, e2e
 | session | 2 | 0 |
 | seva | 2 | 0 |
 | site | 5 | 0 |
-| smile | 7 | 0 |
+| smile | 10 | 0 |
 | srm | 7 | 0 |
-| start | 1 | 0 |
+| start | 0 | 1 |
 | test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
+## Failures
+- **[start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge** (e2e)
 
+  ```
+  page.waitForSelector: Timeout 15000ms exceeded.&#10;Call log:&#10;[2m  - waiting for locator('#welcome:not([hidden]) [data-test-email]') to be visible[22m
+  ```
 
 <details><summary>All tests</summary>
 
@@ -45,6 +50,7 @@ Dec 8, 2026, 8:13 PM · commit 3932b56 · suites: unit, api, e2e
 - ✅ [auction] v0.31: who can bid is chosen per auction (Initiates, Satsangis, Seekers) (unit)
 - ✅ [smile] program year: the calendar year, or the coming one from November 1 (Minneapolis time) (unit)
 - ✅ [smile] groups from the birth month and year; a coordinator can set one (unit)
+- ✅ [smile] Light Path: about a year a level, older starters in levels 1–8 after 4 months, ready at 75% of the milestones (unit)
 - ✅ [release] local build: pages, settings and version (unit)
 - ✅ [release] test build: pages, settings and version (unit)
 - ✅ [release] prod build: pages, settings and version (unit)
@@ -101,11 +107,12 @@ Dec 8, 2026, 8:13 PM · commit 3932b56 · suites: unit, api, e2e
 - ✅ [smile] v0.32: a family registers a child; the SMiLE Coordinator approves once a year; event sign-ups are then automatic; withdrawal needs approval (api)
 - ✅ [smile] v0.32: registration opens for the coming year on November 1; SMiLE Coordinators have full control, SMiLE Assistants have limits (api)
 - ✅ [smile] v0.33: on the day — Children Team check-in and check-out to a named guardian, notices, teen self check-in, attendance (api)
+- ✅ [smile] v0.34: The Light Path — milestones, starting levels, teachers tick, the ceremony; parents see only a progress bar (api)
 - ✅ [events] v0.33: walk-ins are counted (a check-in also records a Going RSVP, so it is noted at check-in) (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
-- ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
+- ❌ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [srm] admin: local test sign-in, follow-ups and journey (e2e)
 - ✅ [library] Daily Quote: read the quote of the day and it counts toward the challenge (e2e)
 - ✅ [library] books: choose a book, tick chapters, finish it; mark an article as read (e2e)
@@ -128,8 +135,9 @@ Dec 8, 2026, 8:13 PM · commit 3932b56 · suites: unit, api, e2e
 - ✅ [copilot] v0.32: recent events show "✓ Checked in" for a check-in made by an admin, even when the app opens with an expired events session (e2e)
 - ✅ [smile] v0.32: a parent sets up the family and registers a child at sosmn.org/smile; the SMiLE Coordinator approves in admin (e2e)
 - ✅ [smile] v0.33: a teacher checks a child in (with a parent) and out to a named guardian on a phone; the coordinator sees attendance (e2e)
+- ✅ [smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar (e2e)
 - ✅ [admin] v0.33: a person opened from People goes back to People (not Journey) (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (43 files, kept on this computer).
+Screenshots: reports/artifacts/ (46 files, kept on this computer).

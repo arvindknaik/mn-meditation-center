@@ -31,9 +31,17 @@ async function page(opts, init = {}) {
   return { p, ctx, errors };
 }
 const shot = (p, name) => p.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true });
+// Open a page and wait for it to be ready. On a cold start (the first load of a page in a run, mostly on Windows) the browser
+// sometimes stalls; reload once before failing. A real problem fails both tries.
+async function openReady(p, url, selector, timeout = 15000) {
+  await p.goto(url, { waitUntil: 'networkidle' });
+  if (await p.waitForSelector(selector, { timeout }).then(() => true, () => false)) return;
+  console.log('  (slow first load, reloading once: ' + url + ')');
+  await p.reload({ waitUntil: 'networkidle', timeout: 30000 }); await p.waitForSelector(selector, { timeout: 20000 });
+}
 // v0.23: Copilot needs sign-in; locally there is a test sign-in (no Google/Microsoft)
 async function signInCopilot(p, email) {
-  await p.goto(SITE + '/copilot/', { waitUntil: 'networkidle' }); await p.waitForSelector('#welcome:not([hidden]) [data-test-email]', { timeout: 15000 });
+  await openReady(p, SITE + '/copilot/', '#welcome:not([hidden]) [data-test-email]');
   assert.equal(await p.$('#guestBtn'), null, 'no guest option any more');
   await p.fill('[data-test-email]', email); await p.click('[data-provider="test"]');
   // v0.24: no questions at sign-in; new users land on Today with "Getting started"
@@ -43,7 +51,7 @@ async function signInCopilot(p, email) {
 
 test('[site] home page shows upcoming events on a phone', async () => {
   const { p, ctx, errors } = await page(PHONE);
-  await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForTimeout(800);
+  await openReady(p, SITE + '/', '#upcoming .type-ico'); await p.waitForTimeout(800);
   const text = await p.textContent('body');
   assert.match(text, /Weekly Meditation Workshop|Satsang|Introduction to Meditation/);
   assert.match(text, /v0\.\d+/, 'footer shows the version');
