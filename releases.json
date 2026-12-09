@@ -1,6 +1,44 @@
 {
   "releases": [
     {
+      "version": "0.33.0",
+      "date": "2026-12-08",
+      "summary": "",
+      "highlights": [],
+      "items": [
+        {
+          "type": "new",
+          "text": "SMiLE on the day (not linked from the site yet). Children Team members (teachers and helpers, added in SMiLE → Team with their groups) open sosmn.org/smile → Children Team on a phone: today's programs, their groups with allergy and care flags (details on tap, each view recorded), check-in with a warning when no guardian is on site (and the option to check a guardian in at the same time), check-out only to a named parent or guardian, undo, and a list of children still in the room after the program.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "SMiLE → Attendance: each child's sessions and attendance for the year (absences told in advance aren't counted), those below the 70% guide, each program, and children not checked out.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "SMiLE parents can tell the teachers a child is not coming, arriving late or leaving early, and see \"Attended X of Y\" and who picked their child up. Teens aged 16–17 can check themselves in and out with their own sign-in, linked by a parent, once a guardian is at the center.",
+          "audience": "admin"
+        },
+        {
+          "type": "fixed",
+          "text": "Meditation Copilot: \"Reconnect Google\" no longer appears almost every time you open the app. Google's sign-in for saving to Drive lasts about an hour; your sittings stay safe on your device meanwhile, so the app asks only when nothing has been saved for 2 days (the ! on the account button still shows).",
+          "audience": "all"
+        },
+        {
+          "type": "fixed",
+          "text": "a person opened from People now goes back to People (it said Journey).",
+          "audience": "admin"
+        },
+        {
+          "type": "fixed",
+          "text": "Event insight counts walk-ins (people who checked in without an RSVP); before, it always showed 0 because each check-in also records a Going RSVP. \"Said Going\" now counts only people who said Going beforehand. Applies to check-ins from now on.",
+          "audience": "admin"
+        }
+      ]
+    },
+    {
       "version": "0.32.0",
       "date": "2026-12-08",
       "summary": "",
