@@ -1,22 +1,22 @@
-# Test report — v0.32-b1 — ✅ passed
+# Test report — v0.33-b0 — ❌ FAILED
 
-Dec 8, 2026, 2:34 PM · commit ddd6cd9 · suites: unit, api, e2e
+Dec 8, 2026, 7:58 PM · commit cf1cce9 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 32 | 0 | 5 s |
-| api | 31 | 0 | 35 s |
-| e2e | 25 | 0 | 221 s |
+| unit | 32 | 0 | 7 s |
+| api | 33 | 0 | 61 s |
+| e2e | 26 | 1 | 242 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
-| admin | 4 | 0 |
+| admin | 5 | 0 |
 | auction | 8 | 0 |
 | calendar | 1 | 0 |
 | challenges | 13 | 0 |
 | checkin | 2 | 0 |
 | copilot | 2 | 0 |
-| events | 3 | 0 |
+| events | 4 | 0 |
 | library | 12 | 0 |
 | newsletter | 3 | 0 |
 | other | 2 | 0 |
@@ -26,14 +26,19 @@ Dec 8, 2026, 2:34 PM · commit ddd6cd9 · suites: unit, api, e2e
 | release | 6 | 0 |
 | session | 2 | 0 |
 | seva | 2 | 0 |
-| site | 5 | 0 |
-| smile | 5 | 0 |
+| site | 4 | 1 |
+| smile | 7 | 0 |
 | srm | 7 | 0 |
 | start | 1 | 0 |
 | test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
+## Failures
+- **[site] home page shows upcoming events on a phone** (e2e)
 
+  ```
+  page.textContent: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - waiting for locator('body')[22m
+  ```
 
 <details><summary>All tests</summary>
 
@@ -100,7 +105,9 @@ Dec 8, 2026, 2:34 PM · commit ddd6cd9 · suites: unit, api, e2e
 - ✅ [events] v0.31: every upcoming date of one series (to add the whole series to a calendar) (api)
 - ✅ [smile] v0.32: a family registers a child; the SMiLE Coordinator approves once a year; event sign-ups are then automatic; withdrawal needs approval (api)
 - ✅ [smile] v0.32: registration opens for the coming year on November 1; SMiLE Coordinators have full control, SMiLE Assistants have limits (api)
-- ✅ [site] home page shows upcoming events on a phone (e2e)
+- ✅ [smile] v0.33: on the day — Children Team check-in and check-out to a named guardian, notices, teen self check-in, attendance (api)
+- ✅ [events] v0.33: walk-ins are counted (a check-in also records a Going RSVP, so it is noted at check-in) (api)
+- ❌ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
 - ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
@@ -125,7 +132,9 @@ Dec 8, 2026, 2:34 PM · commit ddd6cd9 · suites: unit, api, e2e
 - ✅ [auction] admin sets up and opens an auction; a Satsangi must tick the guidelines before the first bid, then bids on a phone (e2e)
 - ✅ [copilot] v0.32: recent events show "✓ Checked in" for a check-in made by an admin, even when the app opens with an expired events session (e2e)
 - ✅ [smile] v0.32: a parent sets up the family and registers a child at sosmn.org/smile; the SMiLE Coordinator approves in admin (e2e)
+- ✅ [smile] v0.33: a teacher checks a child in (with a parent) and out to a named guardian on a phone; the coordinator sees attendance (e2e)
+- ✅ [admin] v0.33: a person opened from People goes back to People (not Journey) (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (41 files, kept on this computer).
+Screenshots: reports/artifacts/ (43 files, kept on this computer).
