@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.34-b1 | 2026-12-08 | e445dcc | 95/95 | v0.34: SMiLE Light Path — levels and milestones by pillar, starting levels, teachers tick milestones, moving up with the mentor conversation, Diwali ceremony list; parents see a progress bar |
 | v0.33-b1 | 2026-12-08 | 3932b56 | 92/92 | v0.33: SMiLE on the day — Children Team check-in/out to a named guardian, parents' notices, teen self check-in, attendance report; Copilot reconnect, People breadcrumb and walk-in count fixes |
 | v0.32-b1 | 2026-12-08 | ddd6cd9 | 88/88 | Fixed |
 | v0.31-b1 | 2026-12-07 | 756aaca | 82/82 | Privacy notice v2 with "I have read it" check box; auction who-can-bid; admin menu order and role access (incl. Social Admin); Home menu, one-row learn cards, add whole series to calendar, About us reordered; Copilot: My Plan, compact Timer, first name on account; www.sos.org links. |

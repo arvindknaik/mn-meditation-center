@@ -1,12 +1,12 @@
-# Test report — v0.34-b0 — ❌ FAILED
+# Test report — v0.34-b1 — ✅ passed
 
-Dec 8, 2026, 11:12 PM · commit 605ea3f · suites: unit, api, e2e
+Dec 8, 2026, 11:24 PM · commit e445dcc · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 33 | 0 | 8 s |
-| api | 34 | 0 | 64 s |
-| e2e | 27 | 1 | 311 s |
+| unit | 33 | 0 | 6 s |
+| api | 34 | 0 | 55 s |
+| e2e | 28 | 0 | 228 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -29,16 +29,11 @@ Dec 8, 2026, 11:12 PM · commit 605ea3f · suites: unit, api, e2e
 | site | 5 | 0 |
 | smile | 10 | 0 |
 | srm | 7 | 0 |
-| start | 0 | 1 |
+| start | 1 | 0 |
 | test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
-## Failures
-- **[start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge** (e2e)
 
-  ```
-  page.waitForSelector: Timeout 15000ms exceeded.&#10;Call log:&#10;[2m  - waiting for locator('#welcome:not([hidden]) [data-test-email]') to be visible[22m
-  ```
 
 <details><summary>All tests</summary>
 
@@ -112,7 +107,7 @@ Dec 8, 2026, 11:12 PM · commit 605ea3f · suites: unit, api, e2e
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
-- ❌ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
+- ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [srm] admin: local test sign-in, follow-ups and journey (e2e)
 - ✅ [library] Daily Quote: read the quote of the day and it counts toward the challenge (e2e)
 - ✅ [library] books: choose a book, tick chapters, finish it; mark an article as read (e2e)
