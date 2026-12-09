@@ -31,7 +31,13 @@ async function page(opts, init = {}) {
   p.on('pageerror', (e) => errors.push(String(e) + (process.env.E2E_STACK ? e.stack : '')));
   return { p, ctx, errors };
 }
-const shot = (p, name) => p.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true });
+// Screenshots are for the report, not a check: a slow full-page screenshot (seen on Windows) falls back to the visible screen,
+// and if that also times out the test carries on with a note instead of failing.
+async function shot(p, name) {
+  const file = path.join(SHOTS, name + '.png');
+  try { await p.screenshot({ path: file, fullPage: true, timeout: 20000 }); return; } catch (e) { console.log('  (full-page screenshot slow: ' + name + ', taking the visible screen)'); }
+  try { await p.screenshot({ path: file, timeout: 15000 }); } catch (e) { console.log('  (no screenshot: ' + name + ')'); }
+}
 // Open a page and wait for it to be ready. On a cold start (the first load of a page in a run, mostly on Windows) the browser
 // sometimes stalls; reload once before failing. A real problem fails both tries.
 async function openReady(p, url, selector, timeout = 15000) {

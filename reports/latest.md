@@ -1,12 +1,12 @@
 # Test report — v0.35-b0 — ❌ FAILED
 
-Dec 9, 2026, 2:39 AM · commit 95c9646 · suites: unit, api, e2e
+Dec 9, 2026, 2:46 AM · commit 87bf178 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 33 | 0 | 9 s |
-| api | 34 | 0 | 90 s |
-| e2e | 28 | 1 | 259 s |
+| unit | 33 | 0 | 5 s |
+| api | 34 | 0 | 50 s |
+| e2e | 28 | 1 | 289 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
