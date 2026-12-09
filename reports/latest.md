@@ -1,12 +1,12 @@
-# Test report — v0.34-b1 — ✅ passed
+# Test report — v0.35-b0 — ❌ FAILED
 
-Dec 8, 2026, 11:24 PM · commit e445dcc · suites: unit, api, e2e
+Dec 9, 2026, 2:39 AM · commit 95c9646 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 33 | 0 | 6 s |
-| api | 34 | 0 | 55 s |
-| e2e | 28 | 0 | 228 s |
+| unit | 33 | 0 | 9 s |
+| api | 34 | 0 | 90 s |
+| e2e | 28 | 1 | 259 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -15,7 +15,7 @@ Dec 8, 2026, 11:24 PM · commit e445dcc · suites: unit, api, e2e
 | calendar | 1 | 0 |
 | challenges | 13 | 0 |
 | checkin | 2 | 0 |
-| copilot | 2 | 0 |
+| copilot | 1 | 1 |
 | events | 4 | 0 |
 | library | 12 | 0 |
 | newsletter | 3 | 0 |
@@ -26,14 +26,19 @@ Dec 8, 2026, 11:24 PM · commit e445dcc · suites: unit, api, e2e
 | release | 6 | 0 |
 | session | 2 | 0 |
 | seva | 2 | 0 |
-| site | 5 | 0 |
+| site | 6 | 0 |
 | smile | 10 | 0 |
 | srm | 7 | 0 |
 | start | 1 | 0 |
 | test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
+## Failures
+- **[copilot] an initiate begins the 10,000-hour journey (target year, recommended daily time)** (e2e)
 
+  ```
+  page.screenshot: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - taking page screenshot[22m&#10;[2m  - waiting for fonts to load...[22m&#10;[2m  - fonts loaded[22m
+  ```
 
 <details><summary>All tests</summary>
 
@@ -115,7 +120,7 @@ Dec 8, 2026, 11:24 PM · commit e445dcc · suites: unit, api, e2e
 - ✅ [library] admin: Library tab lists books and opens the form (e2e)
 - ✅ [release] What’s new pages open on the site and the admin site (e2e)
 - ✅ [site] calendar: Upcoming (yesterday + 30 days), Recent with Show earlier, Month; home upcoming and recent (e2e)
-- ✅ [copilot] an initiate begins the 10,000-hour journey (target year, recommended daily time) (e2e)
+- ❌ [copilot] an initiate begins the 10,000-hour journey (target year, recommended daily time) (e2e)
 - ✅ [admin] v0.31: the menu order for the Super Admin (e2e)
 - ✅ [admin] visitor log, suggestions and settings tabs (e2e)
 - ✅ [site] after checking in: a private note for the center, and ☆ favourites (e2e)
@@ -131,8 +136,9 @@ Dec 8, 2026, 11:24 PM · commit e445dcc · suites: unit, api, e2e
 - ✅ [smile] v0.32: a parent sets up the family and registers a child at sosmn.org/smile; the SMiLE Coordinator approves in admin (e2e)
 - ✅ [smile] v0.33: a teacher checks a child in (with a parent) and out to a named guardian on a phone; the coordinator sees attendance (e2e)
 - ✅ [smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar (e2e)
+- ✅ [site] v0.35: no Seva tab; sos.org shown as text, not links; the 1-on-1 button; a letter-size flyer is shown whole on Home (e2e)
 - ✅ [admin] v0.33: a person opened from People goes back to People (not Journey) (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (46 files, kept on this computer).
+Screenshots: reports/artifacts/ (48 files, kept on this computer).
