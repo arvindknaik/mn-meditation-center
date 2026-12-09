@@ -1,12 +1,12 @@
-# Test report — v0.33-b0 — ❌ FAILED
+# Test report — v0.33-b1 — ✅ passed
 
-Dec 8, 2026, 7:58 PM · commit cf1cce9 · suites: unit, api, e2e
+Dec 8, 2026, 8:13 PM · commit 3932b56 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
 | unit | 32 | 0 | 7 s |
-| api | 33 | 0 | 61 s |
-| e2e | 26 | 1 | 242 s |
+| api | 33 | 0 | 47 s |
+| e2e | 27 | 0 | 244 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -26,19 +26,14 @@ Dec 8, 2026, 7:58 PM · commit cf1cce9 · suites: unit, api, e2e
 | release | 6 | 0 |
 | session | 2 | 0 |
 | seva | 2 | 0 |
-| site | 4 | 1 |
+| site | 5 | 0 |
 | smile | 7 | 0 |
 | srm | 7 | 0 |
 | start | 1 | 0 |
 | test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
-## Failures
-- **[site] home page shows upcoming events on a phone** (e2e)
 
-  ```
-  page.textContent: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - waiting for locator('body')[22m
-  ```
 
 <details><summary>All tests</summary>
 
@@ -107,7 +102,7 @@ Dec 8, 2026, 7:58 PM · commit cf1cce9 · suites: unit, api, e2e
 - ✅ [smile] v0.32: registration opens for the coming year on November 1; SMiLE Coordinators have full control, SMiLE Assistants have limits (api)
 - ✅ [smile] v0.33: on the day — Children Team check-in and check-out to a named guardian, notices, teen self check-in, attendance (api)
 - ✅ [events] v0.33: walk-ins are counted (a check-in also records a Going RSVP, so it is noted at check-in) (api)
-- ❌ [site] home page shows upcoming events on a phone (e2e)
+- ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
 - ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
