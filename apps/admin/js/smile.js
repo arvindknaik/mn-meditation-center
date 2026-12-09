@@ -2,6 +2,8 @@
  * Pages: #smile (registrations to review, children by group) · #smile/child/<id> (health and care details: each view is recorded)
  *        #smile/events (which programs have a children's session) · #smile/attendance (v0.33: each child against the 70% guide, each program,
  *        children not checked out) · #smile/docs (guidelines, orientation, training) · #smile/team (coordinators, and the Children Team with their groups)
+ *        #smile/path (v0.34, The Light Path: each child's level and progress, who looks ready, moving up) · #smile/path/milestones (levels and
+ *        milestones by pillar) · #smile/path/ceremony (the Diwali ceremony list: awards, passing the light, "ceremony held")
  * Uses the admin site's shared helpers (window.ADMIN_KIT). The server checks everything again.
  */
 (function () {
@@ -16,7 +18,7 @@
   function day(ms) { return ms ? new Date(ms).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric', year: 'numeric' }) : '—'; }
   function when(ms) { return new Date(ms).toLocaleString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
   function nav(cur) {
-    return '<div class="sec-head"><h1>SMiLE for Families</h1></div><div class="seg sm-nav">' + [['', 'Children'], ['events', 'Programs'], ['attendance', 'Attendance'], ['docs', 'Guidelines & training'], ['team', 'Team']].map(function (x) {
+    return '<div class="sec-head"><h1>SMiLE for Families</h1></div><div class="seg sm-nav">' + [['', 'Children'], ['events', 'Programs'], ['attendance', 'Attendance'], ['path', 'Light Path'], ['docs', 'Guidelines & training'], ['team', 'Team']].map(function (x) {
       return '<a href="#smile' + (x[0] ? '/' + x[0] : '') + '" class="' + (cur === x[0] ? 'on' : '') + '">' + x[1] + '</a>';
     }).join('') + '</div>';
   }
@@ -108,7 +110,13 @@
         '<span>Emergency contact</span><span>' + esc(j.emergency.name + (j.emergency.relation ? ' (' + j.emergency.relation + ')' : '')) + ' · ' + esc(j.emergency.phone) + '</span>' +
         '<span>Siblings</span><span>' + (j.siblings.length ? j.siblings.map(function (x) { return '<a href="#smile/child/' + encodeURIComponent(x.id) + '">' + esc(x.name) + '</a> (' + x.age + ')'; }).join(', ') : '—') + '</span>' +
         '<span>Registrations</span><span>' + (j.registrations.map(function (r) { return r.year + ': ' + REG[r.status][0] + (r.note ? ' — ' + esc(r.note) : ''); }).join('<br>') || '—') + '</span></div>' +
-        '<p class="small muted">Private: seen only by SMiLE Coordinators (and, from phase 2, the child’s teachers). This view is recorded in Activity.</p></div>';
+        '<p class="small muted">Private: seen only by SMiLE Coordinators and the child’s teachers. This view is recorded in Activity.</p></div>' +
+        '<div class="card"><h2>The Light Path</h2>' + (j.lightPath ? '<p><b>✦ ' + esc(j.lightPath.name) + '</b> <small class="muted">level ' + j.lightPath.level + ' · ' + esc(j.lightPath.phase) + ' · since ' + day(j.lightPath.since) + ' · ' +
+          j.lightPath.done + ' of ' + j.lightPath.total + ' milestones' + (j.lightPath.ready ? ' · <span class="tag ok">Looks ready</span>' : '') + '</small></p>' : '<p class="muted">Level not set yet.</p>') +
+        (j.moves.length ? '<div class="sm-kv">' + j.moves.map(function (x) {
+          return '<span>' + day(x.doneAt || x.decidedAt) + '</span><span>' + (x.kind === 'start' ? 'Level set: ' + LV(x.to) : LV(x.from) + ' → ' + LV(x.to) + (x.status === 'planned' ? ' <span class="tag warn">at the ceremony</span>' : '')) +
+            (x.mentorNote ? '<br><small>Mentor: ' + esc(x.mentorNote) + '</small>' : '') + (x.reflection ? '<br><small>' + esc(c.firstName) + ': “' + esc(x.reflection) + '”</small>' : '') + '</span>';
+        }).join('') + '</div>' : '') + '<p><a href="#smile/path">Open the Light Path →</a></p></div>';
       $('cG').onchange = function () { S.api('PATCH', '/api/smile/admin/children/' + encodeURIComponent(c.id), { groupOverride: this.value || null }).then(function () { k.toast('Group saved.'); }).catch(function (x) { k.toast(x.message); }); };
     }).catch(K().fail);
   }
@@ -231,9 +239,124 @@
     }).catch(K().fail);
   }
 
+  /* ---------- The Light Path ---------- */
+  var LVN = ['', 'Spark', 'Ember', 'Glow', 'Candle', 'Diya', 'Lamp', 'Lantern', 'Torch', 'Beacon', 'Star', 'Moon', 'Dawn', 'Sun'];
+  function LV(n) { return n ? LVN[n] + ' (' + n + ')' : '—'; }
+  var AWARD = { '': '—', pin: 'Pin', pendant: 'Pendant', card: 'Card' };
+  function pathNav(cur) {
+    return nav('path') + '<div class="seg sm-nav sm-sub">' + [['', 'Children'], ['milestones', 'Levels & milestones'], ['ceremony', 'Diwali ceremony']].map(function (x) {
+      return '<a href="#smile/path' + (x[0] ? '/' + x[0] : '') + '" class="' + (cur === x[0] ? 'on' : '') + '">' + x[1] + '</a>';
+    }).join('') + '</div>';
+  }
+  var pathFilter = { group: '', show: '' };
+  function drawPath(sub) {
+    var k = K(); k.loading();
+    S.api('GET', '/api/smile/admin/path').then(function (j) {
+      if (sub === 'milestones') return drawMilestones(j);
+      if (sub === 'ceremony') return drawCeremony(j);
+      var kids = j.children.filter(function (c) {
+        return (!pathFilter.group || c.group === pathFilter.group) && (!pathFilter.show || (pathFilter.show === 'notset' ? !c.path : pathFilter.show === 'ready' ? c.path && (c.path.ready || c.path.approaching) : true));
+      });
+      var nMs = j.levels.reduce(function (a, L) { return a + L.milestones.length; }, 0);
+      var h = pathNav('') + '<div class="card"><p class="small muted">Thirteen levels from Spark to Sun. Teachers tick milestones on the Children Team screen; you confirm each move up after a short mentor conversation, usually all together at the Diwali ceremony. ' +
+        'Older starters in levels 1–8 can move up after 4 months. No one moves backward. Parents see only the level and a progress bar.</p>' +
+        (j.notSet ? '<p><span class="tag warn">' + j.notSet + ' without a level</span> Set each child’s starting level (the suggestion is from their age).</p>' : '') +
+        (nMs ? '' : '<p><span class="tag warn">No milestones yet</span> <a href="#smile/path/milestones">Add them in Levels & milestones</a>.</p>') + '</div>';
+      h += '<div class="actions-inline"><select class="input input-sm" id="pfG"><option value="">All groups</option>' + GKEYS.map(function (g) { return '<option value="' + g + '"' + (pathFilter.group === g ? ' selected' : '') + '>' + GROUP[g] + '</option>'; }).join('') + '</select>' +
+        '<select class="input input-sm" id="pfS"><option value="">Everyone</option><option value="notset"' + (pathFilter.show === 'notset' ? ' selected' : '') + '>Level not set</option><option value="ready"' + (pathFilter.show === 'ready' ? ' selected' : '') + '>Ready or approaching</option></select></div>';
+      h += '<div class="card tbl-wrap"><table class="tbl"><thead><tr><th>Child</th><th>Level</th><th>Progress</th><th>At level</th><th>Attendance</th><th></th></tr></thead><tbody>' + (kids.map(function (c) {
+        var p = c.path, lvl = j.isLead ? '<select class="input input-sm" data-lvl="' + esc(c.id) + '"><option value="">Set level…</option>' + LVN.slice(1).map(function (n, i) { return '<option value="' + (i + 1) + '"' + (p && p.level === i + 1 ? ' selected' : '') + '>' + (i + 1) + ' ' + n + (!p && c.suggested === i + 1 ? ' (suggested)' : '') + '</option>'; }).join('') + '</select>' : (p ? LV(p.level) : '<span class="muted">Not set</span>');
+        var st = !p ? '' : p.top ? '<span class="tag ok">Sun</span>' : c.planned ? '<span class="tag warn">' + (c.planned.kind === 'ceremony' ? 'On the ceremony list' : 'Planned') + '</span>' : p.ready ? '<span class="tag ok">Looks ready</span>' : p.approaching ? '<span class="tag">Approaching</span>' : '';
+        return '<tr><td><a href="#smile/child/' + encodeURIComponent(c.id) + '">' + esc(c.name) + '</a><br><small class="muted">' + esc((c.age == null ? '' : c.age + ' · ') + (GROUP[c.group] || '')) + (c.approved ? '' : ' · not approved') + '</small></td><td>' + lvl + '</td>' +
+          '<td>' + (p ? (p.total ? p.done + ' / ' + p.total + ' <small class="muted">(' + p.pct + '%)</small>' : '<span class="muted">no milestones</span>') : '') + '</td><td>' + (p ? p.months + ' mo' : '') + '</td><td>' + (c.attendancePct == null ? '—' : c.attendancePct + '%') + '</td>' +
+          '<td>' + st + (j.isLead && p && !p.top && !c.planned ? ' <button class="linkbtn small" type="button" data-move="' + esc(c.id) + '">Move up…</button>' : '') + '</td></tr>';
+      }).join('') || '<tr><td colspan="6" class="muted">No children.</td></tr>') + '</tbody></table></div>';
+      h += '<h2>Children by level</h2><div class="card tbl-wrap"><table class="tbl"><thead><tr><th>Level</th>' + GKEYS.map(function (g) { return '<th>' + GROUP[g] + '</th>'; }).join('') + '<th>All</th></tr></thead><tbody>' + j.byLevel.map(function (r) {
+        var all = GKEYS.reduce(function (a, g) { return a + r[g]; }, 0); return '<tr><td>' + r.n + ' ' + esc(r.name) + '</td>' + GKEYS.map(function (g) { return '<td>' + (r[g] || '') + '</td>'; }).join('') + '<td>' + (all || '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+      k.app.innerHTML = h;
+      $('pfG').onchange = function () { pathFilter.group = this.value; drawPath(''); }; $('pfS').onchange = function () { pathFilter.show = this.value; drawPath(''); };
+      k.app.querySelectorAll('[data-lvl]').forEach(function (x) {
+        x.onchange = function () { if (!x.value) return; S.api('PUT', '/api/smile/admin/children/' + encodeURIComponent(x.dataset.lvl) + '/level', { level: Number(x.value) }).then(function () { k.toast('Level set: ' + LVN[x.value] + '.'); drawPath(''); }).catch(function (e) { k.toast(e.message); }); };
+      });
+      k.app.querySelectorAll('[data-move]').forEach(function (b) { b.onclick = function () { moveSheet(j.children.filter(function (c) { return c.id === b.dataset.move; })[0]); }; });
+    }).catch(K().fail);
+  }
+  function moveSheet(c) {
+    var k = K(), p = c.path, first = c.name.split(' ')[0];
+    var b = k.sheet('<h2 class="sheet-title">' + esc(c.name) + ': ' + esc(LVN[p.level]) + ' → ' + esc(LVN[p.level + 1]) + '</h2>' +
+      '<p class="small muted">' + p.months + ' months at ' + esc(LVN[p.level]) + ' · ' + (p.total ? p.done + ' of ' + p.total + ' milestones' : 'no milestones written') + (c.attendancePct == null ? '' : ' · attendance ' + c.attendancePct + '%') + '. No tests: moving up follows a short mentor conversation and the child’s own reflection.</p>' +
+      '<label class="field" for="mvN">Mentor conversation (notes)</label><textarea class="input" id="mvN" rows="3" maxlength="1000"></textarea>' +
+      '<label class="field" for="mvR">' + esc(first) + '’s own reflection</label><textarea class="input" id="mvR" rows="2" maxlength="1000"></textarea>' +
+      '<label class="field" for="mvA">Award</label><select class="input" id="mvA"><option value="">Choose later</option><option value="pin">Pin</option><option value="pendant">Pendant</option><option value="card">Card</option></select>' +
+      '<label class="field">When</label><label class="chk"><input type="radio" name="mvW" value="ceremony" checked> At the Diwali ceremony, with everyone</label>' +
+      (p.canMoveNow ? '<label class="chk"><input type="radio" name="mvW" value="now"> Now (an older starter, ' + p.months + ' months at this level)</label>' : '') +
+      '<div class="actions"><button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn btn-primary" type="button" id="mvOk">Confirm</button></div>');
+    b.querySelector('#mvOk').onclick = function () {
+      var w = b.querySelector('[name="mvW"]:checked').value;
+      S.api('POST', '/api/smile/admin/children/' + encodeURIComponent(c.id) + '/move', { when: w, mentorNote: b.querySelector('#mvN').value, reflection: b.querySelector('#mvR').value, award: b.querySelector('#mvA').value })
+        .then(function () { k.closeSheet(); k.toast(w === 'now' ? first + ' is now ' + LVN[p.level + 1] + '.' : first + ' is on the ceremony list.'); drawPath(''); }).catch(function (e) { k.toast(e.message); });
+    };
+  }
+  function drawMilestones(j) {
+    var k = K(), PN = {}; j.pillars.forEach(function (p) { PN[p.key] = p.name; });
+    var h = pathNav('milestones') + '<div class="card"><p class="small muted">Write the milestones for each level under the four pillars: <b>Spirit</b> (meditation and prayer), <b>Self</b> (personal growth), <b>Values</b> (non-violence, truthfulness, humility, purity, selfless service) and <b>Seva</b>. ' +
+      'Teachers tick them on the Children Team screen. A child looks ready to move up after about a year at the level and 75% of its milestones. Meditation times are still to be set by the children’s program guidance.</p></div>';
+    h += j.levels.map(function (L) {
+      return '<details class="card sm-lvl"' + (L.milestones.length ? '' : '') + '><summary><b>' + L.n + ' · ' + esc(L.name) + '</b> <small class="muted">' + esc(L.phase) + ' · ideal age ' + L.idealAge + ' · ' + L.milestones.length + ' milestones</small></summary>' +
+        (j.isLead ? '<div class="actions-inline"><input class="input input-sm" data-lname="' + L.n + '" value="' + esc(L.name) + '" maxlength="40" style="width:140px"><input class="input input-sm" data-ldesc="' + L.n + '" value="' + esc(L.description) + '" maxlength="2000" placeholder="Short description (optional)" style="flex:1;min-width:200px"><button class="btn btn-ghost btn-sm" type="button" data-lsave="' + L.n + '">Save</button></div>' : (L.description ? '<p>' + esc(L.description) + '</p>' : '')) +
+        j.pillars.map(function (pl) {
+          var list = L.milestones.filter(function (x) { return x.pillar === pl.key; });
+          return '<h3 class="sm-pillar">' + esc(pl.name) + '</h3>' + (list.length ? '<ul class="sm-mlist">' + list.map(function (x) {
+            return '<li>' + (j.isLead ? '<input class="input input-sm" data-mtext="' + esc(x.id) + '" value="' + esc(x.text) + '" maxlength="300"> <button class="linkbtn small" type="button" data-mrm="' + esc(x.id) + '">Remove</button>' : esc(x.text)) + '</li>';
+          }).join('') + '</ul>' : '<p class="small muted">None yet.</p>') +
+            (j.isLead ? '<div class="actions-inline"><input class="input input-sm" data-mnew="' + L.n + '|' + pl.key + '" placeholder="Add a ' + esc(pl.name) + ' milestone for ' + esc(L.name) + '" maxlength="300" style="flex:1;min-width:220px"><button class="btn btn-soft btn-sm" type="button" data-madd="' + L.n + '|' + pl.key + '">Add</button></div>' : '');
+        }).join('') + '</details>';
+    }).join('');
+    k.app.innerHTML = h;
+    var open = sessionStorage.getItem('smLvlOpen'); if (open) { var d = k.app.querySelectorAll('.sm-lvl')[Number(open) - 1]; if (d) d.open = true; }
+    k.app.querySelectorAll('.sm-lvl').forEach(function (d, i) { d.ontoggle = function () { if (d.open) try { sessionStorage.setItem('smLvlOpen', String(i + 1)); } catch (e) {} }; });
+    function again(msg) { return function () { k.toast(msg); drawPath('milestones'); }; }
+    function err(e) { k.toast(e.message); }
+    k.app.querySelectorAll('[data-lsave]').forEach(function (b) { var n = b.dataset.lsave; b.onclick = function () { S.api('PATCH', '/api/smile/admin/path/levels/' + n, { name: k.app.querySelector('[data-lname="' + n + '"]').value, description: k.app.querySelector('[data-ldesc="' + n + '"]').value }).then(again('Level saved.')).catch(err); }; });
+    k.app.querySelectorAll('[data-madd]').forEach(function (b) {
+      var x = b.dataset.madd.split('|'), inp = k.app.querySelector('[data-mnew="' + b.dataset.madd + '"]');
+      var add = function () { if (!inp.value.trim()) return; S.api('POST', '/api/smile/admin/path/milestones', { level: Number(x[0]), pillar: x[1], text: inp.value }).then(again('Milestone added.')).catch(err); };
+      b.onclick = add; inp.onkeydown = function (ev) { if (ev.key === 'Enter') add(); };
+    });
+    k.app.querySelectorAll('[data-mtext]').forEach(function (inp) { inp.onchange = function () { S.api('PATCH', '/api/smile/admin/path/milestones/' + encodeURIComponent(inp.dataset.mtext), { text: inp.value }).then(function () { k.toast('Saved.'); }).catch(err); }; });
+    k.app.querySelectorAll('[data-mrm]').forEach(function (b) { b.onclick = function () { if (window.confirm('Remove this milestone? Ticks already given stay in the history.')) S.api('DELETE', '/api/smile/admin/path/milestones/' + encodeURIComponent(b.dataset.mrm)).then(again('Removed.')).catch(err); }; });
+  }
+  function drawCeremony(j) {
+    var k = K(), list = j.ceremony, illum = j.children.filter(function (c) { return c.path && c.path.level >= 9; });
+    var h = pathNav('ceremony') + '<div class="card"><p class="small muted">Everyone moves up together at the yearly Diwali “Festival of Lights” ceremony. Each child receives a pin, pendant or card showing their light. ' +
+      'Illuminate youth (levels 9–13) pin Kindle children (levels 1–4): “passing the light”. Celebrations are together, not in rank order.</p></div>';
+    h += '<div class="card tbl-wrap"><table class="tbl"><thead><tr><th>Child</th><th>Moving up</th><th>Award</th><th>Passing the light</th><th></th></tr></thead><tbody>' + (list.map(function (x) {
+      return '<tr><td><a href="#smile/child/' + encodeURIComponent(x.childId) + '">' + esc(x.name) + '</a><br><small class="muted">' + esc(GROUP[x.group] || '') + '</small></td><td>' + esc(LVN[x.from]) + ' → <b>' + esc(LVN[x.to]) + '</b></td>' +
+        '<td>' + (j.isLead ? '<select class="input input-sm" data-aw="' + esc(x.id) + '">' + Object.keys(AWARD).map(function (a) { return '<option value="' + a + '"' + (x.award === a ? ' selected' : '') + '>' + AWARD[a] + '</option>'; }).join('') + '</select>' : AWARD[x.award]) + '</td>' +
+        '<td>' + (x.to <= 4 ? (j.isLead ? '<select class="input input-sm" data-pin="' + esc(x.id) + '"><option value="">—</option>' + illum.map(function (c) { return '<option value="' + esc(c.id) + '"' + (x.pinnedBy === c.id ? ' selected' : '') + '>' + esc(c.name) + ' (' + esc(LVN[c.path.level]) + ')</option>'; }).join('') + '</select>' : esc(x.pinnedByName || '—')) : '<span class="muted">—</span>') + '</td>' +
+        '<td>' + (j.isLead ? '<button class="linkbtn small" type="button" data-rmv="' + esc(x.id) + '">Take off the list</button>' : '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="5" class="muted">No one yet. Choose “Move up…” for a child on the Children page.</td></tr>') + '</tbody></table></div>';
+    if (list.length) {
+      var awards = { pin: 0, pendant: 0, card: 0 }; list.forEach(function (x) { if (awards[x.award] != null) awards[x.award]++; });
+      h += '<p class="small">To prepare: ' + awards.pin + ' pins, ' + awards.pendant + ' pendants, ' + awards.card + ' cards' + (list.some(function (x) { return !x.award; }) ? ' · <span class="tag warn">' + list.filter(function (x) { return !x.award; }).length + ' not chosen</span>' : '') + '.</p>' +
+        '<div class="actions-inline"><button class="btn btn-ghost btn-sm" type="button" id="cerPrint">Print the list</button>' + (j.isLead ? '<button class="btn btn-primary btn-sm" type="button" id="cerHeld">Ceremony held: move everyone up</button>' : '') + '</div>';
+    }
+    k.app.innerHTML = h;
+    function err(e) { k.toast(e.message); }
+    k.app.querySelectorAll('[data-aw]').forEach(function (x) { x.onchange = function () { S.api('PATCH', '/api/smile/admin/moves/' + encodeURIComponent(x.dataset.aw), { award: x.value }).then(function () { k.toast('Saved.'); }).catch(err); }; });
+    k.app.querySelectorAll('[data-pin]').forEach(function (x) { x.onchange = function () { S.api('PATCH', '/api/smile/admin/moves/' + encodeURIComponent(x.dataset.pin), { pinnedBy: x.value || null }).then(function () { k.toast('Saved.'); }).catch(err); }; });
+    k.app.querySelectorAll('[data-rmv]').forEach(function (b) { b.onclick = function () { S.api('DELETE', '/api/smile/admin/moves/' + encodeURIComponent(b.dataset.rmv)).then(function () { k.toast('Taken off the list.'); drawPath('ceremony'); }).catch(err); }; });
+    if ($('cerPrint')) $('cerPrint').onclick = function () { window.print(); };
+    if ($('cerHeld')) $('cerHeld').onclick = function () {
+      if (!window.confirm('Move all ' + list.length + ' children on the list up one level now?')) return;
+      S.api('POST', '/api/smile/admin/ceremony').then(function (r) { k.toast(r.moved + ' children moved up. Happy Diwali! 🪔'); drawPath('ceremony'); }).catch(err);
+    };
+  }
+
   window.ADMIN_SMILE = {
     draw: function (sub, id) {
-      if (sub === 'child' && id) drawChild(id); else if (sub === 'events') drawEvents(); else if (sub === 'attendance') drawAttendance(); else if (sub === 'docs') drawDocs(); else if (sub === 'team') drawTeam(); else drawHome();
+      if (sub === 'child' && id) drawChild(id); else if (sub === 'events') drawEvents(); else if (sub === 'attendance') drawAttendance(); else if (sub === 'path') drawPath(id || ''); else if (sub === 'docs') drawDocs(); else if (sub === 'team') drawTeam(); else drawHome();
     }
   };
 })();

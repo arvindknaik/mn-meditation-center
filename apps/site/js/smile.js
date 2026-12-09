@@ -28,6 +28,13 @@
   }
   function attText(a) { return a && a.held ? 'Attended ' + a.present + ' of ' + a.held + (a.excused ? ' (' + a.excused + ' excused)' : '') : ''; }
   var NOTICE = { absent: 'Not coming', late: 'Arriving late', early: 'Leaving early' };
+  var LEVELS = ['', 'Spark', 'Ember', 'Glow', 'Candle', 'Diya', 'Lamp', 'Lantern', 'Torch', 'Beacon', 'Star', 'Moon', 'Dawn', 'Sun'];
+  // The Light Path for parents: the level and a progress bar toward the next one (v0.34)
+  function lightBar(lp) {
+    if (!lp) return '';
+    var lab = lp.next ? esc(lp.name) + ' · on the way to ' + esc(lp.next) : esc(lp.name) + ' · the last level';
+    return '<div class="sm-light" title="The Light Path"><span class="sm-light-lab">✦ ' + lab + '</span><span class="sm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + lp.pct + '" aria-label="Progress toward the next level"><i style="width:' + Math.max(3, lp.pct) + '%"></i></span></div>';
+  }
   function adminSite() { var h = location.hostname; if (h === 'localhost' || h === '127.0.0.1') return location.protocol + '//' + h + ':8001'; if (/^test\./.test(h)) return 'https://test-admin.' + h.slice(5); return 'https://admin.' + h.replace(/^www\./, ''); }
 
   /* ---------- My family (steps) ---------- */
@@ -56,7 +63,7 @@
       var r = c.registration, st = c.status === 'withdraw_requested' ? '<span class="tag warn">Withdrawal requested</span>' : c.status === 'withdrawn' ? '<span class="tag">Withdrawn</span>' : r ? '<span class="tag ' + REG[r.status][1] + '">' + REG[r.status][0] + '</span>' : '<span class="tag">Not registered for ' + me.year + '</span>';
       var teen = c.status === 'active' && c.group === 'senior_teens' ? '<br><small class="muted">Self check-in: ' + (c.teenEmail ? esc(c.teenEmail) + (c.teenLinked ? ' ✓' : ' (when they sign in)') : 'not set up') + '</small> <button class="linkbtn small" type="button" data-teen="' + esc(c.id) + '">' + (c.teenEmail ? 'Change' : 'Set up') + '</button>' : '';
       return '<div class="sm-child"><div><b>' + esc(c.firstName + ' ' + c.lastName) + '</b> <small class="muted">' + esc(c.age + ' · ' + (GROUP[c.group] || '')) + '</small><br>' + st +
-        (attText(c.attendance) ? ' <small class="muted">' + attText(c.attendance) + '</small>' : '') + teen +
+        (attText(c.attendance) ? ' <small class="muted">' + attText(c.attendance) + '</small>' : '') + teen + lightBar(c.lightPath) +
         (r && r.note && r.status !== 'approved' ? '<small class="sm-note">' + esc(r.note) + '</small>' : '') + '</div>' +
         (c.status === 'active' ? '<button class="btn btn-ghost btn-sm" type="button" data-edit="' + esc(c.id) + '">Edit</button>' : c.status === 'withdraw_requested' ? '<button class="btn btn-ghost btn-sm" type="button" data-unw="' + esc(c.id) + '">Cancel request</button>' : '') + '</div>';
     }).join('') : '<p class="muted">No children added yet.</p>') + '<div class="sm-row"><button class="btn btn-soft btn-sm" type="button" id="smAdd">Add a child</button></div>');
@@ -200,7 +207,8 @@
           c.in ? '<button class="btn btn-ghost btn-sm" type="button" data-out="' + esc(c.id) + '">Check out</button><button class="linkbtn small" type="button" data-undo="' + esc(c.id) + '|in">Undo</button>' :
           c.notice === 'absent' ? '<button class="btn btn-ghost btn-sm" type="button" data-in="' + esc(c.id) + '">Came anyway</button>' : '<button class="btn btn-primary btn-sm" type="button" data-in="' + esc(c.id) + '">Check in</button>';
         return '<div class="sm-kid' + (c.in && !c.out ? ' here' : '') + (c.out ? ' gone' : '') + '"><div><b>' + esc(c.name) + '</b> <small class="muted">' + esc(c.age + ' · ' + GROUP[c.group].replace(/ \(.*/, '')) + '</small>' +
-          ' <button class="linkbtn small" type="button" data-info="' + esc(c.id) + '">Details</button><br>' + flags + (state ? '<small>' + state + '</small><br>' : '') + guard + '</div><div class="sm-kbtn">' + btns + '</div></div>';
+          ' <button class="linkbtn small" type="button" data-info="' + esc(c.id) + '">Details</button>' +
+          (c.level ? ' <button class="linkbtn small" type="button" data-path="' + esc(c.id) + '">✦ ' + LEVELS[c.level] + '</button>' : '') + '<br>' + flags + (state ? '<small>' + state + '</small><br>' : '') + guard + '</div><div class="sm-kbtn">' + btns + '</div></div>';
       }
       var byGroup = e.groups.map(function (gk) {
         var list = kids.filter(function (c) { return c.group === gk; });
@@ -233,6 +241,7 @@
       box.querySelectorAll('[data-out]').forEach(function (b) { b.onclick = function () { checkOut(kid(b.dataset.out)); }; });
       box.querySelectorAll('[data-undo]').forEach(function (b) { b.onclick = function () { var x = b.dataset.undo.split('|'); act('undo', { childId: x[0], what: x[1] }, 'Undone.'); }; });
       box.querySelectorAll('[data-info]').forEach(function (b) { b.onclick = function () { childInfo(b.dataset.info); }; });
+      box.querySelectorAll('[data-path]').forEach(function (b) { b.onclick = function () { pathSheet(b.dataset.path); }; });
       function find() {
         var q = $('tmQ').value.trim(); if (q.length < 2) return;
         S.api('GET', '/api/smile/team/search?q=' + encodeURIComponent(q)).then(function (r) {
@@ -246,6 +255,27 @@
     }).catch(fail);
   }
   // A child's details for the teachers (each view is recorded)
+  // The Light Path for one child: tick the milestones they've shown at their level (any Children Team member)
+  function pathSheet(cid) {
+    S.api('GET', '/api/smile/team/children/' + encodeURIComponent(cid) + '/path').then(function (j) {
+      var p = j.path;
+      if (!p) { toast('The SMiLE Coordinator hasn’t set ' + j.child.name + '’s level yet.'); return; }
+      var b = sheet('<h2 class="sheet-title">' + esc(j.child.name) + '</h2><p class="small muted">✦ ' + esc(p.name) + (p.next ? ' · on the way to ' + esc(p.next) : '') + ' · <span id="pmCount">' + p.done + ' of ' + p.total + '</span> milestones</p>' +
+        (j.milestones.length ? j.pillars.map(function (pl) {
+          var list = j.milestones.filter(function (x) { return x.pillar === pl.key; }); if (!list.length) return '';
+          return '<h3 class="sm-pillar">' + esc(pl.name) + '</h3>' + list.map(function (x) {
+            return '<label class="chk sm-ms"><input type="checkbox" data-ms="' + esc(x.id) + '"' + (x.done ? ' checked' : '') + '> <span>' + esc(x.text) + (x.done && x.by ? ' <small class="muted">· ' + esc(x.by) + '</small>' : '') + '</span></label>';
+          }).join('');
+        }).join('') : '<p class="muted">No milestones written for ' + esc(p.name) + ' yet. The SMiLE Coordinator adds them.</p>') +
+        '<p class="small muted">Tick what ' + esc(j.child.name.split(' ')[0]) + ' has shown. The SMiLE Coordinator confirms moving up, after a short talk with the child.</p><div class="actions"><button class="btn btn-primary" type="button" data-close>Done</button></div>');
+      b.querySelectorAll('[data-ms]').forEach(function (x) {
+        x.onchange = function () {
+          S.api('PUT', '/api/smile/team/children/' + encodeURIComponent(cid) + '/milestones/' + encodeURIComponent(x.dataset.ms), { done: x.checked })
+            .then(function (r) { if (r.path && $('pmCount')) $('pmCount').textContent = r.path.done + ' of ' + r.path.total; }).catch(function (e) { x.checked = !x.checked; toast(e.message); });
+        };
+      });
+    }).catch(function (x) { toast(x.message); });
+  }
   function childInfo(cid) {
     S.api('GET', '/api/smile/team/children/' + encodeURIComponent(cid)).then(function (j) {
       var c = j.child, em = j.emergency;

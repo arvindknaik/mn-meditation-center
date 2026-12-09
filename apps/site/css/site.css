@@ -519,3 +519,11 @@ html.mc-desktop .recent-grid { grid-template-columns: 1fr 1fr; }
 .sm-alert { border-left: 4px solid #c33; }
 .sm-pickup { display: grid; gap: 8px; } .sm-pickup .btn { justify-content: flex-start; text-align: left; }
 .sm-dl dt { font-weight: 600; margin-top: 8px; } .sm-dl dd { margin: 2px 0 0; }
+/* SMiLE v0.34: The Light Path */
+.sm-light { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 2px; max-width: 320px; }
+.sm-light-lab { font-size: .85rem; color: var(--navy); font-weight: 600; }
+.sm-bar { display: block; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.sm-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #f3c14b, #e8892b); }
+.sm-pillar { font-size: 1rem; margin: 14px 0 4px; }
+.sm-ms { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; }
+.sm-ms input { margin-top: 3px; flex: none; }

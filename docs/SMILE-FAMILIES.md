@@ -1,7 +1,7 @@
 # SMiLE for Families — children and family program support
 
 **School for Meditation & Life Skills Education (SMiLE) for Families** *(working name, subject to review)*
-Science of Spirituality Minneapolis Meditation Center · sosmn.org, admin.sosmn.org, Meditation Copilot · drafted Dec 8, 2026 · **phase 1 built in v0.32, phase 2 (on the day) in v0.33** · owner: Arvind
+Science of Spirituality Minneapolis Meditation Center · sosmn.org, admin.sosmn.org, Meditation Copilot · drafted Dec 8, 2026 · **phase 1 built in v0.32, phase 2 (on the day) in v0.33, phase 3 (The Light Path) in v0.34** · owner: Arvind
 
 Supporting families who come to the center with children: registering children, keeping them safe, tracking attendance and growth (The Light Path), and giving teachers what they need. **The program is always free: no fees are asked for or accepted.**
 
@@ -88,7 +88,7 @@ Child health and care details are visible **only** to the Children Coordinator a
 - **Parents' notices:** for each program, "Not coming", "Arriving late" or "Leaving early", with a note. "Not coming" takes the child off the list and is excused.
 - **Attendance:** for each child in the program year, the sessions held for their group since they were approved, minus absences told in advance; and how many they came to. Parents see "Attended 18 of 24 (2 excused)". The coordinator's **Attendance** page lists each child, those below 70% (with at least 3 sessions), and each program (signed up, came, not checked out). *The 70% is a guide for a kind conversation with the parents (2023 Code); nothing happens automatically.*
 
-## 6. The Light Path (phase 3)
+## 6. The Light Path (phase 3, built in v0.34)
 
 Thirteen levels from **Spark to Sun**, in three phases: **Kindle** (levels 1–4, receiving the light), **Shine** (5–8, keeping it steady) and **Illuminate** (9–13, lighting others). Progress is measured across four pillars: **Spirit** (meditation and prayer), **Self** (personal growth), **Values** (non-violence, truthfulness, humility, purity, selfless service) and **Seva**.
 
@@ -99,7 +99,16 @@ Thirteen levels from **Spark to Sun**, in three phases: **Kindle** (levels 1–4
 | Illuminate | Beacon (13), Star (14), Moon (15), Dawn (16), Sun (17: capstone, then a youth or adult sevadar role) |
 
 - **Pacing:** about one level a year. Older starters can move up in levels 1–8 after at least 4 months once they show the milestones. Levels 9–13 take a full year each. **No one moves backward.** No tests: moving up follows a short mentor conversation and the child's own reflection.
-- **In the app:** teachers tick milestones by pillar. The system lists children "approaching the next level" from attendance and milestones, and the coordinator confirms each move.
+- **In the app (v0.34):**
+  - **Milestones:** written by the SMiLE Coordinator for each level under the four pillars (admin → SMiLE → Light Path → Levels & milestones). Level names and a short description can be edited too. *Ashwini fills these in;* none are preloaded.
+  - **Starting level:** the SMiLE Coordinator sets each child's level (a suggestion from age is shown). Until it's set, the child has no Light Path.
+  - **Teachers:** any Children Team member ticks milestones for children in their groups (the ✦ level button on the Children Team screen). Coordinators and Assistants can too.
+  - **Looks ready:** about a year at the level (10 months, Diwali to Diwali) and 75% of the level's milestones; older starters in levels 1–8 (older than the level's ideal age) after 4 months. "Approaching" from 50% or two months before. Attendance is shown alongside.
+  - **Moving up:** the SMiLE Coordinator records the mentor conversation and the child's reflection, chooses an award (pin, pendant or card) and confirms: at the Diwali ceremony (the usual way) or now (older starters in levels 1–8 only). One level at a time; no one moves backward; a new level starts with no milestones ticked.
+  - **Diwali ceremony list:** who is moving up, awards to prepare, and "passing the light" (an Illuminate child, levels 9–13, pins a child moving within Kindle, levels 1–4). Printable. "Ceremony held" moves everyone on the list up together.
+  - **Parents:** see only the level and a progress bar toward the next level (not the milestones).
+  - **Reports:** children by level and group; each child's history (levels set, moves, mentor notes) on their page.
+  - SMiLE Assistants can see the Light Path but not edit milestones, set levels or move children up.
 - **Recognition:** everyone moves up together at the yearly Diwali "Festival of Lights" ceremony. Each child receives a pin, pendant or card showing their light, and keeps one Light Journal from Spark to Sun. Illuminate youth pin Kindle children ("passing the light"). Celebrations are together, not in rank order.
 - Meditation times in the milestones are placeholders, to be set by the children's program guidance.
 - Teens 15+: Illuminate milestones lean on seva and mentoring, which fits school pressure, and can lead into the Seva Portal.
@@ -201,8 +210,14 @@ A library of lesson plans and teaching materials, organized by group (Juniors, S
 - admin → SMiLE: **Attendance** page; **Team** page now also manages the Children Team and their groups. "Test as" has a Children Team role.
 - Getting started: Ashwini adds teachers and helpers in admin → SMiLE → Team → Children Team (their sign-in email and groups). They don't need Cloudflare Access.
 
+### Built (v0.34) — phase 3, The Light Path
+- Server: `api/src/smile.js` (`pathPace`, Light Path routes), migration `0031_smile_light_path.sql` (`smile_levels` seeded Spark to Sun, `smile_milestones`, `smile_child_milestones`, `smile_level_moves`; `level`, `level_since` on `smile_children`).
+- sosmn.org/smile: the ✦ level button and milestone sheet on the Children Team screen; parents' progress bar.
+- admin → SMiLE → **Light Path**: Children (levels, progress, ready, move up), Levels & milestones, Diwali ceremony.
+- Getting started: Ashwini writes the milestones and sets each child's starting level before Feb 1.
+- Not yet: a link from Illuminate seva milestones into the Seva Portal.
+
 ### Next phases
-- **Phase 3 — The Light Path:** milestones by pillar, approaching-next-level list, Diwali ceremony list, parents see their child's level.
 - **Phase 4 — Teachers' portal and Teaching Hub (smile.sosmn.org):** lesson plans by group (and adult sessions for speakers), teachers' view of their group.
 
 ### Getting started (after the v0.32 release)

@@ -74,3 +74,22 @@ test('[smile] groups from the birth month and year; a coordinator can set one', 
   assert.equal(groupFor('2017-01', t), 'seniors'); assert.equal(groupFor('2013-06', t), 'teens'); assert.equal(groupFor('2010-01', t), 'senior_teens');
   assert.equal(groupFor('2023-01', t), 'under5'); assert.equal(groupFor('2020-03', t, 'seniors'), 'seniors');
 });
+
+// [smile] v0.34: The Light Path pacing (api/src/smile.js)
+import { pathPace, idealAge, TOP_LEVEL } from '../../api/src/smile.js';
+test('[smile] Light Path: about a year a level, older starters in levels 1–8 after 4 months, ready at 75% of the milestones', () => {
+  const t = Date.UTC(2027, 9, 20), mo = (n) => t - n * 30.44 * 86400000 - 3600000;
+  assert.equal(pathPace({ level: null, t }), null, 'no level yet');
+  assert.equal(idealAge(1), 5); assert.equal(idealAge(TOP_LEVEL), 17);
+  let p = pathPace({ level: 3, levelSince: mo(11), age: 7, done: 6, total: 8, t });   // Glow at 7: on pace
+  assert.equal(p.months, 11); assert.equal(p.pct, 75); assert.equal(p.ready, true); assert.equal(p.canMoveNow, false);
+  p = pathPace({ level: 3, levelSince: mo(5), age: 7, done: 8, total: 8, t });
+  assert.equal(p.ready, false, 'a year at the level'); assert.equal(p.approaching, true);
+  p = pathPace({ level: 2, levelSince: mo(5), age: 10, done: 3, total: 4, t });       // an older starter
+  assert.equal(p.older, true); assert.equal(p.minMonths, 4); assert.equal(p.ready, true); assert.equal(p.canMoveNow, true);
+  p = pathPace({ level: 9, levelSince: mo(5), age: 16, done: 4, total: 4, t });       // Illuminate: a full year each
+  assert.equal(p.minMonths, 10); assert.equal(p.ready, false); assert.equal(p.canMoveNow, false);
+  p = pathPace({ level: 4, levelSince: mo(12), age: 8, done: 0, total: 0, t });
+  assert.equal(p.pct, null); assert.equal(p.ready, false, 'no milestones written yet: not ready by time alone');
+  p = pathPace({ level: 13, levelSince: mo(12), age: 17, done: 1, total: 2, t }); assert.equal(p.top, true); assert.equal(p.ready, false);
+});

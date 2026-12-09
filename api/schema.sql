@@ -258,3 +258,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_auction_bidder_no ON auction_bidders(aucti
 -- v0.33 (migration 0030): SMiLE on the day — smile_team (Children Team and their groups), smile_attendance (check-in and check-out,
 -- picked up by), smile_event_children.notice / notice_note (parents' notices), smile_children.teen_email / teen_user_id (teen self check-in).
 -- See api/migrations/0030_smile_day.sql.
+
+-- v0.34 (migration 0031): SMiLE The Light Path — smile_levels (13 levels, seeded Spark to Sun), smile_milestones (by level and pillar),
+-- smile_child_milestones (ticked by teachers), smile_level_moves (starting levels, moves up, the Diwali ceremony); smile_children.level / level_since.
+-- See api/migrations/0031_smile_light_path.sql.

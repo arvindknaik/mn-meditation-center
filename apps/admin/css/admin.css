@@ -213,3 +213,8 @@ html.mc-desktop .nl-preview { position: sticky; top: 12px; max-height: calc(100v
 /* SMiLE v0.33: attendance, Children Team */
 .sm-alert { border-left: 4px solid #c33; }
 .sm-gs .chk { display: inline-flex; margin-right: 8px; }
+/* SMiLE v0.34: The Light Path */
+.sm-sub { display: flex; width: max-content; max-width: 100%; overflow-x: auto; margin-top: -6px; }
+.sm-lvl summary { cursor: pointer; }
+.sm-lvl .sm-pillar { font-size: 1rem; margin: 14px 0 4px; }
+.sm-mlist { margin: 0 0 6px; padding-left: 18px; } .sm-mlist li { margin: 4px 0; } .sm-mlist .input { width: calc(100% - 90px); }

@@ -741,6 +741,60 @@ test('[smile] v0.33: a teacher checks a child in (with a parent) and out to a na
   } catch (e) { await shot(a.p, 'FAILED-smile-admin-attendance').catch(() => {}); throw e; } finally { await a.ctx.close(); }
 });
 
+test('[smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const login = async (email, name) => (await api('POST', '/api/session', null, { provider: 'dev', email, name })).token;
+  const coord = (await api('POST', '/api/test/as', null, { role: 'smile' })).token, mom = await login('rita@example.com', 'Rita Test');
+  const y = new Date().getFullYear(), t = Date.now(), H = 3600000;
+  await api('POST', '/api/smile/family', mom, { relation: 'Mother', emergency: { name: 'Uncle Om', relation: 'Uncle', phone: '612-555-0188' } });
+  const kid = (await api('POST', '/api/smile/children', mom, { firstName: 'Anya', lastName: 'Light', birthYm: `${y - 5}-01` })).childId;
+  await api('POST', '/api/smile/admin/team', coord, { email: 'light.teacher@example.com', groups: ['juniors'] });
+  const ev = (await api('POST', '/api/admin/events', await login('owner@example.com', 'Arvind Owner'), { title: 'SMiLE Light (e2e)', format: 'in_person', kind: 'satsang', access: 'public', startsAt: t - H / 2, endsAt: t + H, timezone: 'America/Chicago' })).event;
+  await api('PATCH', `/api/smile/admin/events/${ev.id}`, coord, { childrenProgram: true, groups: ['juniors'] });
+  await api('PUT', `/api/smile/events/${ev.id}/children`, mom, { childIds: [kid] }).catch(() => {});
+  // The coordinator (desktop): a Spark milestone, then Anya's starting level
+  const a = await page(DESKTOP);
+  try {
+    await a.p.goto(ADMIN + '/#smile/path/milestones', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
+    await a.p.waitForSelector('.sm-lvl', { timeout: 15000 }); await a.p.click('.sm-lvl summary');
+    await a.p.fill('[data-mnew="1|spirit"]', 'Sits still for one minute of meditation (made up)'); await a.p.click('[data-madd="1|spirit"]');
+    await a.p.waitForFunction(() => document.querySelector('[data-mtext]'), null, { timeout: 15000 });
+    await a.p.goto(ADMIN + '/#smile/path', { waitUntil: 'networkidle' }); await a.p.waitForSelector(`[data-lvl="${kid}"]`, { timeout: 15000 });
+    await a.p.selectOption(`[data-lvl="${kid}"]`, '1');
+    await a.p.waitForFunction(() => /0 \/ 0|1 \/ 1|0 \/ 1/.test(document.getElementById('app').textContent), null, { timeout: 15000 });
+    await shot(a.p, 'smile-lightpath-desktop');
+    assert.deepEqual(a.errors, []);
+  } catch (e) { await shot(a.p, 'FAILED-smile-lightpath-admin').catch(() => {}); throw e; } finally { await a.ctx.close(); }
+  // Not approved: check her in at the door, then tick the milestone (phone)
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await p.goto(SITE + '/smile/', { waitUntil: 'networkidle' });
+    await p.click('#smSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'light.teacher@example.com'); await p.click('#tBtn');
+    if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
+    await p.waitForSelector('a[href="#team"]', { timeout: 15000 }); await p.goto(SITE + '/smile/#team/' + ev.id);
+    await p.waitForSelector('#tmQ', { timeout: 15000 }); await p.fill('#tmQ', 'Anya'); await p.click('#tmFind');
+    await p.waitForSelector(`[data-add="${kid}"]`, { timeout: 15000 }); await p.click(`[data-add="${kid}"]`);
+    await p.waitForSelector(`[data-path="${kid}"]`, { timeout: 15000 }); await p.click(`[data-path="${kid}"]`);
+    await p.waitForSelector('#sheetBody [data-ms]', { timeout: 15000 }); await p.check('#sheetBody [data-ms]');
+    await p.waitForFunction(() => /1 of 1/.test(document.getElementById('pmCount').textContent), null, { timeout: 15000 });
+    await shot(p, 'smile-lightpath-teacher-phone');
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-smile-lightpath-teacher').catch(() => {}); throw e; } finally { await ctx.close(); }
+  const me = await api('GET', '/api/smile/me', mom); assert.equal(me.children[0].lightPath.pct, 100); assert.equal(me.children[0].lightPath.name, 'Spark');
+  const par = await page(PHONE);
+  try {
+    await par.p.goto(SITE + '/smile/', { waitUntil: 'networkidle' });
+    await par.p.click('#smSign'); await par.p.waitForSelector('#tEmail', { timeout: 15000 }); await par.p.fill('#tEmail', 'rita@example.com'); await par.p.click('#tBtn');
+    if (await par.p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await par.p.check('#cPriv'); await par.p.click('#cSave'); }
+    await par.p.waitForSelector('.sm-bar', { timeout: 15000 });
+    assert.match(await par.p.textContent('.sm-light'), /Spark · on the way to Ember/);
+    assert.equal(await par.p.$('[data-ms]'), null, 'parents don’t see the milestones');
+    await par.p.evaluate(() => document.querySelector('.sm-light').scrollIntoView({ block: 'center' })); await shot(par.p, 'smile-lightpath-parent-phone');
+    assert.deepEqual(par.errors, []);
+  } catch (e) { await shot(par.p, 'FAILED-smile-lightpath-parent').catch(() => {}); throw e; } finally { await par.ctx.close(); }
+});
+
 test('[admin] v0.33: a person opened from People goes back to People (not Journey)', async () => {
   const { p, ctx, errors } = await page(DESKTOP);
   try {

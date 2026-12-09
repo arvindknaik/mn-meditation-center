@@ -894,6 +894,69 @@ test('[smile] v0.33: on the day — Children Team check-in and check-out to a na
   const log = JSON.stringify(await c.call('GET', '/api/admin/log', owner)); assert.ok(log.includes('smile_unapproved_checkin') && log.includes('smile_attendance_undo') && log.includes('Children Team'));
 });
 
+test('[smile] v0.34: The Light Path — milestones, starting levels, teachers tick, the ceremony; parents see only a progress bar', async () => {
+  const parent = await c.login('lena@example.com', 'Lena Test');
+  const coord = (await c.call('POST', '/api/test/as', null, { role: 'smile' })).token, asst = (await c.call('POST', '/api/test/as', null, { role: 'smile_asst' })).token;
+  const y = new Date().getFullYear(), ym = (age) => `${y - age}-01`;
+  await c.call('POST', '/api/smile/family', parent, { relation: 'Mother', emergency: { name: 'Gran', relation: 'Grandmother', phone: '612-555-0140' } });
+  const mia = (await c.call('POST', '/api/smile/children', parent, { firstName: 'Mia', lastName: 'Path', birthYm: ym(6) })).childId;   // Ember by age
+  const omar = (await c.call('POST', '/api/smile/children', parent, { firstName: 'Omar', lastName: 'Path', birthYm: ym(14) })).childId; // Star by age
+  // Levels are seeded; the coordinator writes milestones (assistants can't)
+  let pth = await c.call('GET', '/api/smile/admin/path', asst);
+  assert.equal(pth.levels.length, 13); assert.equal(pth.levels[0].name, 'Spark'); assert.equal(pth.levels[12].name, 'Sun'); assert.equal(pth.isLead, false);
+  assert.equal(pth.children.find((x) => x.id === mia).suggested, 2); assert.equal(pth.children.find((x) => x.id === mia).path, null);
+  assert.equal((await c.call('POST', '/api/smile/admin/path/milestones', asst, { level: 1, pillar: 'spirit', text: 'x' })).status, 403);
+  const ms = [];
+  for (const [pillar, text] of [['spirit', 'Sits quietly for a short meditation (made up)'], ['self', 'Shares one thing they learned (made up)'], ['values', 'Speaks kindly to others (made up)'], ['seva', 'Helps tidy the room (made up)']])
+    ms.push((await c.call('POST', '/api/smile/admin/path/milestones', coord, { level: 1, pillar, text })).id);
+  assert.match((await c.call('POST', '/api/smile/admin/path/milestones', coord, { level: 1, pillar: 'joy', text: 'x' })).error, /Pillar/);
+  assert.equal((await c.call('PATCH', '/api/smile/admin/path/levels/1', coord, { name: 'Spark', description: 'Receiving the light (made up)' })).ok, true);
+  // Starting levels: set by the coordinator (Mia starts at Spark though she's 6)
+  assert.equal((await c.call('PUT', `/api/smile/admin/children/${mia}/level`, asst, { level: 1 })).status, 403);
+  assert.equal((await c.call('PUT', `/api/smile/admin/children/${mia}/level`, coord, { level: 1 })).ok, true);
+  assert.equal((await c.call('PUT', `/api/smile/admin/children/${omar}/level`, coord, { level: 10 })).ok, true);
+  assert.match((await c.call('PUT', `/api/smile/admin/children/${omar}/level`, coord, { level: 14 })).error, /1 \(Spark\) to 13/);
+  // A teacher (Children Team, juniors) ticks Mia's milestones; not Omar's (teens)
+  await c.call('POST', '/api/smile/admin/team', coord, { email: 'path.teacher@example.com', groups: ['juniors'] });
+  const teacher = await c.login('path.teacher@example.com', 'Path Teacher');
+  let tp = await c.call('GET', `/api/smile/team/children/${mia}/path`, teacher);
+  assert.equal(tp.path.name, 'Spark'); assert.equal(tp.path.next, 'Ember'); assert.equal(tp.milestones.length, 4); assert.equal(tp.milestones.every((x) => !x.done), true);
+  assert.equal((await c.call('GET', `/api/smile/team/children/${omar}/path`, teacher)).status, 403);
+  for (const id of ms.slice(0, 3)) assert.equal((await c.call('PUT', `/api/smile/team/children/${mia}/milestones/${id}`, teacher, { done: true })).ok, true);
+  const r = await c.call('PUT', `/api/smile/team/children/${mia}/milestones/${ms[3]}`, teacher, { done: true }); assert.equal(r.path.done, 4); assert.equal(r.path.pct, 100);
+  await c.call('PUT', `/api/smile/team/children/${mia}/milestones/${ms[3]}`, teacher, { done: false });
+  tp = await c.call('GET', `/api/smile/team/children/${mia}/path`, teacher); assert.equal(tp.path.done, 3); assert.equal(tp.milestones.find((x) => x.id === ms[0]).by, 'Path Teacher');
+  // Parents see only the level and a progress bar
+  const me = await c.call('GET', '/api/smile/me', parent), lp = me.children.find((x) => x.id === mia).lightPath;
+  assert.deepEqual(Object.keys(lp).sort(), ['level', 'name', 'next', 'pct', 'phase']); assert.equal(lp.name, 'Spark'); assert.equal(lp.pct, 75);
+  // Moving up: Mia (older starter, but only just set) can't move now; she goes on the ceremony list
+  assert.match((await c.call('POST', `/api/smile/admin/children/${mia}/move`, coord, { when: 'now' })).error, /4 months/);
+  assert.equal((await c.call('POST', `/api/smile/admin/children/${mia}/move`, asst, { when: 'ceremony' })).status, 403);
+  const mv = await c.call('POST', `/api/smile/admin/children/${mia}/move`, coord, { when: 'ceremony', mentorNote: 'Talked about kindness (made up)', reflection: 'I like the quiet time (made up)', award: 'pin' });
+  assert.equal(mv.status, 201);
+  assert.match((await c.call('POST', `/api/smile/admin/children/${mia}/move`, coord, { when: 'ceremony' })).error, /already/);
+  const mv2 = await c.call('POST', `/api/smile/admin/children/${omar}/move`, coord, { when: 'ceremony' });
+  assert.match((await c.call('PATCH', `/api/smile/admin/moves/${mv2.id}`, coord, { pinnedBy: mia })).error, /Kindle/);
+  assert.match((await c.call('PATCH', `/api/smile/admin/moves/${mv.id}`, coord, { pinnedBy: mia })).error, /Illuminate/);
+  assert.equal((await c.call('PATCH', `/api/smile/admin/moves/${mv.id}`, coord, { pinnedBy: omar, award: 'card' })).ok, true);
+  pth = await c.call('GET', '/api/smile/admin/path', coord);
+  const cm = pth.ceremony.find((x) => x.childId === mia); assert.equal(cm.pinnedByName, 'Omar Path'); assert.equal(cm.award, 'card'); assert.equal(cm.to, 2);
+  assert.equal(pth.byLevel.find((x) => x.n === 1).juniors >= 1, true);
+  assert.equal((await c.call('DELETE', `/api/smile/admin/moves/${mv2.id}`, coord)).ok, true);
+  // The ceremony: everyone on the list moves up together
+  const held = await c.call('POST', '/api/smile/admin/ceremony', coord); assert.ok(held.moved >= 1);
+  pth = await c.call('GET', '/api/smile/admin/path', coord);
+  assert.equal(pth.children.find((x) => x.id === mia).path.name, 'Ember'); assert.equal(pth.children.find((x) => x.id === omar).path.name, 'Star', 'taken off the list: stays');
+  assert.equal(pth.children.find((x) => x.id === mia).path.done, 0, 'a new level starts fresh');
+  const child = await c.call('GET', `/api/smile/admin/children/${mia}`, coord);
+  assert.deepEqual(child.moves.map((x) => [x.kind, x.from, x.to, x.status]), [['ceremony', 1, 2, 'done'], ['start', null, 1, 'done']]);
+  assert.equal(child.moves[0].reflection, 'I like the quiet time (made up)');
+  // A removed milestone drops out of the count
+  assert.equal((await c.call('DELETE', `/api/smile/admin/path/milestones/${ms[0]}`, coord)).ok, true);
+  assert.equal((await c.call('GET', '/api/smile/admin/path', coord)).levels[0].milestones.length, 3);
+  const log = JSON.stringify(await c.call('GET', '/api/admin/log', owner)); assert.ok(log.includes('smile_level_set') && log.includes('smile_ceremony'));
+});
+
 test('[events] v0.33: walk-ins are counted (a check-in also records a Going RSVP, so it is noted at check-in)', async () => {
   const t = Date.now(), ev = (await c.call('POST', '/api/admin/events', owner, { title: 'Walk-in count (test)', format: 'in_person', kind: 'satsang', access: 'public', startsAt: t - 3 * 3600000, endsAt: t - 3600000, timezone: 'America/Chicago' })).event;
   assert.equal((await c.call('PUT', `/api/admin/events/${ev.id}/rsvp`, owner, { userId: 'dev:kim@example.com', status: 'going' })).ok, true);

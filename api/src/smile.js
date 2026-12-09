@@ -1,4 +1,4 @@
-/* SMiLE for Families, phase 1 (v0.32). School for Meditation & Life Skills Education — working name. Spec: docs/SMILE-FAMILIES.md.
+/* SMiLE for Families: phase 1 (v0.32) registration, phase 2 (v0.33) on the day, phase 3 (v0.34) The Light Path. School for Meditation & Life Skills Education — working name. Spec: docs/SMILE-FAMILIES.md.
  *
  * Who can do what
  *   Parent / guardian ...... sosmn.org/smile (not linked from the site yet): their family, children, other guardians, emergency contact,
@@ -24,6 +24,10 @@
  *   - on the day (v0.33): a child is checked out only to a named guardian of the family (or a senior teen to themself);
  *     the team is warned when no guardian of the family is checked in to the program; children not approved for the year can be checked in, flagged
  *   - attendance: sessions held for the child's group since they were approved for the year; absences told in advance aren't counted (2023 Code: 70%)
+ *   - The Light Path (v0.34): 13 levels (Spark to Sun), milestones by pillar written by the SMiLE Coordinator; any Children Team member ticks
+ *     milestones for their groups; the coordinator sets each child's starting level and confirms each move up (after a mentor conversation),
+ *     usually all together at the Diwali ceremony; older starters in levels 1–8 may move after 4 months; no one moves backward;
+ *     parents see only the level and a progress bar
  *   - no fees, ever
  */
 const DAY = 86400000;
@@ -40,6 +44,24 @@ const yearOf = (t) => Number(new Date(t).toLocaleString('en-US', { timeZone: 'Am
 export function programYear(t) {
   const y = yearOf(t), mo = Number(new Date(t).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'numeric' }));
   return mo >= 11 ? y + 1 : y;
+}
+
+// The Light Path: four pillars; pacing (a level takes about a year; older starters in levels 1–8 may move after 4 months)
+export const PILLARS = [{ key: 'spirit', name: 'Spirit' }, { key: 'self', name: 'Self' }, { key: 'values', name: 'Values' }, { key: 'seva', name: 'Seva' }];
+const PILLAR_KEYS = PILLARS.map((p) => p.key);
+export const TOP_LEVEL = 13;
+export const idealAge = (n) => n + 4;
+// Where a child stands at their level: progress (milestones ticked), months at the level, and whether they look ready to move up
+export function pathPace({ level, levelSince, age, done, total, t }) {
+  if (!level) return null;
+  const months = levelSince ? Math.floor((t - levelSince) / (30.44 * DAY)) : 0;
+  const pct = total ? Math.round(100 * done / total) : null;
+  if (level >= TOP_LEVEL) return { months, pct, top: true, ready: false, approaching: false, older: false, minMonths: null, canMoveNow: false };
+  const older = age != null && age > idealAge(level);
+  const minMonths = level <= 8 && older ? 4 : 10;          // about a year: Diwali to Diwali
+  const timeOk = months >= minMonths, ready = timeOk && pct != null && pct >= 75;
+  return { months, pct, top: false, older, minMonths, ready, approaching: !ready && ((pct != null && pct >= 50) || months >= minMonths - 2),
+    canMoveNow: level <= 8 && older && months >= 4 };
 }
 
 // Age in whole years on a date (birth month known, day not: counts from the 1st of the month)
@@ -160,6 +182,22 @@ export async function smileRoutes(request, env, path, url, J, h) {
       (SELECT 1 FROM checkins k WHERE k.event_id = ?2 AND k.user_id = g.user_id) AS here
       FROM smile_guardians g LEFT JOIN users u ON u.id = g.user_id WHERE g.family_id = ?1 ORDER BY g.role DESC, g.created_at`).bind(familyId, eventId).all()).results
     .map((g) => ({ email: g.email, userId: g.user_id || null, name: g.name || g.email, relation: g.relation, role: g.role, onSite: !!g.here }));
+  // The Light Path: levels, active milestones, and each child's progress at their current level
+  const levelsAll = async () => (await db.prepare('SELECT * FROM smile_levels ORDER BY n').all()).results;
+  const milestonesAll = async () => (await db.prepare('SELECT * FROM smile_milestones WHERE active = 1 ORDER BY level, pillar, sort, created_at').all()).results;
+  const pathFor = async (kids) => {
+    const out = {}; if (!kids.length) return out;
+    const lv = await levelsAll(), ms = await milestonesAll(), ids = kids.map((c) => c.id);
+    const ticks = (await db.prepare(`SELECT child_id, milestone_id FROM smile_child_milestones WHERE child_id IN (${ids.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...ids).all()).results;
+    for (const c of kids) {
+      if (!c.level) { out[c.id] = null; continue; }
+      const mine = ms.filter((x) => x.level === c.level), done = mine.filter((x) => ticks.some((k) => k.child_id === c.id && k.milestone_id === x.id)).length;
+      const L = lv.find((x) => x.n === c.level), N = lv.find((x) => x.n === c.level + 1);
+      out[c.id] = { level: c.level, name: L ? L.name : '', phase: L ? L.phase : '', next: N ? N.name : null, since: c.level_since, done, total: mine.length,
+        ...pathPace({ level: c.level, levelSince: c.level_since, age: ageAt(c.birth_ym, t), done, total: mine.length, t }) };
+    }
+    return out;
+  };
   const upcomingEvents = async (u, from, to) => {
     const lv = h.levelsFor(u, false);
     return (await db.prepare(`SELECT id, title, starts_at, ends_at, status, access, children_groups FROM events WHERE children_program = 1 AND status != 'cancelled' AND ends_at >= ?1 AND starts_at <= ?2
@@ -178,11 +216,12 @@ export async function smileRoutes(request, env, path, url, J, h) {
     const u = await h.loadUser(db, s.uid), evs = await upcomingEvents(u, t - 6 * 3600000, t + 90 * DAY);
     const ec = evs.length && kids.length ? (await db.prepare(`SELECT * FROM smile_event_children WHERE event_id IN (${evs.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...evs.map((e) => e.id)).all()).results : [];
     const at = evs.length && kids.length ? (await db.prepare(`SELECT * FROM smile_attendance WHERE event_id IN (${evs.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...evs.map((e) => e.id)).all()).results : [];
-    const att = await attendanceFor(kids, year);
+    const att = await attendanceFor(kids, year), path = await pathFor(kids);
     return J({
       ...base,
       family: { id: f.id, emergency: { name: f.emergency_name, relation: f.emergency_relation, phone: f.emergency_phone } },
-      children: kids.map((c) => ({ ...childOut(c, regs.find((r) => r.child_id === c.id), true), attendance: att[c.id] || null, teenEmail: c.teen_email || '', teenLinked: !!c.teen_user_id })),   // parents see their own children's details
+      children: kids.map((c) => ({ ...childOut(c, regs.find((r) => r.child_id === c.id), true), attendance: att[c.id] || null, teenEmail: c.teen_email || '', teenLinked: !!c.teen_user_id,
+        lightPath: path[c.id] ? { level: path[c.id].level, name: path[c.id].name, phase: path[c.id].phase, next: path[c.id].next, pct: path[c.id].top ? 100 : path[c.id].pct || 0 } : null })),   // parents see their own children's details
       guardians: guardians.map((x) => ({ email: x.email, name: x.uname || x.name, relation: x.relation, role: x.role, status: x.status, me: x.user_id === s.uid })),
       events: evs.map((e) => ({ id: e.id, title: e.title, startsAt: e.starts_at, endsAt: e.ends_at, groups: String(e.children_groups || '').split(','),
         children: kids.filter((c) => ec.some((x) => x.event_id === e.id && x.child_id === c.id && x.status === 'going')).map((c) => c.id),
@@ -383,7 +422,7 @@ export async function smileRoutes(request, env, path, url, J, h) {
       const fams = {}; for (const c of rows) if (!fams[c.family_id]) fams[c.family_id] = await familyAtEvent(c.family_id, e.id);
       return J({ event: { id: e.id, title: e.title, startsAt: e.starts_at, endsAt: e.ends_at, groups: eg.filter((g) => myGroups.includes(g)), ended: e.ends_at < t },
         children: rows.map((c) => ({ id: c.id, name: c.first_name + ' ' + c.last_name, firstName: c.first_name, age: ageAt(c.birth_ym, e.starts_at), group: groupFor(c.birth_ym, e.starts_at, c.group_override),
-          hasNeeds: !!(c.allergies || c.care_needs), photoOk: !!c.photo_ok, approved: c.reg === 'approved', signedUp: c.signup === 'going', notice: c.notice || '', noticeNote: c.notice_note || '',
+          hasNeeds: !!(c.allergies || c.care_needs), photoOk: !!c.photo_ok, level: c.level || null, approved: c.reg === 'approved', signedUp: c.signup === 'going', notice: c.notice || '', noticeNote: c.notice_note || '',
           in: c.checked_in_at || null, out: c.checked_out_at || null, pickedUp: c.picked_up_name || null, self: !!c.self, unapproved: !!c.unapproved, teenSelf: !!c.teen_user_id,
           guardians: fams[c.family_id] })) });
     }
@@ -453,6 +492,26 @@ export async function smileRoutes(request, env, path, url, J, h) {
       await log('smile_attendance_undo', c.id, (b.what === 'out' ? 'check-out' : 'check-in') + ': ' + c.first_name + ' at ' + e.title);
       return J({ ok: true });
     }
+    // The Light Path for one child at their level: milestones by pillar, ticked or not (any Children Team member, for their groups)
+    if ((m = /^\/api\/smile\/team\/children\/([\w-]+)\/path$/.exec(path)) && method === 'GET') {
+      const c = await db.prepare('SELECT * FROM smile_children WHERE id = ?1').bind(m[1]).first(); if (!c) throw new h.HttpError(404, 'Child not found');
+      if (!myGroups.includes(groupFor(c.birth_ym, t, c.group_override))) throw new h.HttpError(403, 'This child isn’t in your group');
+      const p = (await pathFor([c]))[c.id];
+      if (!p) return J({ child: { id: c.id, name: c.first_name + ' ' + c.last_name }, path: null, milestones: [] });
+      const ms = (await milestonesAll()).filter((x) => x.level === c.level);
+      const ticks = (await db.prepare('SELECT k.milestone_id, k.at, u.name FROM smile_child_milestones k LEFT JOIN users u ON u.id = k.by_user WHERE k.child_id = ?1').bind(c.id).all()).results;
+      return J({ child: { id: c.id, name: c.first_name + ' ' + c.last_name }, path: { level: p.level, name: p.name, next: p.next, done: p.done, total: p.total, pct: p.pct },
+        pillars: PILLARS, milestones: ms.map((x) => { const k = ticks.find((y) => y.milestone_id === x.id); return { id: x.id, pillar: x.pillar, text: x.text, done: !!k, at: k ? k.at : null, by: k ? k.name || '' : null }; }) });
+    }
+    if ((m = /^\/api\/smile\/team\/children\/([\w-]+)\/milestones\/([\w-]+)$/.exec(path)) && method === 'PUT') {
+      const c = await db.prepare('SELECT * FROM smile_children WHERE id = ?1').bind(m[1]).first(); if (!c) throw new h.HttpError(404, 'Child not found');
+      if (!myGroups.includes(groupFor(c.birth_ym, t, c.group_override))) throw new h.HttpError(403, 'This child isn’t in your group');
+      const ms = await db.prepare('SELECT * FROM smile_milestones WHERE id = ?1 AND active = 1').bind(m[2]).first();
+      if (!ms || ms.level !== c.level) throw bad('That milestone isn’t for ' + c.first_name + '’s level');
+      if ((await h.body(request)).done) await db.prepare('INSERT OR IGNORE INTO smile_child_milestones (child_id, milestone_id, by_user, at) VALUES (?1, ?2, ?3, ?4)').bind(c.id, ms.id, s.uid, t).run();
+      else await db.prepare('DELETE FROM smile_child_milestones WHERE child_id = ?1 AND milestone_id = ?2').bind(c.id, ms.id).run();
+      return J({ ok: true, path: (await pathFor([c]))[c.id] });
+    }
     throw new h.HttpError(404, 'Not found');
   }
 
@@ -495,7 +554,9 @@ export async function smileRoutes(request, env, path, url, J, h) {
     const regs = (await db.prepare('SELECT * FROM smile_registrations WHERE child_id = ?1 ORDER BY year DESC').bind(c.id).all()).results;
     const sibs = (await db.prepare("SELECT id, first_name, last_name, birth_ym, status FROM smile_children WHERE family_id = ?1 AND id != ?2 AND status != 'archived'").bind(c.family_id, c.id).all()).results;
     await log('smile_child_view', c.id, c.first_name + ' ' + c.last_name);
-    return J({ child: childOut(c, regs.find((r) => r.year === year), true), registrations: regs.map((r) => ({ year: r.year, status: r.status, note: r.note, decidedAt: r.decided_at })),
+    const moves = (await db.prepare('SELECT * FROM smile_level_moves WHERE child_id = ?1 AND status != \'cancelled\' ORDER BY decided_at DESC').bind(c.id).all()).results;
+    return J({ child: childOut(c, regs.find((r) => r.year === year), true), lightPath: (await pathFor([c]))[c.id] || null,
+      moves: moves.map((x) => ({ id: x.id, from: x.from_level, to: x.to_level, kind: x.kind, status: x.status, mentorNote: x.mentor_note, reflection: x.reflection, award: x.award, decidedAt: x.decided_at, doneAt: x.done_at })), registrations: regs.map((r) => ({ year: r.year, status: r.status, note: r.note, decidedAt: r.decided_at })),
       emergency: { name: f.emergency_name, relation: f.emergency_relation, phone: f.emergency_phone },
       siblings: sibs.map((x) => ({ id: x.id, name: x.first_name + ' ' + x.last_name, age: ageAt(x.birth_ym, t), group: groupFor(x.birth_ym, t, null), status: x.status })) });
   }
@@ -626,6 +687,106 @@ export async function smileRoutes(request, env, path, url, J, h) {
       events: evs.map((e) => ({ id: e.id, title: e.title, startsAt: e.starts_at, signedUp: e.signed, came: e.came, stillIn: e.ends_at < t ? e.still_in : 0 })),
       notCheckedOut: open.map((x) => ({ eventId: x.event_id, title: x.title, endsAt: x.ends_at, childId: x.id, name: x.first_name + ' ' + x.last_name })) });
   }
+  /* ---------- The Light Path ---------- */
+  const moveOut = (x, kids) => { const c = kids.find((k) => k.id === x.child_id), p = x.pinned_by && kids.find((k) => k.id === x.pinned_by);
+    return { id: x.id, childId: x.child_id, name: c ? c.first_name + ' ' + c.last_name : '', group: c ? groupFor(c.birth_ym, t, c.group_override) : null, from: x.from_level, to: x.to_level, kind: x.kind,
+      status: x.status, mentorNote: x.mentor_note, reflection: x.reflection, award: x.award, pinnedBy: x.pinned_by || null, pinnedByName: p ? p.first_name + ' ' + p.last_name : '', decidedAt: x.decided_at }; };
+  // Levels and milestones, each child's level and progress, who looks ready, and the ceremony list
+  if (path === '/api/smile/admin/path' && method === 'GET') {
+    const lv = await levelsAll(), ms = await milestonesAll();
+    const kids = (await db.prepare(`SELECT c.*, r.status AS reg FROM smile_children c LEFT JOIN smile_registrations r ON r.child_id = c.id AND r.year = ?1 WHERE c.status = 'active' ORDER BY c.first_name, c.last_name`).bind(year).all()).results;
+    const pth = await pathFor(kids), att = await attendanceFor(kids, year);
+    const planned = (await db.prepare("SELECT * FROM smile_level_moves WHERE status = 'planned' ORDER BY decided_at").all()).results;
+    const byLevel = lv.map((L) => ({ n: L.n, name: L.name, ...Object.fromEntries(GROUP_KEYS.map((g) => [g, kids.filter((c) => c.level === L.n && groupFor(c.birth_ym, t, c.group_override) === g).length])) }));
+    return J({ isLead, pillars: PILLARS,
+      levels: lv.map((L) => ({ n: L.n, name: L.name, phase: L.phase, idealAge: L.ideal_age, description: L.description,
+        milestones: ms.filter((x) => x.level === L.n).map((x) => ({ id: x.id, pillar: x.pillar, text: x.text, sort: x.sort })) })),
+      children: kids.map((c) => { const a = ageAt(c.birth_ym, t), p = pth[c.id], pl = planned.find((x) => x.child_id === c.id);
+        return { id: c.id, name: c.first_name + ' ' + c.last_name, age: a, group: groupFor(c.birth_ym, t, c.group_override), approved: c.reg === 'approved',
+          suggested: a == null ? null : Math.max(1, Math.min(TOP_LEVEL, a - 4)), path: p, attendancePct: att[c.id] ? att[c.id].pct : null, planned: pl ? moveOut(pl, kids) : null }; }),
+      ceremony: planned.filter((x) => x.kind === 'ceremony').map((x) => moveOut(x, kids)), byLevel, notSet: kids.filter((c) => !c.level).length });
+  }
+  if ((m = /^\/api\/smile\/admin\/path\/levels\/(\d+)$/.exec(path)) && method === 'PATCH') {
+    mustLead(); const b = await h.body(request), L = await db.prepare('SELECT * FROM smile_levels WHERE n = ?1').bind(Number(m[1])).first(); if (!L) throw new h.HttpError(404, 'Level not found');
+    const name = b.name !== undefined ? txt(b.name, 40) : L.name; if (!name) throw bad('A level needs a name');
+    await db.prepare('UPDATE smile_levels SET name = ?2, description = ?3, updated_at = ?4 WHERE n = ?1').bind(L.n, name, b.description !== undefined ? txt(b.description, 2000) : L.description, t).run();
+    await log('smile_level_edit', String(L.n), name); return J({ ok: true });
+  }
+  if (path === '/api/smile/admin/path/milestones' && method === 'POST') {
+    mustLead(); const b = await h.body(request), level = Number(b.level), text = txt(b.text, 300);
+    if (!(level >= 1 && level <= TOP_LEVEL)) throw bad('Choose a level'); if (!PILLAR_KEYS.includes(b.pillar)) throw bad('Pillar: spirit, self, values or seva'); if (!text) throw bad('Write the milestone');
+    const n = await db.prepare('SELECT COUNT(*) AS n FROM smile_milestones WHERE level = ?1 AND pillar = ?2').bind(level, b.pillar).first(), id = crypto.randomUUID();
+    await db.prepare('INSERT INTO smile_milestones (id, level, pillar, text, sort, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(id, level, b.pillar, text, n.n, t).run();
+    await log('smile_milestone_add', id, level + ' ' + b.pillar + ': ' + text); return J({ ok: true, id }, 201);
+  }
+  if ((m = /^\/api\/smile\/admin\/path\/milestones\/([\w-]+)$/.exec(path)) && (method === 'PATCH' || method === 'DELETE')) {
+    mustLead(); const x = await db.prepare('SELECT * FROM smile_milestones WHERE id = ?1').bind(m[1]).first(); if (!x) throw new h.HttpError(404, 'Milestone not found');
+    if (method === 'DELETE') { await db.prepare('UPDATE smile_milestones SET active = 0, updated_at = ?2 WHERE id = ?1').bind(x.id, t).run(); await log('smile_milestone_remove', x.id, x.text); return J({ ok: true }); }
+    const b = await h.body(request), text = b.text !== undefined ? txt(b.text, 300) : x.text, pillar = b.pillar !== undefined ? b.pillar : x.pillar;
+    if (!text) throw bad('Write the milestone'); if (!PILLAR_KEYS.includes(pillar)) throw bad('Pillar: spirit, self, values or seva');
+    await db.prepare('UPDATE smile_milestones SET text = ?2, pillar = ?3, sort = ?4, updated_at = ?5 WHERE id = ?1').bind(x.id, text, pillar, b.sort !== undefined ? Number(b.sort) || 0 : x.sort, t).run();
+    return J({ ok: true });
+  }
+  // A child's starting level (or a correction): set by the SMiLE Coordinator
+  if ((m = /^\/api\/smile\/admin\/children\/([\w-]+)\/level$/.exec(path)) && method === 'PUT') {
+    mustLead(); const c = await db.prepare("SELECT * FROM smile_children WHERE id = ?1 AND status = 'active'").bind(m[1]).first(); if (!c) throw new h.HttpError(404, 'Child not found');
+    const lvl = Number((await h.body(request)).level); if (!(lvl >= 1 && lvl <= TOP_LEVEL)) throw bad('Choose a level from 1 (Spark) to 13 (Sun)');
+    if (lvl === c.level) return J({ ok: true });
+    await db.batch([
+      db.prepare('UPDATE smile_children SET level = ?2, level_since = ?3, updated_at = ?3 WHERE id = ?1').bind(c.id, lvl, t),
+      db.prepare("UPDATE smile_level_moves SET status = 'cancelled' WHERE child_id = ?1 AND status = 'planned'").bind(c.id),
+      db.prepare("INSERT INTO smile_level_moves (id, child_id, from_level, to_level, kind, status, decided_by, decided_at, done_at) VALUES (?1, ?2, ?3, ?4, 'start', 'done', ?5, ?6, ?6)").bind(crypto.randomUUID(), c.id, c.level || null, lvl, s.uid, t)
+    ]);
+    await log('smile_level_set', c.id, c.first_name + ' ' + c.last_name + ': ' + (c.level ? c.level + ' → ' : '') + lvl); return J({ ok: true });
+  }
+  // Move a child up one level after the mentor conversation: at the Diwali ceremony (planned) or now (older starters in levels 1–8, after 4 months)
+  if ((m = /^\/api\/smile\/admin\/children\/([\w-]+)\/move$/.exec(path)) && method === 'POST') {
+    mustLead(); const c = await db.prepare("SELECT * FROM smile_children WHERE id = ?1 AND status = 'active'").bind(m[1]).first(); if (!c) throw new h.HttpError(404, 'Child not found');
+    if (!c.level) throw bad('Set ' + c.first_name + '’s starting level first'); if (c.level >= TOP_LEVEL) throw bad(c.first_name + ' is at Sun, the last level');
+    const b = await h.body(request), when = b.when === 'now' ? 'now' : 'ceremony';
+    if (await db.prepare("SELECT 1 FROM smile_level_moves WHERE child_id = ?1 AND status = 'planned'").bind(c.id).first()) throw bad(c.first_name + ' is already on the ceremony list');
+    const pace = pathPace({ level: c.level, levelSince: c.level_since, age: ageAt(c.birth_ym, t), done: 0, total: 0, t });
+    if (when === 'now' && !pace.canMoveNow) throw bad('Moving up before the ceremony is for older starters in levels 1–8, after at least 4 months at their level');
+    const id = crypto.randomUUID(), award = ['pin', 'pendant', 'card'].includes(b.award) ? b.award : '';
+    const ops = [db.prepare(`INSERT INTO smile_level_moves (id, child_id, from_level, to_level, kind, status, mentor_note, reflection, award, decided_by, decided_at, done_at)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`).bind(id, c.id, c.level, c.level + 1, when, when === 'now' ? 'done' : 'planned', txt(b.mentorNote, 1000), txt(b.reflection, 1000), award, s.uid, t, when === 'now' ? t : null)];
+    if (when === 'now') ops.push(db.prepare('UPDATE smile_children SET level = ?2, level_since = ?3, updated_at = ?3 WHERE id = ?1').bind(c.id, c.level + 1, t));
+    await db.batch(ops);
+    await log('smile_level_move', c.id, c.first_name + ' ' + c.last_name + ': ' + c.level + ' → ' + (c.level + 1) + (when === 'now' ? ' (now)' : ' (at the ceremony)'));
+    return J({ ok: true, id }, 201);
+  }
+  // A planned move: the award and "passing the light" (an Illuminate child, levels 9–13, pins a Kindle child, levels 1–4); or take it off the list
+  if ((m = /^\/api\/smile\/admin\/moves\/([\w-]+)$/.exec(path)) && (method === 'PATCH' || method === 'DELETE')) {
+    mustLead(); const x = await db.prepare("SELECT * FROM smile_level_moves WHERE id = ?1 AND status = 'planned'").bind(m[1]).first(); if (!x) throw new h.HttpError(404, 'Not on the ceremony list');
+    if (method === 'DELETE') { await db.prepare("UPDATE smile_level_moves SET status = 'cancelled' WHERE id = ?1").bind(x.id).run(); await log('smile_level_move_cancel', x.child_id, null); return J({ ok: true }); }
+    const b = await h.body(request), sets = [], vals = [];
+    if (b.award !== undefined) { if (!['', 'pin', 'pendant', 'card'].includes(b.award)) throw bad('Award: pin, pendant or card'); sets.push('award'); vals.push(b.award); }
+    if (b.mentorNote !== undefined) { sets.push('mentor_note'); vals.push(txt(b.mentorNote, 1000)); }
+    if (b.reflection !== undefined) { sets.push('reflection'); vals.push(txt(b.reflection, 1000)); }
+    if (b.pinnedBy !== undefined) {
+      if (b.pinnedBy) {
+        if (x.to_level > 4) throw bad('Passing the light is for children moving within Kindle (levels 1–4)');
+        const p = await db.prepare("SELECT level FROM smile_children WHERE id = ?1 AND status = 'active'").bind(b.pinnedBy).first();
+        if (!p || !(p.level >= 9)) throw bad('Choose an Illuminate child (levels 9–13) to pass the light');
+      }
+      sets.push('pinned_by'); vals.push(b.pinnedBy || null);
+    }
+    if (sets.length) await db.prepare(`UPDATE smile_level_moves SET ${sets.map((k, i) => k + ' = ?' + (i + 2)).join(', ')} WHERE id = ?1`).bind(x.id, ...vals).run();
+    return J({ ok: true });
+  }
+  // The Diwali ceremony was held: everyone on the list moves up together
+  if (path === '/api/smile/admin/ceremony' && method === 'POST') {
+    mustLead();
+    const list = (await db.prepare("SELECT x.*, c.level AS cur FROM smile_level_moves x JOIN smile_children c ON c.id = x.child_id WHERE x.status = 'planned' AND x.kind = 'ceremony' AND c.status = 'active'").all()).results;
+    const ops = [];
+    for (const x of list) {
+      if (x.cur !== x.from_level) { ops.push(db.prepare("UPDATE smile_level_moves SET status = 'cancelled' WHERE id = ?1").bind(x.id)); continue; }
+      ops.push(db.prepare("UPDATE smile_level_moves SET status = 'done', done_at = ?2 WHERE id = ?1").bind(x.id, t), db.prepare('UPDATE smile_children SET level = ?2, level_since = ?3, updated_at = ?3 WHERE id = ?1').bind(x.child_id, x.to_level, t));
+    }
+    if (ops.length) await db.batch(ops);
+    const moved = list.filter((x) => x.cur === x.from_level).length;
+    await log('smile_ceremony', String(yearOf(t)), moved + ' moved up'); return J({ ok: true, moved });
+  }
   // SMiLE Coordinators (owner and admins appoint them)
   if (path === '/api/smile/admin/coordinators' && method === 'GET') {
     return J({ isLead, isAdmin, coordinators: (await db.prepare("SELECT c.email, c.role, c.added_by AS addedBy, u.name FROM smile_coordinators c LEFT JOIN users u ON lower(u.email) = c.email GROUP BY c.email ORDER BY c.role DESC, c.email").all()).results });
@@ -655,6 +816,8 @@ export async function tidy(db, t) {
     await db.batch([
       db.prepare('DELETE FROM smile_event_children WHERE child_id = ?1').bind(c.id),
       db.prepare('DELETE FROM smile_attendance WHERE child_id = ?1').bind(c.id),
+      db.prepare('DELETE FROM smile_child_milestones WHERE child_id = ?1').bind(c.id),
+      db.prepare('DELETE FROM smile_level_moves WHERE child_id = ?1').bind(c.id),
       db.prepare('DELETE FROM smile_registrations WHERE child_id = ?1').bind(c.id),
       db.prepare('DELETE FROM smile_children WHERE id = ?1').bind(c.id)
     ]);
