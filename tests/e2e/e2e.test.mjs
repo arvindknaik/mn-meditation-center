@@ -27,7 +27,7 @@ async function page(opts, init = {}) {
   const seed = { 'meditation-copilot:api-override': srv.base, ...init };
   await ctx.addInitScript((s) => { if (!sessionStorage.getItem('seeded')) { for (const k in s) localStorage.setItem(k, JSON.stringify(s[k])); sessionStorage.setItem('seeded', '1'); } }, seed);
   const p = await ctx.newPage(); const errors = [];
-  p.on('pageerror', (e) => errors.push(String(e)));
+  p.on('pageerror', (e) => errors.push(String(e) + (process.env.E2E_STACK ? e.stack : '')));
   return { p, ctx, errors };
 }
 const shot = (p, name) => p.screenshot({ path: path.join(SHOTS, name + '.png'), fullPage: true });
@@ -694,4 +694,63 @@ test('[smile] v0.32: a parent sets up the family and registers a child at sosmn.
     await shot(a.p, 'smile-admin-child-desktop');
     assert.deepEqual(a.errors, []);
   } catch (e) { await shot(a.p, 'FAILED-smile-admin').catch(() => {}); throw e; } finally { await a.ctx.close(); }
+});
+
+test('[smile] v0.33: a teacher checks a child in (with a parent) and out to a named guardian on a phone; the coordinator sees attendance', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const login = async (email, name) => (await api('POST', '/api/session', null, { provider: 'dev', email, name })).token;
+  const coord = (await api('POST', '/api/test/as', null, { role: 'smile' })).token, owner = await login('owner@example.com', 'Arvind Owner'), mom = await login('kavya@example.com', 'Kavya Test');
+  const y = new Date().getFullYear(), t = Date.now(), H = 3600000;
+  await api('PATCH', '/api/smile/admin/docs/smile-guidelines', coord, { body: 'Made-up approved guidelines.', status: 'published' });
+  await api('POST', '/api/smile/family', mom, { relation: 'Mother', emergency: { name: 'Uncle Dev', relation: 'Uncle', phone: '612-555-0177' } });
+  const kid = (await api('POST', '/api/smile/children', mom, { firstName: 'Ishan', lastName: 'Test', birthYm: `${y - 6}-02`, allergies: 'Sesame' })).childId;
+  const me = await api('GET', '/api/smile/me', mom); await api('POST', '/api/smile/consents', mom, { kind: 'guidelines', agree: true, version: me.guidelines.version });
+  for (const m of me.modules) await api('POST', '/api/smile/consents', mom, { kind: m.kind, ref: m.id });
+  assert.equal((await api('POST', '/api/smile/register', mom, { childIds: [kid] })).ok, true);
+  const reg = (await api('GET', '/api/smile/admin/overview', coord)).children.find((x) => x.id === kid).registration;
+  await api('PATCH', `/api/smile/admin/registrations/${reg.id}`, coord, { status: 'approved' });
+  const ev = (await api('POST', '/api/admin/events', owner, { title: 'Sunday SMiLE (e2e)', format: 'in_person', kind: 'satsang', access: 'public', startsAt: t - H / 2, endsAt: t + H, timezone: 'America/Chicago' })).event;
+  await api('PATCH', `/api/smile/admin/events/${ev.id}`, coord, { childrenProgram: true, groups: ['juniors'] });
+  await api('PUT', `/api/smile/events/${ev.id}/children`, mom, { childIds: [kid] });
+  assert.equal((await api('POST', '/api/smile/admin/team', coord, { email: 'teach@example.com', groups: ['juniors'] })).ok, true);
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await p.goto(SITE + '/smile/', { waitUntil: 'networkidle' });
+    await p.click('#smSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'teach@example.com'); await p.click('#tBtn');
+    if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
+    await p.waitForSelector('a[href="#team"]', { timeout: 15000 }); await p.click('a[href="#team"]');
+    await p.click(`a[href="#team/${ev.id}"]`); await p.waitForSelector(`[data-in="${kid}"]`, { timeout: 15000 });
+    assert.match(await p.textContent('#smBody'), /Ishan Test[\s\S]*Allergy or care note[\s\S]*No guardian checked in yet/);
+    await p.click(`[data-info="${kid}"]`); await p.waitForFunction(() => /Sesame/.test(document.getElementById('sheetBody').textContent), null, { timeout: 15000 }); await p.click('#sheetBody [data-close]');
+    await p.click(`[data-in="${kid}"]`); await p.waitForSelector('#ciG'); await p.selectOption('#ciG', 'kavya@example.com'); await p.click('#ciOk');
+    await p.waitForSelector(`[data-out="${kid}"]`, { timeout: 15000 });
+    assert.match(await p.textContent('#smBody'), /On site: Kavya Test/);
+    await shot(p, 'smile-team-phone');
+    await p.click(`[data-out="${kid}"]`); await p.waitForSelector('#sheetBody [data-g="kavya@example.com"]'); await p.click('#sheetBody [data-g="kavya@example.com"]');
+    await p.waitForFunction(() => /Picked up .* by Kavya Test/.test(document.getElementById('smBody').textContent), null, { timeout: 15000 });
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-smile-team').catch(() => {}); throw e; } finally { await ctx.close(); }
+  const a = await page(DESKTOP);
+  try {
+    await a.p.goto(ADMIN + '/#smile/attendance', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
+    await a.p.waitForFunction(() => /Ishan Test/.test(document.getElementById('app').textContent) && /70%/.test(document.getElementById('app').textContent), null, { timeout: 15000 });
+    await a.p.goto(ADMIN + '/#smile/team', { waitUntil: 'networkidle' }); await a.p.waitForFunction(() => /teach@example.com/.test(document.getElementById('app').textContent), null, { timeout: 15000 });
+    await shot(a.p, 'smile-admin-team-desktop');
+    assert.deepEqual(a.errors, []);
+  } catch (e) { await shot(a.p, 'FAILED-smile-admin-attendance').catch(() => {}); throw e; } finally { await a.ctx.close(); }
+});
+
+test('[admin] v0.33: a person opened from People goes back to People (not Journey)', async () => {
+  const { p, ctx, errors } = await page(DESKTOP);
+  try {
+    await p.goto(ADMIN + '/#people', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn');
+    await p.waitForSelector('#app a[href^="#person/"]', { timeout: 15000 }); await p.click('#app a[href^="#person/"]');
+    await p.waitForSelector('.crumbs a', { timeout: 15000 });
+    assert.equal((await p.textContent('.crumbs')).trim(), '‹ People');
+    await p.goto(ADMIN + '/#journey'); await p.waitForSelector('#app a[href^="#person/"]', { timeout: 15000 }); await p.click('#app a[href^="#person/"]');
+    await p.waitForFunction(() => /Journey/.test(document.querySelector('.crumbs')?.textContent || ''), null, { timeout: 15000 });
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); }
 });

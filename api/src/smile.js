@@ -9,6 +9,9 @@
  *                            children's program, appoints SMiLE Assistants
  *   SMiLE Assistant ........ (junior admin) reviews registrations (approve / ask for information), programs, children's details; not: declining,
  *                            withdrawals, publishing guidelines or training, appointing
+ *   Children Team member ... (teacher or helper, v0.33) the on-the-day screen at sosmn.org/smile#team for their groups: check children in and out,
+ *                            see allergies and care notes (each view recorded). Coordinators and Assistants can do the same for every group.
+ *   Senior teen (16–17) .... with their own account, linked by a parent: checks themself in and out once a guardian is on site
  *   Owner / admins ......... everything, and appoint SMiLE Coordinators
  * Rules
  *   - children are 5–17; groups Juniors 5–8, Seniors 9–12, Teens 13–15, Senior Teens 16–17 (a coordinator can change a child's group)
@@ -18,6 +21,9 @@
  *   - once a child is approved for the year, event sign-ups are automatic
  *   - withdrawal: the parent asks, a coordinator approves, the child's record is deleted 14 days later
  *   - no registration or event for 12 months: the child is archived and health and care details are cleared
+ *   - on the day (v0.33): a child is checked out only to a named guardian of the family (or a senior teen to themself);
+ *     the team is warned when no guardian of the family is checked in to the program; children not approved for the year can be checked in, flagged
+ *   - attendance: sessions held for the child's group since they were approved for the year; absences told in advance aren't counted (2023 Code: 70%)
  *   - no fees, ever
  */
 const DAY = 86400000;
@@ -72,6 +78,12 @@ export async function smileRoutes(request, env, path, url, J, h) {
   const log = (action, target, detail) => h.logAdmin(env, s, action, target, detail);
   const mustCoord = () => { if (!isCoord) throw new h.HttpError(403, 'SMiLE Coordinators only'); };
 
+  const teamRow = await db.prepare('SELECT groups FROM smile_team WHERE email = ?1').bind(email).first();
+  const isTeam = isCoord || !!teamRow;
+  const myGroups = isCoord ? GROUP_KEYS : String((teamRow && teamRow.groups) || '').split(',').filter((g) => GROUP_KEYS.includes(g));
+  const mustTeam = () => { if (!isTeam) throw new h.HttpError(403, 'Children Team only'); };
+  // A senior teen's own account, linked by a parent: joins when they sign in with that email
+  await db.prepare("UPDATE smile_children SET teen_user_id = ?1 WHERE lower(teen_email) = ?2 AND (teen_user_id IS NULL OR teen_user_id != ?1)").bind(s.uid, email).run();
   // Accept guardian invitations for this email (they join when they first open SMiLE signed in)
   await db.prepare("UPDATE smile_guardians SET user_id = ?1, status = 'active' WHERE email = ?2 AND (user_id IS NULL OR status = 'invited')").bind(s.uid, email).run();
 
@@ -119,6 +131,35 @@ export async function smileRoutes(request, env, path, url, J, h) {
     if (b.photoOk !== undefined) f.photo_ok = b.photoOk ? 1 : 0;
     return f;
   };
+  // Attendance for the program year: sessions held for the child's group (ended, since approval), present, excused (told in advance)
+  const attendanceFor = async (kids, y) => {
+    const out = {}; if (!kids.length) return out;
+    const evs = (await db.prepare("SELECT id, starts_at, ends_at, children_groups FROM events WHERE children_program = 1 AND status != 'cancelled' AND ends_at < ?1 AND starts_at > ?2")
+      .bind(t, t - 430 * DAY).all()).results.filter((e) => programYear(e.starts_at) === y);
+    const ids = kids.map((c) => c.id), ph = ids.map((_, i) => '?' + (i + 2)).join(',');
+    const regs = (await db.prepare(`SELECT child_id, decided_at FROM smile_registrations WHERE year = ?1 AND status = 'approved' AND child_id IN (${ph})`).bind(y, ...ids).all()).results;
+    const att = (await db.prepare(`SELECT event_id, child_id FROM smile_attendance WHERE child_id IN (${ph.replace(/\?(\d+)/g, (m0, n) => '?' + (n - 1))})`).bind(...ids).all()).results;
+    const exc = (await db.prepare(`SELECT event_id, child_id FROM smile_event_children WHERE notice = 'absent' AND child_id IN (${ph.replace(/\?(\d+)/g, (m0, n) => '?' + (n - 1))})`).bind(...ids).all()).results;
+    for (const c of kids) {
+      const r = regs.find((x) => x.child_id === c.id), since = r ? r.decided_at || 0 : null;
+      if (since == null) { out[c.id] = null; continue; }
+      let held = 0, present = 0, excused = 0;
+      for (const e of evs) {
+        const here = att.some((a) => a.event_id === e.id && a.child_id === c.id);
+        if (here) { present++; held++; continue; }
+        if (e.starts_at < since || !String(e.children_groups || '').split(',').includes(groupFor(c.birth_ym, e.starts_at, c.group_override))) continue;
+        if (exc.some((x) => x.event_id === e.id && x.child_id === c.id)) { excused++; continue; }
+        held++;
+      }
+      out[c.id] = { held, present, excused, pct: held ? Math.round(100 * present / held) : null };
+    }
+    return out;
+  };
+  // A family's guardians, and whether each is checked in to the (adult) program
+  const familyAtEvent = async (familyId, eventId) => (await db.prepare(`SELECT g.email, g.user_id, g.role, g.relation, COALESCE(u.name, g.name) AS name,
+      (SELECT 1 FROM checkins k WHERE k.event_id = ?2 AND k.user_id = g.user_id) AS here
+      FROM smile_guardians g LEFT JOIN users u ON u.id = g.user_id WHERE g.family_id = ?1 ORDER BY g.role DESC, g.created_at`).bind(familyId, eventId).all()).results
+    .map((g) => ({ email: g.email, userId: g.user_id || null, name: g.name || g.email, relation: g.relation, role: g.role, onSite: !!g.here }));
   const upcomingEvents = async (u, from, to) => {
     const lv = h.levelsFor(u, false);
     return (await db.prepare(`SELECT id, title, starts_at, ends_at, status, access, children_groups FROM events WHERE children_program = 1 AND status != 'cancelled' AND ends_at >= ?1 AND starts_at <= ?2
@@ -128,20 +169,25 @@ export async function smileRoutes(request, env, path, url, J, h) {
   /* =============== parents =============== */
   if (path === '/api/smile/me' && method === 'GET') {
     const f = await myFamily(), st = await statusOf(s.uid), g = await guidelines();
-    const base = { year, groups: GROUPS, isCoordinator: isCoord, guidelines: g ? { id: g.id, title: g.title, body: g.body, version: g.version } : null, ...st };
+    const teenOf = (await db.prepare("SELECT c.id, c.first_name, c.family_id, c.birth_ym, c.group_override FROM smile_children c WHERE c.teen_user_id = ?1 AND c.status = 'active'").bind(s.uid).all()).results;
+    const base = { year, groups: GROUPS, isCoordinator: isCoord, isTeam, teen: teenOf.map((c) => ({ childId: c.id, firstName: c.first_name })), guidelines: g ? { id: g.id, title: g.title, body: g.body, version: g.version } : null, ...st };
     if (!f) return J({ ...base, family: null, children: [], guardians: [], events: [] });
     const kids = (await db.prepare("SELECT * FROM smile_children WHERE family_id = ?1 AND status != 'archived' ORDER BY birth_ym").bind(f.id).all()).results;
     const regs = (await db.prepare(`SELECT * FROM smile_registrations WHERE year = ?1 AND child_id IN (SELECT id FROM smile_children WHERE family_id = ?2)`).bind(year, f.id).all()).results;
     const guardians = (await db.prepare('SELECT g.*, u.name AS uname FROM smile_guardians g LEFT JOIN users u ON u.id = g.user_id WHERE g.family_id = ?1 ORDER BY g.role DESC, g.created_at').bind(f.id).all()).results;
     const u = await h.loadUser(db, s.uid), evs = await upcomingEvents(u, t - 6 * 3600000, t + 90 * DAY);
     const ec = evs.length && kids.length ? (await db.prepare(`SELECT * FROM smile_event_children WHERE event_id IN (${evs.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...evs.map((e) => e.id)).all()).results : [];
+    const at = evs.length && kids.length ? (await db.prepare(`SELECT * FROM smile_attendance WHERE event_id IN (${evs.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...evs.map((e) => e.id)).all()).results : [];
+    const att = await attendanceFor(kids, year);
     return J({
       ...base,
       family: { id: f.id, emergency: { name: f.emergency_name, relation: f.emergency_relation, phone: f.emergency_phone } },
-      children: kids.map((c) => childOut(c, regs.find((r) => r.child_id === c.id), true)),   // parents see their own children's details
+      children: kids.map((c) => ({ ...childOut(c, regs.find((r) => r.child_id === c.id), true), attendance: att[c.id] || null, teenEmail: c.teen_email || '', teenLinked: !!c.teen_user_id })),   // parents see their own children's details
       guardians: guardians.map((x) => ({ email: x.email, name: x.uname || x.name, relation: x.relation, role: x.role, status: x.status, me: x.user_id === s.uid })),
       events: evs.map((e) => ({ id: e.id, title: e.title, startsAt: e.starts_at, endsAt: e.ends_at, groups: String(e.children_groups || '').split(','),
-        children: kids.filter((c) => ec.some((x) => x.event_id === e.id && x.child_id === c.id && x.status === 'going')).map((c) => c.id) }))
+        children: kids.filter((c) => ec.some((x) => x.event_id === e.id && x.child_id === c.id && x.status === 'going')).map((c) => c.id),
+        notices: Object.fromEntries(ec.filter((x) => x.event_id === e.id && x.notice && kids.some((c) => c.id === x.child_id)).map((x) => [x.child_id, { kind: x.notice, note: x.notice_note }])),
+        attendance: Object.fromEntries(at.filter((x) => x.event_id === e.id && kids.some((c) => c.id === x.child_id)).map((x) => [x.child_id, { in: x.checked_in_at, out: x.checked_out_at || null, by: x.picked_up_name || null }])) }))
     });
   }
   if (path === '/api/smile/family' && method === 'POST') {
@@ -256,6 +302,158 @@ export async function smileRoutes(request, env, path, url, J, h) {
       if (want.has(c.id)) await db.prepare('UPDATE smile_children SET last_active_at = ?2 WHERE id = ?1').bind(c.id, t).run();
     }
     return J({ ok: true });
+  }
+
+  // A notice for one program: not coming (excused, and taken off the list), arriving late, leaving early; '' clears it
+  if ((m = /^\/api\/smile\/events\/([\w-]+)\/notice$/.exec(path)) && method === 'POST') {
+    const f = await mustFamily(), b = await h.body(request), c = await childOf(f.id, txt(b.childId, 60));
+    const kind = ['absent', 'late', 'early', ''].includes(b.kind) ? b.kind : null; if (kind === null) throw bad('Kind: absent, late or early');
+    const e = await db.prepare('SELECT id, starts_at, ends_at, children_program FROM events WHERE id = ?1').bind(m[1]).first();
+    if (!e || !e.children_program) throw new h.HttpError(404, 'This event has no children’s program');
+    if (e.ends_at < t) throw bad('This program has ended');
+    await db.prepare(`INSERT INTO smile_event_children (event_id, child_id, status, by_user, at, notice, notice_note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+      ON CONFLICT(event_id, child_id) DO UPDATE SET status = CASE WHEN ?6 = 'absent' THEN 'not_going' ELSE status END, notice = ?6, notice_note = ?7, by_user = ?4, at = ?5`)
+      .bind(e.id, c.id, kind === 'absent' ? 'not_going' : 'going', s.uid, t, kind, txt(b.note, 300)).run();
+    return J({ ok: true });
+  }
+  // Link a senior teen's own account (16–17) for self check-in; or unlink
+  if ((m = /^\/api\/smile\/children\/([\w-]+)\/teen$/.exec(path)) && (method === 'POST' || method === 'DELETE')) {
+    const f = await mustFamily(), c = await childOf(f.id, m[1]);
+    if (method === 'DELETE') { await db.prepare('UPDATE smile_children SET teen_email = NULL, teen_user_id = NULL WHERE id = ?1').bind(c.id).run(); return J({ ok: true }); }
+    if (groupFor(c.birth_ym, t, null) !== 'senior_teens') throw bad('Self check-in is for teens aged 16 and 17');
+    const em = txt((await h.body(request)).email, 120).toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw bad('Please enter your teen’s email address');
+    if (await db.prepare('SELECT 1 FROM smile_guardians WHERE email = ?1').bind(em).first()) throw bad('That email belongs to a parent or guardian. Please use the teen’s own email.');
+    const known = await db.prepare("SELECT id FROM users WHERE lower(email) = ?1 AND provider != 'manual' ORDER BY last_seen_at DESC LIMIT 1").bind(em).first();
+    await db.prepare('UPDATE smile_children SET teen_email = ?2, teen_user_id = ?3 WHERE id = ?1').bind(c.id, em, known ? known.id : null).run();
+    return J({ ok: true });
+  }
+  // A senior teen's programs today (and whether a guardian is on site), for self check-in
+  if (path === '/api/smile/teen' && method === 'GET') {
+    const kids = (await db.prepare("SELECT * FROM smile_children WHERE teen_user_id = ?1 AND status = 'active'").bind(s.uid).all()).results;
+    const evs = (await db.prepare("SELECT id, title, starts_at, ends_at, children_groups FROM events WHERE children_program = 1 AND status != 'cancelled' AND starts_at <= ?1 AND ends_at >= ?2 ORDER BY starts_at")
+      .bind(t + 2 * 3600000, t - 3 * 3600000).all()).results;
+    const out = [];
+    for (const c of kids) for (const e of evs) {
+      if (!String(e.children_groups || '').split(',').includes(groupFor(c.birth_ym, e.starts_at, c.group_override))) continue;
+      const a = await db.prepare('SELECT * FROM smile_attendance WHERE event_id = ?1 AND child_id = ?2').bind(e.id, c.id).first();
+      out.push({ childId: c.id, firstName: c.first_name, eventId: e.id, title: e.title, startsAt: e.starts_at, endsAt: e.ends_at,
+        guardianOnSite: (await familyAtEvent(c.family_id, e.id)).some((g) => g.onSite), in: a ? a.checked_in_at : null, out: a ? a.checked_out_at : null });
+    }
+    return J({ programs: out });
+  }
+  // A senior teen checks themself in or out (a guardian, or an adult the guardian named, must be checked in to the program)
+  if ((m = /^\/api\/smile\/teen\/events\/([\w-]+)\/(in|out)$/.exec(path)) && method === 'POST') {
+    const b = await h.body(request), c = await db.prepare("SELECT * FROM smile_children WHERE id = ?1 AND teen_user_id = ?2 AND status = 'active'").bind(txt(b.childId, 60), s.uid).first();
+    if (!c) throw new h.HttpError(403, 'Self check-in is for teens linked by a parent');
+    const e = await db.prepare('SELECT * FROM events WHERE id = ?1').bind(m[1]).first(); if (!e || !e.children_program) throw new h.HttpError(404, 'This event has no children’s program');
+    if (t < e.starts_at - 2 * 3600000 || t > e.ends_at + 3 * 3600000) throw bad('Check-in opens 2 hours before the program');
+    const cur = await db.prepare('SELECT * FROM smile_attendance WHERE event_id = ?1 AND child_id = ?2').bind(e.id, c.id).first();
+    if (m[2] === 'in') {
+      if (!(await familyAtEvent(c.family_id, e.id)).some((g) => g.onSite)) throw bad('Your parent or guardian needs to check in to the program first.');
+      const reg = await db.prepare("SELECT 1 FROM smile_registrations WHERE child_id = ?1 AND year = ?2 AND status = 'approved'").bind(c.id, programYear(e.starts_at)).first();
+      if (!reg) throw bad('You aren’t approved for this year yet. Please ask your parent to register you.');
+      if (!cur) await db.prepare('INSERT INTO smile_attendance (event_id, child_id, checked_in_at, checked_in_by, self) VALUES (?1, ?2, ?3, ?4, 1)').bind(e.id, c.id, t, s.uid).run();
+    } else {
+      if (!cur || cur.checked_out_at) throw bad('You aren’t checked in');
+      await db.prepare("UPDATE smile_attendance SET checked_out_at = ?3, checked_out_by = ?4, picked_up_by = 'self', picked_up_name = ?5 WHERE event_id = ?1 AND child_id = ?2").bind(e.id, c.id, t, s.uid, c.first_name + ' (self)').run();
+    }
+    await db.prepare('UPDATE smile_children SET last_active_at = ?2 WHERE id = ?1').bind(c.id, t).run();
+    return J({ ok: true });
+  }
+
+  /* =============== Children Team on the day (sosmn.org/smile#team) =============== */
+  if (path.startsWith('/api/smile/team')) {
+    mustTeam();
+    const eventRow = async (id) => { const e = await db.prepare('SELECT * FROM events WHERE id = ?1').bind(id).first(); if (!e || !e.children_program) throw new h.HttpError(404, 'This event has no children’s program'); return e; };
+    const mustGroup = (c, e) => { const g = groupFor(c.birth_ym, e.starts_at, c.group_override); if (!myGroups.includes(g)) throw new h.HttpError(403, 'This child isn’t in your group'); return g; };
+    // Programs with a children's session: today first, the past week for corrections
+    if (path === '/api/smile/team/events' && method === 'GET') {
+      const rows = (await db.prepare("SELECT id, title, starts_at, ends_at, children_groups FROM events WHERE children_program = 1 AND status != 'cancelled' AND starts_at <= ?1 AND ends_at >= ?2 ORDER BY starts_at DESC LIMIT 20")
+        .bind(t + 18 * 3600000, t - 7 * DAY).all()).results;
+      return J({ groups: myGroups, events: rows.map((e) => ({ id: e.id, title: e.title, startsAt: e.starts_at, endsAt: e.ends_at, groups: String(e.children_groups || '').split(',').filter((g) => myGroups.includes(g)) })).filter((e) => e.groups.length) });
+    }
+    // One program: children signed up or checked in (in my groups), notices, guardians on site
+    if ((m = /^\/api\/smile\/team\/events\/([\w-]+)$/.exec(path)) && method === 'GET') {
+      const e = await eventRow(m[1]), py = programYear(e.starts_at), eg = String(e.children_groups || '').split(',');
+      const rows = (await db.prepare(`SELECT c.*, x.status AS signup, x.notice, x.notice_note, a.checked_in_at, a.checked_out_at, a.picked_up_name, a.self, a.unapproved,
+          (SELECT status FROM smile_registrations r WHERE r.child_id = c.id AND r.year = ?2) AS reg
+        FROM smile_children c LEFT JOIN smile_event_children x ON x.event_id = ?1 AND x.child_id = c.id LEFT JOIN smile_attendance a ON a.event_id = ?1 AND a.child_id = c.id
+        WHERE c.status != 'archived' AND (a.child_id IS NOT NULL OR x.child_id IS NOT NULL) ORDER BY c.first_name`).bind(e.id, py).all()).results
+        .filter((c) => myGroups.includes(groupFor(c.birth_ym, e.starts_at, c.group_override)));
+      const fams = {}; for (const c of rows) if (!fams[c.family_id]) fams[c.family_id] = await familyAtEvent(c.family_id, e.id);
+      return J({ event: { id: e.id, title: e.title, startsAt: e.starts_at, endsAt: e.ends_at, groups: eg.filter((g) => myGroups.includes(g)), ended: e.ends_at < t },
+        children: rows.map((c) => ({ id: c.id, name: c.first_name + ' ' + c.last_name, firstName: c.first_name, age: ageAt(c.birth_ym, e.starts_at), group: groupFor(c.birth_ym, e.starts_at, c.group_override),
+          hasNeeds: !!(c.allergies || c.care_needs), photoOk: !!c.photo_ok, approved: c.reg === 'approved', signedUp: c.signup === 'going', notice: c.notice || '', noticeNote: c.notice_note || '',
+          in: c.checked_in_at || null, out: c.checked_out_at || null, pickedUp: c.picked_up_name || null, self: !!c.self, unapproved: !!c.unapproved, teenSelf: !!c.teen_user_id,
+          guardians: fams[c.family_id] })) });
+    }
+    // Find a child to add at the door (registered, any status; in my groups)
+    if (path === '/api/smile/team/search' && method === 'GET') {
+      const q = '%' + txt(url.searchParams.get('q'), 40).toLowerCase() + '%', py = programYear(t);
+      const rows = (await db.prepare(`SELECT c.*, (SELECT status FROM smile_registrations r WHERE r.child_id = c.id AND r.year = ?2) AS reg FROM smile_children c
+        WHERE c.status = 'active' AND lower(c.first_name || ' ' || c.last_name) LIKE ?1 ORDER BY c.first_name LIMIT 20`).bind(q, py).all()).results;
+      return J({ children: rows.filter((c) => myGroups.includes(groupFor(c.birth_ym, t, c.group_override))).map((c) => ({ id: c.id, name: c.first_name + ' ' + c.last_name, age: ageAt(c.birth_ym, t), group: groupFor(c.birth_ym, t, c.group_override), approved: c.reg === 'approved' })) });
+    }
+    // A child's details for the teacher: allergies, care needs, notes, emergency contact, guardians (each view recorded)
+    if ((m = /^\/api\/smile\/team\/children\/([\w-]+)$/.exec(path)) && method === 'GET') {
+      const c = await db.prepare('SELECT * FROM smile_children WHERE id = ?1').bind(m[1]).first(); if (!c) throw new h.HttpError(404, 'Child not found');
+      if (!myGroups.includes(groupFor(c.birth_ym, t, c.group_override))) throw new h.HttpError(403, 'This child isn’t in your group');
+      const f = await db.prepare('SELECT * FROM smile_families WHERE id = ?1').bind(c.family_id).first();
+      const guardians = (await db.prepare('SELECT g.email, g.relation, g.role, COALESCE(u.name, g.name) AS name, u.phone FROM smile_guardians g LEFT JOIN users u ON u.id = g.user_id WHERE g.family_id = ?1').bind(c.family_id).all()).results;
+      await log('smile_child_view', c.id, c.first_name + ' ' + c.last_name + ' (Children Team)');
+      return J({ child: { id: c.id, name: c.first_name + ' ' + c.last_name, age: ageAt(c.birth_ym, t), allergies: c.allergies, careNeeds: c.care_needs, teacherNotes: c.teacher_notes, photoOk: !!c.photo_ok },
+        emergency: { name: f.emergency_name, relation: f.emergency_relation, phone: f.emergency_phone },
+        guardians: guardians.map((g) => ({ name: g.name || g.email, relation: g.relation, role: g.role, phone: g.phone || '' })) });
+    }
+    // Check in at the children's room (optionally checking in a guardian to the adult program at the same time)
+    if ((m = /^\/api\/smile\/team\/events\/([\w-]+)\/checkin$/.exec(path)) && method === 'POST') {
+      const e = await eventRow(m[1]), b = await h.body(request);
+      if (t < e.starts_at - 2 * 3600000) throw bad('Check-in opens 2 hours before the program');
+      const c = await db.prepare("SELECT * FROM smile_children WHERE id = ?1 AND status = 'active'").bind(txt(b.childId, 60)).first(); if (!c) throw new h.HttpError(404, 'Child not found');
+      mustGroup(c, e);
+      let fam = await familyAtEvent(c.family_id, e.id);
+      if (b.guardianEmail) {
+        const g = fam.find((x) => x.email === String(b.guardianEmail).toLowerCase()); if (!g || !g.userId) throw bad('Choose a guardian of this family who has signed in to sosmn.org');
+        await h.checkInUser(db, e, g.userId, 'host', t, undefined, s.uid);
+        fam = await familyAtEvent(c.family_id, e.id);
+      }
+      const reg = await db.prepare("SELECT 1 FROM smile_registrations WHERE child_id = ?1 AND year = ?2 AND status = 'approved'").bind(c.id, programYear(e.starts_at)).first();
+      await db.batch([
+        db.prepare(`INSERT INTO smile_attendance (event_id, child_id, checked_in_at, checked_in_by, unapproved) VALUES (?1, ?2, ?3, ?4, ?5)
+          ON CONFLICT(event_id, child_id) DO UPDATE SET checked_out_at = NULL, checked_out_by = NULL, picked_up_by = NULL, picked_up_name = NULL`).bind(e.id, c.id, t, s.uid, reg ? 0 : 1),
+        db.prepare(`INSERT INTO smile_event_children (event_id, child_id, status, by_user, at) VALUES (?1, ?2, 'going', ?3, ?4) ON CONFLICT(event_id, child_id) DO UPDATE SET status = 'going', notice = CASE WHEN notice = 'absent' THEN '' ELSE notice END`).bind(e.id, c.id, s.uid, t),
+        db.prepare('UPDATE smile_children SET last_active_at = ?2 WHERE id = ?1').bind(c.id, t)
+      ]);
+      if (!reg) await log('smile_unapproved_checkin', c.id, c.first_name + ' ' + c.last_name + ' at ' + e.title);
+      return J({ ok: true, guardianOnSite: fam.some((g) => g.onSite), unapproved: !reg });
+    }
+    // Check out to a named guardian of the family (a senior teen may leave on their own)
+    if ((m = /^\/api\/smile\/team\/events\/([\w-]+)\/checkout$/.exec(path)) && method === 'POST') {
+      const e = await eventRow(m[1]), b = await h.body(request);
+      const c = await db.prepare('SELECT * FROM smile_children WHERE id = ?1').bind(txt(b.childId, 60)).first(); if (!c) throw new h.HttpError(404, 'Child not found');
+      const grp = mustGroup(c, e);
+      const cur = await db.prepare('SELECT * FROM smile_attendance WHERE event_id = ?1 AND child_id = ?2').bind(e.id, c.id).first(); if (!cur || cur.checked_out_at) throw bad(c.first_name + ' isn’t checked in');
+      let by, name;
+      if (b.self) { if (grp !== 'senior_teens') throw bad('Only teens aged 16–17 may leave on their own'); by = 'self'; name = c.first_name + ' (self)'; }
+      else {
+        const g = (await familyAtEvent(c.family_id, e.id)).find((x) => x.email === String(b.guardianEmail || '').toLowerCase());
+        if (!g) throw bad('Choose the parent or guardian who is picking ' + c.first_name + ' up');
+        by = g.email; name = g.name + (g.relation ? ' (' + g.relation + ')' : '');
+      }
+      await db.prepare('UPDATE smile_attendance SET checked_out_at = ?3, checked_out_by = ?4, picked_up_by = ?5, picked_up_name = ?6 WHERE event_id = ?1 AND child_id = ?2').bind(e.id, c.id, t, s.uid, by, name).run();
+      return J({ ok: true });
+    }
+    // Undo a check-in or a check-out (a mistake at the door)
+    if ((m = /^\/api\/smile\/team\/events\/([\w-]+)\/undo$/.exec(path)) && method === 'POST') {
+      const e = await eventRow(m[1]), b = await h.body(request);
+      const c = await db.prepare('SELECT * FROM smile_children WHERE id = ?1').bind(txt(b.childId, 60)).first(); if (!c) throw new h.HttpError(404, 'Child not found');
+      mustGroup(c, e);
+      if (b.what === 'out') await db.prepare('UPDATE smile_attendance SET checked_out_at = NULL, checked_out_by = NULL, picked_up_by = NULL, picked_up_name = NULL WHERE event_id = ?1 AND child_id = ?2').bind(e.id, c.id).run();
+      else await db.prepare('DELETE FROM smile_attendance WHERE event_id = ?1 AND child_id = ?2').bind(e.id, c.id).run();
+      await log('smile_attendance_undo', c.id, (b.what === 'out' ? 'check-out' : 'check-in') + ': ' + c.first_name + ' at ' + e.title);
+      return J({ ok: true });
+    }
+    throw new h.HttpError(404, 'Not found');
   }
 
   /* =============== SMiLE Coordinator (admin.sosmn.org/smile) =============== */
@@ -394,6 +592,40 @@ export async function smileRoutes(request, env, path, url, J, h) {
     const rows = (await db.prepare(`SELECT c.*, x.at FROM smile_event_children x JOIN smile_children c ON c.id = x.child_id WHERE x.event_id = ?1 AND x.status = 'going' ORDER BY c.first_name`).bind(e.id).all()).results;
     return J({ children: rows.map((c) => ({ id: c.id, name: c.first_name + ' ' + c.last_name, age: ageAt(c.birth_ym, e.starts_at), group: groupFor(c.birth_ym, e.starts_at, c.group_override), hasNeeds: !!(c.allergies || c.care_needs), photoOk: !!c.photo_ok })) });
   }
+  // Children Team members (teachers and helpers) and their groups: the SMiLE Coordinator manages them
+  if (path === '/api/smile/admin/team' && method === 'GET') {
+    return J({ isLead, team: (await db.prepare('SELECT t.email, t.groups, u.name FROM smile_team t LEFT JOIN users u ON lower(u.email) = t.email GROUP BY t.email ORDER BY t.email').all()).results
+      .map((x) => ({ email: x.email, name: x.name || '', groups: String(x.groups || '').split(',').filter(Boolean) })) });
+  }
+  if ((m = /^\/api\/smile\/admin\/team(?:\/(.+))?$/.exec(path)) && (method === 'POST' || method === 'DELETE')) {
+    mustLead();
+    const b = method === 'POST' ? await h.body(request) : {};
+    const em = (method === 'POST' ? txt(b.email, 120) : decodeURIComponent(m[1] || '')).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) throw bad('Please enter an email address');
+    if (method === 'POST') {
+      const groups = (Array.isArray(b.groups) ? b.groups : []).filter((g) => GROUP_KEYS.includes(g)); if (!groups.length) throw bad('Choose at least one group');
+      await db.prepare('INSERT INTO smile_team (email, groups, added_by, added_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(email) DO UPDATE SET groups = ?2').bind(em, groups.join(','), s.email, t).run();
+      await log('smile_team_add', em, groups.join(', '));
+    } else { await db.prepare('DELETE FROM smile_team WHERE email = ?1').bind(em).run(); await log('smile_team_remove', em, null); }
+    return J({ ok: true });
+  }
+  // Attendance for the program year: each child (70% guide), each program, children not checked out yet
+  if (path === '/api/smile/admin/attendance' && method === 'GET') {
+    const y = Number(url.searchParams.get('year')) || year;
+    const kids = (await db.prepare("SELECT c.* FROM smile_children c JOIN smile_registrations r ON r.child_id = c.id AND r.year = ?1 AND r.status = 'approved' WHERE c.status != 'archived' ORDER BY c.first_name").bind(y).all()).results;
+    const att = await attendanceFor(kids, y);
+    const evs = (await db.prepare(`SELECT e.id, e.title, e.starts_at, e.ends_at, (SELECT COUNT(*) FROM smile_attendance a WHERE a.event_id = e.id) AS came,
+        (SELECT COUNT(*) FROM smile_event_children x WHERE x.event_id = e.id AND x.status = 'going') AS signed,
+        (SELECT COUNT(*) FROM smile_attendance a WHERE a.event_id = e.id AND a.checked_out_at IS NULL) AS still_in
+      FROM events e WHERE e.children_program = 1 AND e.status != 'cancelled' AND e.starts_at <= ?1 AND e.starts_at > ?2 ORDER BY e.starts_at DESC LIMIT 60`).bind(t, t - 430 * DAY).all()).results
+      .filter((e) => programYear(e.starts_at) === y);
+    const open = (await db.prepare(`SELECT a.event_id, e.title, e.ends_at, c.id, c.first_name, c.last_name FROM smile_attendance a JOIN events e ON e.id = a.event_id JOIN smile_children c ON c.id = a.child_id
+      WHERE a.checked_out_at IS NULL AND e.ends_at < ?1 AND e.ends_at > ?2 ORDER BY e.ends_at DESC`).bind(t, t - 14 * DAY).all()).results;
+    return J({ year: y,
+      children: kids.map((c) => ({ id: c.id, name: c.first_name + ' ' + c.last_name, group: groupFor(c.birth_ym, t, c.group_override), ...(att[c.id] || { held: 0, present: 0, excused: 0, pct: null }) })),
+      events: evs.map((e) => ({ id: e.id, title: e.title, startsAt: e.starts_at, signedUp: e.signed, came: e.came, stillIn: e.ends_at < t ? e.still_in : 0 })),
+      notCheckedOut: open.map((x) => ({ eventId: x.event_id, title: x.title, endsAt: x.ends_at, childId: x.id, name: x.first_name + ' ' + x.last_name })) });
+  }
   // SMiLE Coordinators (owner and admins appoint them)
   if (path === '/api/smile/admin/coordinators' && method === 'GET') {
     return J({ isLead, isAdmin, coordinators: (await db.prepare("SELECT c.email, c.role, c.added_by AS addedBy, u.name FROM smile_coordinators c LEFT JOIN users u ON lower(u.email) = c.email GROUP BY c.email ORDER BY c.role DESC, c.email").all()).results });
@@ -422,10 +654,11 @@ export async function tidy(db, t) {
   for (const c of gone) {
     await db.batch([
       db.prepare('DELETE FROM smile_event_children WHERE child_id = ?1').bind(c.id),
+      db.prepare('DELETE FROM smile_attendance WHERE child_id = ?1').bind(c.id),
       db.prepare('DELETE FROM smile_registrations WHERE child_id = ?1').bind(c.id),
       db.prepare('DELETE FROM smile_children WHERE id = ?1').bind(c.id)
     ]);
   }
-  await db.prepare(`UPDATE smile_children SET status = 'archived', allergies = '', care_needs = '', teacher_notes = '', updated_at = ?1
+  await db.prepare(`UPDATE smile_children SET status = 'archived', allergies = '', care_needs = '', teacher_notes = '', teen_email = NULL, teen_user_id = NULL, updated_at = ?1
     WHERE status = 'active' AND COALESCE(last_active_at, created_at) < ?2`).bind(t, t - ARCHIVE_DAYS * DAY).run().catch(() => {});
 }

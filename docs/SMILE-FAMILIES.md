@@ -1,7 +1,7 @@
 # SMiLE for Families — children and family program support
 
 **School for Meditation & Life Skills Education (SMiLE) for Families** *(working name, subject to review)*
-Science of Spirituality Minneapolis Meditation Center · sosmn.org, admin.sosmn.org, Meditation Copilot · drafted Dec 8, 2026 · **phase 1 built in v0.32** · owner: Arvind
+Science of Spirituality Minneapolis Meditation Center · sosmn.org, admin.sosmn.org, Meditation Copilot · drafted Dec 8, 2026 · **phase 1 built in v0.32, phase 2 (on the day) in v0.33** · owner: Arvind
 
 Supporting families who come to the center with children: registering children, keeping them safe, tracking attendance and growth (The Light Path), and giving teachers what they need. **The program is always free: no fees are asked for or accepted.**
 
@@ -55,7 +55,8 @@ Children learn meditation to stay calm, ethical values of giving and helping oth
 | **Designated guardian** | An adult named by a parent (another parent, grandparent…) who may bring the child and stay on site |
 | **SMiLE Assistant** (junior admin, new) | Reviews registrations (approve or ask for information), programs, children's details (each view recorded). Can't decline, approve withdrawals, publish guidelines or training, or appoint people. Appointed by a SMiLE Coordinator. |
 | **SMiLE Coordinator** (Children Coordinator, new) | Reviews and approves registrations, checks orientation and training, manages groups, teachers and events with a children's program, Light Path approvals, the annual ceremony list. *The 2023 Code also names co-coordinators for the Indian satsang and children program admins: these can be extra Children Coordinators or Children Team members.* |
-| **Children Team member** (teacher or helper) | Sees only their group on the day (names, allergies and care notes), takes attendance, records Light Path milestones, uses the Teaching Hub |
+| **Children Team member** (teacher or helper) | Added by a SMiLE Coordinator with their groups (v0.33). On the day, at sosmn.org/smile → Children Team: sees their groups (names, allergy and care flags; details on tap, each view recorded), checks children in and out. Later: records Light Path milestones, uses the Teaching Hub. No admin.sosmn.org access needed. SMiLE Coordinators and Assistants can do the same for every group. |
+| **Senior teen** (16–17) | With their own sign-in, linked by a parent: checks themself in and out once a guardian of the family is checked in to the program (v0.33) |
 | **Super Admin / admins** | Everything |
 
 Child health and care details are visible **only** to the Children Coordinator and that day's teachers, never to Comms, Social or Host Admins.
@@ -75,13 +76,17 @@ Child health and care details are visible **only** to the Children Coordinator a
 - **Status:** Submitted → Approved (or *More information needed*) → Withdrawn. Parents are notified when it changes.
 - **Withdraw** a child: the parent asks, the SMiLE Coordinator talks with the family and approves, and the record is deleted 14 days later.
 
-## 5. On the day (phase 2)
+## 5. On the day (phase 2, built in v0.33)
 
-- **Check-in:** a teacher checks in the child, and the guardian is checked in to the adult program. Children under 5 are checked in with the parent.
-- **Check-out:** only to a registered guardian. Teens 16–17 may check themselves in and out, and guardians see it.
-- **Teacher's screen:** that day's group, with allergy icons and care notes.
-- **Attendance:** counts toward the 70% expectation and the Light Path. Parents see "attended 18 of 24 this year".
-- **Absences:** parents tell the coordinator in advance about planned absences, late arrival or leaving early. Unplanned absences can be noted by the teacher.
+- **Who:** Children Team members (their groups), SMiLE Coordinators and Assistants (every group), at **sosmn.org/smile → Children Team** on a phone.
+- **Programs:** today's programs with a children's session, plus the past week for corrections.
+- **Check-in:** a teacher checks the child in. If no guardian of the family is checked in to the (adult) program, the screen warns and offers to check a guardian in at the same time. A child who isn't approved for the year can still be checked in (found by name), and is flagged for the coordinator. Children under 5 stay with a parent (not checked in here).
+- **Check-out:** only to a **named** parent or guardian of the family, chosen on screen; the name is recorded and parents see "picked up 12:05 by …". Teens 16–17 may leave on their own. Mistakes can be undone.
+- **Senior teens (16–17):** a parent enters the teen's own email ("Self check-in"); with that sign-in the teen checks themself in and out, only after a guardian of the family is checked in to the program. Parents see it.
+- **Teacher's screen:** the group with allergy/care flags, no-photo flags, parents' notices, who is in the room and which guardian is on site; details (allergies, care needs, parents' notes, phone numbers, emergency contact) on tap, each view recorded.
+- **Still in the room:** after a program ends, the screen lists children still checked in; the coordinator's Attendance page lists children not checked out in the past 2 weeks.
+- **Parents' notices:** for each program, "Not coming", "Arriving late" or "Leaving early", with a note. "Not coming" takes the child off the list and is excused.
+- **Attendance:** for each child in the program year, the sessions held for their group since they were approved, minus absences told in advance; and how many they came to. Parents see "Attended 18 of 24 (2 excused)". The coordinator's **Attendance** page lists each child, those below 70% (with at least 3 sessions), and each program (signed up, came, not checked out). *The 70% is a guide for a kind conversation with the parents (2023 Code); nothing happens automatically.*
 
 ## 6. The Light Path (phase 3)
 
@@ -190,13 +195,18 @@ A library of lesson plans and teaching materials, organized by group (Juniors, S
 - The guidelines are a draft placeholder until a coordinator pastes the approved text and publishes it. Orientation and refresher are placeholders.
 - SMiLE Coordinators need access to admin.sosmn.org in Cloudflare Access (Admins application).
 
+### Built (v0.33) — phase 2, on the day
+- Server: `api/src/smile.js` (team, teen and notice routes; attendance), migration `0030_smile_day.sql` (`smile_team`, `smile_attendance`; notices on `smile_event_children`; `teen_email`, `teen_user_id` on `smile_children`).
+- sosmn.org/smile: Children Team screens (`#team`, `#team/<event>`), parents' notices and attendance, teen self check-in card and set-up.
+- admin → SMiLE: **Attendance** page; **Team** page now also manages the Children Team and their groups. "Test as" has a Children Team role.
+- Getting started: Ashwini adds teachers and helpers in admin → SMiLE → Team → Children Team (their sign-in email and groups). They don't need Cloudflare Access.
+
 ### Next phases
-- **Phase 2 — on the day:** children's check-in and check-out (by a guardian; teens 16–17 themselves, with a guardian on site), parents check children in from the portal, teacher screens with allergy flags, attendance and the 70% expectation, parents see attendance.
 - **Phase 3 — The Light Path:** milestones by pillar, approaching-next-level list, Diwali ceremony list, parents see their child's level.
-- **Phase 4 — Teachers' portal and Teaching Hub (smile.sosmn.org):** Children Team role with assigned groups, lesson plans by group (and adult sessions for speakers), teachers' view of their group.
+- **Phase 4 — Teachers' portal and Teaching Hub (smile.sosmn.org):** lesson plans by group (and adult sessions for speakers), teachers' view of their group.
 
 ### Getting started (after the v0.32 release)
-1. Arvind adds Ashwini as **SMiLE Coordinator** (admin → SMiLE → Coordinators) and to Cloudflare Access (Admins application) for admin.sosmn.org.
+1. Arvind adds Ashwini as **SMiLE Coordinator** (admin → SMiLE → Team) and to Cloudflare Access (Admins application) for admin.sosmn.org.
 2. Ashwini adds SMiLE Assistants as needed (they need Cloudflare Access too).
 3. After the organization approves the guidelines, Ashwini pastes and publishes them, and fills in the orientation and refresher.
 4. Share sosmn.org/smile with families directly (it isn't linked from the site). Registrations for 2027 are open now; sessions begin Feb 1.

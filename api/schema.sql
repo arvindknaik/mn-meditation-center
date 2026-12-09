@@ -252,3 +252,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_auction_bidder_no ON auction_bidders(aucti
 -- ---------- v0.32: SMiLE for Families (migration 0027) ----------
 -- smile_coordinators, smile_families, smile_guardians, smile_children, smile_consents, smile_registrations, smile_event_children, smile_docs;
 -- events.children_program INTEGER, events.children_groups TEXT. See api/migrations/0027_smile.sql for the columns.
+
+-- v0.33 (migration 0029): checkins.walk_in INTEGER — 1 = no Going/Maybe RSVP before checking in, 0 = had one, NULL = before v0.33
+
+-- v0.33 (migration 0030): SMiLE on the day — smile_team (Children Team and their groups), smile_attendance (check-in and check-out,
+-- picked up by), smile_event_children.notice / notice_note (parents' notices), smile_children.teen_email / teen_user_id (teen self check-in).
+-- See api/migrations/0030_smile_day.sql.

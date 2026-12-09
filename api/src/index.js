@@ -26,7 +26,7 @@ const SESSION_DAYS = 30;
 const TEST_ROLES = [
   { key: 'guest', label: 'Guest' }, { key: 'seeker', label: 'New seeker' }, { key: 'satsangi', label: 'Satsangi' }, { key: 'initiate', label: 'Initiate' },
   { key: 'tc', label: 'Team Coordinator' }, { key: 'seva', label: 'Seva Coordinator' }, { key: 'host', label: 'Host Admin' }, { key: 'comms', label: 'Comms Admin' },
-  { key: 'social', label: 'Social Admin' }, { key: 'smile', label: 'SMiLE Coordinator' }, { key: 'smile_asst', label: 'SMiLE Assistant' }, { key: 'super', label: 'Super Admin' }];
+  { key: 'social', label: 'Social Admin' }, { key: 'smile', label: 'SMiLE Coordinator' }, { key: 'smile_asst', label: 'SMiLE Assistant' }, { key: 'smile_team', label: 'Children Team' }, { key: 'super', label: 'Super Admin' }];
 const TEST_PERSONA_OWNER = 'test-super@example.test';
 const testRolesOn = (env) => env.DEV_LOGIN === 'true' || env.TEST_ROLES === 'on';
 // The center team (Super Admin, admins, hosts, Comms Admins, Seva Coordinators): a session stays open while they use it,
@@ -373,8 +373,10 @@ async function checkInUser(db, e, uid, method, t, guests, byUser) {
     guests = r ? r.guests || 0 : 0;
   } else guests = guestsOf(guests);
   if (!existing) {
+    // v0.33: a walk-in = no Going/Maybe RSVP before checking in (the check-in records a Going RSVP below, so note it now)
+    const before = await db.prepare("SELECT 1 FROM rsvps WHERE event_id = ?1 AND user_id = ?2 AND status IN ('going', 'maybe')").bind(e.id, uid).first();
     await db.batch([
-      db.prepare('INSERT INTO checkins (event_id, user_id, method, checked_in_at, by_user, guests) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(e.id, uid, method, t, byUser || null, guests),
+      db.prepare('INSERT INTO checkins (event_id, user_id, method, checked_in_at, by_user, guests, walk_in) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(e.id, uid, method, t, byUser || null, guests, before ? 0 : 1),
       db.prepare(`INSERT INTO rsvps (event_id, user_id, status, updated_at, guests) VALUES (?1, ?2, 'going', ?3, ?4)
         ON CONFLICT(event_id, user_id) DO UPDATE SET status = 'going', updated_at = ?3`).bind(e.id, uid, t, guests)
     ]);
@@ -699,6 +701,8 @@ async function handle(request, env) {
     if (['host', 'comms', 'social'].includes(r.key)) ops.push(db.prepare("INSERT INTO staff (email, role, added_by, added_at) VALUES (?1, ?3, 'test-as', ?2)").bind(email, t, r.key));
     if (r.key === 'seva') ops.push(db.prepare("INSERT INTO seva_coordinators (email, added_by, added_at) VALUES (?1, 'test-as', ?2)").bind(email, t));
     ops.push(db.prepare('DELETE FROM smile_coordinators WHERE email = ?1').bind(email));
+    ops.push(db.prepare('DELETE FROM smile_team WHERE email = ?1').bind(email));
+    if (r.key === 'smile_team') ops.push(db.prepare("INSERT INTO smile_team (email, added_by, added_at) VALUES (?1, 'test-as', ?2)").bind(email, t));
     if (r.key === 'smile' || r.key === 'smile_asst') ops.push(db.prepare("INSERT INTO smile_coordinators (email, added_by, added_at, role) VALUES (?1, 'test-as', ?2, ?3)").bind(email, t, r.key === 'smile' ? 'lead' : 'assistant'));
     if (r.key === 'tc') {
       const team = teams.find((x) => x.id === b.team) || teams[0];
@@ -1955,13 +1959,13 @@ async function handle(request, env) {
     const one = (sql, ...a) => db.prepare(sql).bind(m[1], ...a).first();
     const f = await one(`SELECT (SELECT COUNT(*) FROM event_views WHERE event_id = ?1) AS viewers,
         (SELECT COALESCE(SUM(views), 0) FROM event_views WHERE event_id = ?1) AS views,
-        (SELECT COUNT(*) FROM rsvps WHERE event_id = ?1 AND status = 'going') AS going,
+        (SELECT COUNT(*) FROM rsvps r WHERE r.event_id = ?1 AND r.status = 'going' AND NOT EXISTS (SELECT 1 FROM checkins c WHERE c.event_id = ?1 AND c.user_id = r.user_id AND c.walk_in = 1)) AS going,   -- v0.33: not walk-ins
         (SELECT COUNT(*) FROM rsvps WHERE event_id = ?1 AND status = 'maybe') AS maybe,
         (SELECT COUNT(*) FROM rsvps WHERE event_id = ?1 AND status = 'no') AS cant,
         (SELECT COUNT(*) FROM checkins WHERE event_id = ?1) AS came,
         (SELECT COALESCE(SUM(guests), 0) FROM checkins WHERE event_id = ?1) AS guests,
         (SELECT COUNT(*) FROM rsvps r WHERE r.event_id = ?1 AND r.status = 'going' AND NOT EXISTS (SELECT 1 FROM checkins c WHERE c.event_id = ?1 AND c.user_id = r.user_id)) AS noShows,
-        (SELECT COUNT(*) FROM checkins c WHERE c.event_id = ?1 AND NOT EXISTS (SELECT 1 FROM rsvps r WHERE r.event_id = ?1 AND r.user_id = c.user_id AND r.status IN ('going','maybe'))) AS walkIns,
+        (SELECT COUNT(*) FROM checkins c WHERE c.event_id = ?1 AND (c.walk_in = 1 OR (c.walk_in IS NULL AND NOT EXISTS (SELECT 1 FROM rsvps r WHERE r.event_id = ?1 AND r.user_id = c.user_id AND r.status IN ('going','maybe'))))) AS walkIns,
         (SELECT COUNT(*) FROM checkins c WHERE c.event_id = ?1 AND NOT EXISTS (SELECT 1 FROM checkins c2 WHERE c2.user_id = c.user_id AND c2.checked_in_at < c.checked_in_at)) AS firstTimers,
         (SELECT COUNT(DISTINCT c.user_id) FROM checkins c WHERE c.event_id = ?1 AND EXISTS (SELECT 1 FROM checkins c2 JOIN events e2 ON e2.id = c2.event_id
             WHERE c2.user_id = c.user_id AND e2.id != ?1 AND e2.starts_at > ?2 AND e2.starts_at <= ?2 + 30 * 86400000)) AS returned30`, e.starts_at);
@@ -2028,7 +2032,7 @@ async function handle(request, env) {
   throw new HttpError(404, 'Not found');
 }
 // Helpers shared with api/src/newsletter.js
-const H = { personByEmail, bad, HttpError, body, now, str, requireUser, readSession, roleOf, loadUser, logAdmin, centerDay, centerDayStart, youtubeId, levelsFor, sqlIn };
+const H = { personByEmail, bad, HttpError, body, now, str, requireUser, readSession, roleOf, loadUser, logAdmin, centerDay, centerDayStart, youtubeId, levelsFor, sqlIn, checkInUser };
 
 // For unit tests (tests/unit). Not used by the Worker runtime.
 export { calcJourney, calcStage, calcStatus, validateChallenge, challengeOut, validateEvent, centerDayStart, windowFor, validateLibrary, validateQuiz, checkApproval, libraryOut, TOPICS, bookRef, fromGoogleBooks, fromOpenLibrary };

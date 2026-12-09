@@ -506,3 +506,16 @@ html.mc-desktop .recent-grid { grid-template-columns: 1fr 1fr; }
 .sm-doc h2 { margin-top: 4px; }
 .sm-foot { margin-top: 18px; }
 .smile-page .chk { display: inline-flex; gap: 6px; align-items: center; font-weight: 600; } .sheet .chk { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+/* SMiLE v0.33: Children Team on the day, teen check-in */
+.sm-teen { border-left: 4px solid var(--navy); }
+.sm-tev { display: block; text-decoration: none; color: inherit; } .sm-tev small { display: block; } .sm-tev.live { border-left: 4px solid var(--ok); }
+.sm-kid { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.sm-kid:first-of-type { border-top: 0; }
+.sm-kid.here { background: var(--ok-soft); margin: 0 -12px; padding: 10px 12px; border-radius: 8px; }
+.sm-kid.gone { opacity: .6; }
+.sm-kid .tag { margin: 2px 0; }
+.sm-kbtn { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.sm-warn { color: #a33; font-weight: 600; }
+.sm-alert { border-left: 4px solid #c33; }
+.sm-pickup { display: grid; gap: 8px; } .sm-pickup .btn { justify-content: flex-start; text-align: left; }
+.sm-dl dt { font-weight: 600; margin-top: 8px; } .sm-dl dd { margin: 2px 0 0; }

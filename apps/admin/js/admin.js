@@ -715,7 +715,7 @@
       }).catch(function (x) { $('apErr').textContent = x.message; }).then(function () { go.disabled = false; });
     };
   }
-  function drawPeople() {
+  function drawPeople() { personFrom = 'people';
     var cm = isAdmin() || role === 'comms';
     app.innerHTML = '<div class="sec-head page-head"><h1>People</h1><span class="adm-actions">' + (cm ? '<button class="btn btn-primary btn-sm" id="pAdd" type="button">+ Add people</button><button class="btn btn-soft btn-sm" id="pCsv" type="button">⬇ Download all (CSV)</button>' : '') + '</span></div>' +
       '<div class="card"><div class="filters"><input type="search" class="input" id="pFind" placeholder="Search by name, email or phone" value="' + esc(pq) + '" autocomplete="off">' +
@@ -792,7 +792,7 @@
     orientation: ['Orientation done', '5+ workshops and 2 challenges: congratulate, suggest satsang'], satsangi: ['Ready to be Satsangi?', 'Comes to satsang regularly (6+ in 3 months). Flag them on their page if right'],
     mentor: ['No mentor yet', 'Comes regularly; pair them with a mentor'], drifting: ['Drifted', 'Came often, not seen in 60+ days (Passive and Declined people are left out)'] };
 
-  function drawFollowups() {
+  function drawFollowups() { personFrom = 'followups';
     loading();
     S.api('GET', '/api/admin/followups').then(function (j) {
       var items = j.items || [];
@@ -831,7 +831,7 @@
   }
 
   var jFilter = { level: '', status: '', sevadar: false, nomentor: false, q: '' };
-  function drawJourney(lv) {
+  function drawJourney(lv) { personFrom = 'journey';
     if (lv !== undefined && lv !== '') jFilter.level = lv === 'all' ? '' : lv;
     loading();
     var qs = '?stage=' + encodeURIComponent(jFilter.level) + '&status=' + encodeURIComponent(jFilter.status) + (jFilter.sevadar ? '&sevadar=1' : '') + (jFilter.nomentor ? '&nomentor=1' : '') + (jFilter.q ? '&q=' + encodeURIComponent(jFilter.q) : '');
@@ -879,6 +879,12 @@
     }
   }
   var TL = { joined: 'Signed up', viewed: 'Opened', rsvp: 'RSVP', checkin: 'Came to', milestone: 'Milestone', challenge: 'Finished a challenge' };
+  // v0.33: the person page's breadcrumb goes back to the list it was opened from (People, Journey or Follow-ups)
+  var personFrom = 'people';
+  function personCrumb() {
+    var L = { people: 'People', journey: 'Journey', followups: 'Follow-ups' }, back = tabSeen(personFrom) ? personFrom : 'people';
+    return '<a href="#' + back + '">‹ ' + L[back] + '</a>';
+  }
   function drawPerson(uid) {
     loading();
     Promise.all([S.api('GET', '/api/admin/users/' + encodeURIComponent(uid)), S.api('GET', '/api/admin/users/' + encodeURIComponent(uid) + '/journey')]).then(function (r) {
@@ -886,7 +892,7 @@
       var auto = J.computed === 'satsangi' || J.computed === 'initiate' ? null : J.computed;
       var lvOpts = Object.keys(LEVEL).map(function (k) { var sel = J.override ? J.override === k : J.level === k;
         return '<option value="' + k + '"' + (sel ? ' selected' : '') + '>' + esc(LEVEL[k]) + (k === auto && !J.override ? ' (automatic)' : '') + '</option>'; }).join('');
-      app.innerHTML = '<p class="crumbs"><a href="#journey">‹ Journey</a> · <a href="#people">People</a></p><div class="grid2 top"><div>' +
+      app.innerHTML = '<p class="crumbs">' + personCrumb() + '</p><div class="grid2 top"><div>' +
         '<div class="card"><h1 class="h-person">' + esc(p.name || '(no name)') + ' ' + lvTag(J.level) + ' ' + stTag(J.status) + (J.sevadar ? ' <span class="tag gold">Sevadar</span>' : '') + '</h1>' +
         (J.providerName ? '<p class="small muted" style="margin-top:-6px">Name from sign-in: ' + esc(J.providerName) + '</p>' : '') +
         (J.declined ? '<p class="small notice warn">Asked for <b>no messages</b> from the center. Don’t send announcements or reminders.</p>' : '') +

@@ -56,10 +56,10 @@
         '<div class="actions"><button class="btn btn-ghost" data-close type="button">Not now</button></div>');
       $('gBtn').onclick = function () {
         $('siErr').textContent = '';
-        S.signInGoogle().then(function () { closeSheet(); return ensureContact(); }).then(res, function (x) { $('siErr').textContent = x.message; });
+        S.signInGoogle().then(function () { closeSheet(); return ensureContact(); }).then(res, function (x) { if ($('siErr')) $('siErr').textContent = x.message; });
       };
       $('mBtn').onclick = function () { S.signInMicrosoft(); };
-      if ($('tBtn')) $('tBtn').onclick = function () { var e = $('tEmail').value.trim(); if (!e) return; S.signInTest(e, e.split('@')[0]).then(function () { closeSheet(); return ensureContact(); }).then(res, function (x) { $('siErr').textContent = x.message; }); };
+      if ($('tBtn')) $('tBtn').onclick = function () { var e = $('tEmail').value.trim(); if (!e) return; S.signInTest(e, e.split('@')[0]).then(function () { closeSheet(); return ensureContact(); }).then(res, function (x) { if ($('siErr')) $('siErr').textContent = x.message; }); };
       $('sheet').addEventListener('close', function once() { $('sheet').removeEventListener('close', once); if (!S.valid()) rej(new Error('cancelled')); }, { once: true });
     });
   }
@@ -100,7 +100,7 @@
         var phone = $('cPhone').value.trim() || null;
         if (needPriv && !$('cPriv').checked) { $('cErr').textContent = 'Please tick that you have read the privacy notice.'; return; }
         S.saveContact({ name: $('cName').value.trim(), zip: $('cZip').value.trim() || null, phone: phone, smsOk: !!phone && $('cSms').checked && !$('cNoMsg').checked, noMessages: $('cNoMsg').checked, privacyAgree: needPriv || undefined })
-          .then(function () { return S.refreshMe(); }).then(function () { closeSheet(); toast('Saved.'); res(S.session()); }, function (x) { $('cErr').textContent = x.message; });
+          .then(function () { return S.refreshMe(); }).then(function () { closeSheet(); toast('Saved.'); res(S.session()); }, function (x) { if ($('cErr')) $('cErr').textContent = x.message; });
       };
       $('sheet').addEventListener('close', function once() { if (!S.contactOk()) rej(new Error('cancelled')); }, { once: true });
     });

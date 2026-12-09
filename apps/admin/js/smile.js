@@ -1,6 +1,7 @@
 /* admin.sosmn.org/smile → SMiLE for Families, the SMiLE Coordinator's realm (v0.32). Spec: docs/SMILE-FAMILIES.md.
  * Pages: #smile (registrations to review, children by group) · #smile/child/<id> (health and care details: each view is recorded)
- *        #smile/events (which programs have a children's session) · #smile/docs (guidelines, orientation, training) · #smile/team (coordinators)
+ *        #smile/events (which programs have a children's session) · #smile/attendance (v0.33: each child against the 70% guide, each program,
+ *        children not checked out) · #smile/docs (guidelines, orientation, training) · #smile/team (coordinators, and the Children Team with their groups)
  * Uses the admin site's shared helpers (window.ADMIN_KIT). The server checks everything again.
  */
 (function () {
@@ -15,7 +16,7 @@
   function day(ms) { return ms ? new Date(ms).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric', year: 'numeric' }) : '—'; }
   function when(ms) { return new Date(ms).toLocaleString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
   function nav(cur) {
-    return '<div class="sec-head"><h1>SMiLE for Families</h1></div><div class="seg sm-nav">' + [['', 'Children'], ['events', 'Programs'], ['docs', 'Guidelines & training'], ['team', 'Coordinators']].map(function (x) {
+    return '<div class="sec-head"><h1>SMiLE for Families</h1></div><div class="seg sm-nav">' + [['', 'Children'], ['events', 'Programs'], ['attendance', 'Attendance'], ['docs', 'Guidelines & training'], ['team', 'Team']].map(function (x) {
       return '<a href="#smile' + (x[0] ? '/' + x[0] : '') + '" class="' + (cur === x[0] ? 'on' : '') + '">' + x[1] + '</a>';
     }).join('') + '</div>';
   }
@@ -184,15 +185,55 @@
         }).join('') + '</ul>' : '<p class="muted">None yet: admins can do everything here.</p>') +
         (j.isLead ? '<div class="actions-inline"><input class="input input-sm" id="ccE" type="email" placeholder="Email" style="width:260px">' +
           (j.isAdmin ? '<select class="input input-sm" id="ccR"><option value="lead">SMiLE Coordinator</option><option value="assistant">SMiLE Assistant</option></select>' : '<input type="hidden" id="ccR" value="assistant">') +
-          '<button class="btn btn-primary btn-sm" type="button" id="ccAdd">Add</button></div>' : '') + '</div>';
+          '<button class="btn btn-primary btn-sm" type="button" id="ccAdd">Add</button></div>' : '') + '</div><div id="smCt"></div>';
+      drawChildrenTeam();
       if ($('ccAdd')) $('ccAdd').onclick = function () { S.api('POST', '/api/smile/admin/coordinators', { email: $('ccE').value, role: $('ccR').value }).then(function () { k.toast('Added. Remember Cloudflare Access for admin.sosmn.org.', 5000); drawTeam(); }).catch(function (x) { k.toast(x.message); }); };
       k.app.querySelectorAll('[data-rm]').forEach(function (b) { b.onclick = function () { if (window.confirm('Remove ' + b.dataset.rm + '?')) S.api('DELETE', '/api/smile/admin/coordinators/' + encodeURIComponent(b.dataset.rm)).then(function () { k.toast('Removed.'); drawTeam(); }).catch(function (x) { k.toast(x.message); }); }; });
     }).catch(K().fail);
   }
 
+  // Children Team: teachers and helpers, and the groups they look after (they work at sosmn.org/smile#team, no admin access needed)
+  function drawChildrenTeam() {
+    var k = K();
+    S.api('GET', '/api/smile/admin/team').then(function (j) {
+      var gsel = function (pre, on) { return GKEYS.map(function (g) { return '<label class="chk"><input type="checkbox" data-' + pre + '="' + g + '"' + (!on || on.indexOf(g) >= 0 ? ' checked' : '') + '> ' + GROUP[g].replace(/ \(.*/, '') + '</label>'; }).join(' '); };
+      $('smCt').innerHTML = '<h2>Children Team</h2><div class="card"><p class="small muted">Teachers and helpers. On the day they open <b>sosmn.org/smile</b> → Children Team to check children in and out for their groups and see allergies and care notes (each view is recorded). ' +
+        'They don’t need access to admin.sosmn.org. Coordinators and Assistants can do the same for every group.</p>' +
+        (j.team.length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Member</th><th>Groups</th><th></th></tr></thead><tbody>' + j.team.map(function (m) {
+          return '<tr><td>' + esc(m.name ? m.name + ' · ' : '') + esc(m.email) + '</td><td>' + (j.isLead ? '<span class="sm-gs" data-who="' + esc(m.email) + '">' + gsel('g', m.groups) + '</span>' : esc(m.groups.map(function (g) { return GROUP[g].replace(/ \(.*/, ''); }).join(', '))) + '</td>' +
+            '<td>' + (j.isLead ? '<button class="linkbtn small" type="button" data-trm="' + esc(m.email) + '">Remove</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="muted">No one yet.</p>') +
+        (j.isLead ? '<div class="actions-inline"><input class="input input-sm" id="ctE" type="email" placeholder="Email (the one they sign in with)" style="width:260px"><span>' + gsel('n') + '</span><button class="btn btn-primary btn-sm" type="button" id="ctAdd">Add</button></div>' : '') + '</div>';
+      function save(email, groups, msg) { return S.api('POST', '/api/smile/admin/team', { email: email, groups: groups }).then(function () { k.toast(msg); drawChildrenTeam(); }).catch(function (x) { k.toast(x.message); }); }
+      if ($('ctAdd')) $('ctAdd').onclick = function () { save($('ctE').value, [].map.call(k.app.querySelectorAll('[data-n]:checked'), function (x) { return x.dataset.n; }), 'Added. They’ll see Children Team at sosmn.org/smile once signed in.'); };
+      k.app.querySelectorAll('.sm-gs').forEach(function (w) { w.onchange = function () { save(w.dataset.who, [].map.call(w.querySelectorAll('[data-g]:checked'), function (x) { return x.dataset.g; }), 'Groups saved.'); }; });
+      k.app.querySelectorAll('[data-trm]').forEach(function (b) { b.onclick = function () { if (window.confirm('Remove ' + b.dataset.trm + ' from the Children Team?')) S.api('DELETE', '/api/smile/admin/team/' + encodeURIComponent(b.dataset.trm)).then(function () { k.toast('Removed.'); drawChildrenTeam(); }).catch(function (x) { k.toast(x.message); }); }; });
+    }).catch(function () {});
+  }
+
+  /* ---------- attendance ---------- */
+  function drawAttendance() {
+    var k = K(); k.loading();
+    S.api('GET', '/api/smile/admin/attendance').then(function (j) {
+      var low = j.children.filter(function (c) { return c.held >= 3 && c.pct != null && c.pct < 70; });
+      var h = nav('attendance') + '<div class="card"><p class="small muted">For ' + j.year + '. A child’s sessions are the programs held for their group since they were approved; absences the parents told us about in advance aren’t counted. ' +
+        'The Code of Conduct asks for at least 70% attendance in the year: this is a guide for a kind conversation with the parents, nothing happens automatically.</p></div>';
+      if (j.notCheckedOut.length) h += '<div class="card sm-alert"><b>Not checked out</b> (past 2 weeks): ' + j.notCheckedOut.map(function (x) { return '<a href="#smile/child/' + encodeURIComponent(x.childId) + '">' + esc(x.name) + '</a> <small class="muted">' + esc(x.title + ', ' + day(x.endsAt)) + '</small>'; }).join(' · ') +
+        '<p class="small muted">Usually a missed tap at pick-up. A teacher can check them out at sosmn.org/smile → Children Team (past week).</p></div>';
+      h += '<h2>Below 70%' + (low.length ? ' (' + low.length + ')' : '') + '</h2>' + (low.length ? '<div class="card"><p>' + low.map(function (c) { return '<a href="#smile/child/' + encodeURIComponent(c.id) + '">' + esc(c.name) + '</a> <small class="muted">' + c.present + '/' + c.held + ' · ' + c.pct + '%</small>'; }).join(' · ') + '</p></div>' : '<p class="muted small">No one (children with at least 3 sessions are counted).</p>');
+      h += '<h2>Children</h2><div class="card tbl-wrap"><table class="tbl"><thead><tr><th>Child</th><th>Group</th><th>Came</th><th>Sessions</th><th>Excused</th><th>%</th></tr></thead><tbody>' + j.children.map(function (c) {
+        return '<tr><td><a href="#smile/child/' + encodeURIComponent(c.id) + '">' + esc(c.name) + '</a></td><td>' + esc((GROUP[c.group] || '').replace(/ \(.*/, '')) + '</td><td>' + c.present + '</td><td>' + c.held + '</td><td>' + c.excused + '</td><td>' + (c.pct == null ? '—' : c.pct + '%') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+      h += '<h2>Programs</h2><div class="card tbl-wrap"><table class="tbl"><thead><tr><th>Program</th><th>Signed up</th><th>Came</th><th></th></tr></thead><tbody>' + (j.events.map(function (e) {
+        return '<tr><td>' + esc(e.title) + '<br><small class="muted">' + esc(when(e.startsAt)) + '</small></td><td>' + e.signedUp + '</td><td>' + e.came + '</td><td>' + (e.stillIn ? '<span class="tag warn">' + e.stillIn + ' not checked out</span>' : '') + '</td></tr>';
+      }).join('') || '<tr><td colspan="4" class="muted">No programs yet this year.</td></tr>') + '</tbody></table></div>';
+      k.app.innerHTML = h;
+    }).catch(K().fail);
+  }
+
   window.ADMIN_SMILE = {
     draw: function (sub, id) {
-      if (sub === 'child' && id) drawChild(id); else if (sub === 'events') drawEvents(); else if (sub === 'docs') drawDocs(); else if (sub === 'team') drawTeam(); else drawHome();
+      if (sub === 'child' && id) drawChild(id); else if (sub === 'events') drawEvents(); else if (sub === 'attendance') drawAttendance(); else if (sub === 'docs') drawDocs(); else if (sub === 'team') drawTeam(); else drawHome();
     }
   };
 })();

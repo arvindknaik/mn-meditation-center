@@ -593,7 +593,7 @@ test('[seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helpe
 
 test('[test-as] v0.27: local and test only; each role is a real test account with that role', async () => {
   const info = await c.call('GET', '/api/test/as'); assert.equal(info.enabled, true);
-  assert.deepEqual(info.roles.map((r) => r.key), ['guest', 'seeker', 'satsangi', 'initiate', 'tc', 'seva', 'host', 'comms', 'social', 'smile', 'smile_asst', 'super']);
+  assert.deepEqual(info.roles.map((r) => r.key), ['guest', 'seeker', 'satsangi', 'initiate', 'tc', 'seva', 'host', 'comms', 'social', 'smile', 'smile_asst', 'smile_team', 'super']);
   const as = async (role, team) => { const r = await c.call('POST', '/api/test/as', null, { role, team }); assert.ok(r.token, role); return r; };
   const seeker = await as('seeker'), sats = await as('satsangi'), ini = await as('initiate'), tc = await as('tc', 'langar'), seva = await as('seva'), comms = await as('comms'), sup = await as('super');
   assert.equal(seeker.user.category, 'seeker'); assert.equal(sats.user.category, 'friend');
@@ -811,4 +811,93 @@ test('[smile] v0.32: registration opens for the coming year on November 1; SMiLE
   assert.equal(team.find((x) => x.email === 'helper@example.com').role, 'assistant'); assert.equal(team.find((x) => x.email === 'children.lead@example.com').role, 'lead');
   assert.equal((await c.call('DELETE', '/api/smile/admin/coordinators/children.lead%40example.com', lead)).status, 403);
   assert.equal((await c.call('DELETE', '/api/smile/admin/coordinators/helper%40example.com', lead)).ok, true);
+});
+
+test('[smile] v0.33: on the day — Children Team check-in and check-out to a named guardian, notices, teen self check-in, attendance', async () => {
+  const parent = await c.login('nina@example.com', 'Nina Test'), uncle = await c.login('raj@example.com', 'Raj Test');
+  const coord = (await c.call('POST', '/api/test/as', null, { role: 'smile' })).token, asst = (await c.call('POST', '/api/test/as', null, { role: 'smile_asst' })).token;
+  const y = new Date().getFullYear(), ym = (age) => `${y - age}-01`, H = 3600000, t = Date.now();
+  // A family with a junior and a senior teen, both approved for the year
+  assert.equal((await c.call('POST', '/api/smile/family', parent, { relation: 'Mother', emergency: { name: 'Aunt Lee', relation: 'Aunt', phone: '612-555-0102' } })).status, 201);
+  const leo = (await c.call('POST', '/api/smile/children', parent, { firstName: 'Leo', lastName: 'Test', birthYm: ym(7), allergies: 'Tree nuts', photoOk: true })).childId;
+  const tara = (await c.call('POST', '/api/smile/children', parent, { firstName: 'Tara', lastName: 'Test', birthYm: ym(16) })).childId;
+  assert.equal((await c.call('POST', '/api/smile/guardians', parent, { email: 'raj@example.com', name: 'Raj Test', relation: 'Uncle' })).status, 201);
+  await c.call('PATCH', '/api/smile/admin/docs/smile-guidelines', coord, { body: 'Approved guidelines (made up).', status: 'published' });
+  const docs = (await c.call('GET', '/api/smile/admin/docs', coord)).docs, me0 = await c.call('GET', '/api/smile/me', parent);
+  await c.call('POST', '/api/smile/consents', parent, { kind: 'guidelines', agree: true, version: me0.guidelines.version });
+  for (const d of docs.filter((x) => x.kind !== 'guidelines' && x.status === 'published')) await c.call('POST', '/api/smile/consents', parent, { kind: d.kind, ref: d.id });
+  assert.equal((await c.call('POST', '/api/smile/register', parent, { childIds: [leo, tara] })).ok, true);
+  for (const ch of (await c.call('GET', '/api/smile/admin/overview', coord)).children.filter((x) => x.id === leo || x.id === tara))
+    assert.equal((await c.call('PATCH', `/api/smile/admin/registrations/${ch.registration.id}`, coord, { status: 'approved' })).ok, true);
+  // Programs: one on now, one tomorrow, one that ended an hour ago
+  const mk = async (title, s0, e0) => { const e = (await c.call('POST', '/api/admin/events', owner, { title, format: 'in_person', kind: 'satsang', access: 'public', startsAt: s0, endsAt: e0, timezone: 'America/Chicago' })).event;
+    assert.equal((await c.call('PATCH', `/api/smile/admin/events/${e.id}`, coord, { childrenProgram: true, groups: ['juniors', 'senior_teens'] })).ok, true); return e; };
+  const live = await mk('SMiLE now (test)', t - H / 2, t + H), next = await mk('SMiLE tomorrow (test)', t + 24 * H, t + 25 * H), past = await mk('SMiLE earlier (test)', t - 3 * H, t - H);
+  assert.equal((await c.call('PUT', `/api/smile/events/${live.id}/children`, parent, { childIds: [leo, tara] })).ok, true);
+  assert.equal((await c.call('PUT', `/api/smile/events/${next.id}/children`, parent, { childIds: [leo] })).ok, true);
+  // The Children Team: a coordinator adds a juniors teacher; an assistant can't
+  assert.equal((await c.call('POST', '/api/smile/admin/team', asst, { email: 'teacher.jr@example.com', groups: ['juniors'] })).status, 403);
+  assert.equal((await c.call('POST', '/api/smile/admin/team', coord, { email: 'teacher.jr@example.com', groups: ['juniors'] })).ok, true);
+  assert.deepEqual((await c.call('GET', '/api/smile/admin/team', asst)).team.find((x) => x.email === 'teacher.jr@example.com').groups, ['juniors']);
+  const teacher = await c.login('teacher.jr@example.com', 'Jr Teacher');
+  assert.equal((await c.call('GET', '/api/smile/team/events', parent)).status, 403, 'parents are not on the team');
+  assert.equal((await c.call('GET', '/api/smile/me', teacher)).isTeam, true);
+  assert.ok((await c.call('GET', '/api/smile/team/events', teacher)).events.some((e) => e.id === live.id));
+  let room = await c.call('GET', `/api/smile/team/events/${live.id}`, teacher);
+  assert.deepEqual(room.children.map((x) => x.id), [leo], 'only the teacher’s groups'); assert.equal(room.children[0].hasNeeds, true); assert.equal(room.children[0].allergies, undefined);
+  assert.equal(room.children[0].guardians.some((g) => g.onSite), false);
+  assert.equal((await c.call('POST', `/api/smile/team/events/${live.id}/checkin`, teacher, { childId: tara })).status, 403);
+  assert.equal((await c.call('GET', `/api/smile/team/children/${tara}`, teacher)).status, 403);
+  assert.equal((await c.call('GET', `/api/smile/team/children/${leo}`, teacher)).child.allergies, 'Tree nuts');
+  // Check Leo in, and his mother to the program at the same time
+  const ci = await c.call('POST', `/api/smile/team/events/${live.id}/checkin`, teacher, { childId: leo, guardianEmail: 'nina@example.com' });
+  assert.equal(ci.ok, true); assert.equal(ci.guardianOnSite, true); assert.equal(ci.unapproved, false);
+  // Teen self check-in: linked by the parent; allowed now that a guardian is on site
+  assert.match((await c.call('POST', `/api/smile/children/${leo}/teen`, parent, { email: 'leo@example.com' })).error, /16 and 17/);
+  assert.match((await c.call('POST', `/api/smile/children/${tara}/teen`, parent, { email: 'raj@example.com' })).error, /parent or guardian/);
+  assert.equal((await c.call('POST', `/api/smile/children/${tara}/teen`, parent, { email: 'tara@example.com' })).ok, true);
+  const teen = await c.login('tara@example.com', 'Tara Test');
+  assert.equal((await c.call('GET', '/api/smile/me', teen)).teen[0].childId, tara);
+  const tp = (await c.call('GET', '/api/smile/teen', teen)).programs.find((x) => x.eventId === live.id); assert.equal(tp.guardianOnSite, true);
+  assert.equal((await c.call('POST', `/api/smile/teen/events/${live.id}/in`, teen, { childId: tara })).ok, true);
+  assert.equal((await c.call('POST', `/api/smile/teen/events/${live.id}/in`, uncle, { childId: tara })).status, 403, 'only the teen themself');
+  assert.equal((await c.call('POST', `/api/smile/teen/events/${live.id}/out`, teen, { childId: tara })).ok, true);
+  // Check-out only to a named guardian of the family
+  assert.match((await c.call('POST', `/api/smile/team/events/${live.id}/checkout`, teacher, { childId: leo })).error, /picking Leo up/);
+  assert.match((await c.call('POST', `/api/smile/team/events/${live.id}/checkout`, teacher, { childId: leo, guardianEmail: 'stranger@example.com' })).error, /picking Leo up/);
+  assert.match((await c.call('POST', `/api/smile/team/events/${live.id}/checkout`, teacher, { childId: leo, self: true })).error, /16–17/);
+  assert.equal((await c.call('POST', `/api/smile/team/events/${live.id}/checkout`, teacher, { childId: leo, guardianEmail: 'raj@example.com' })).ok, true);
+  let me = await c.call('GET', '/api/smile/me', parent);
+  const at = me.events.find((e) => e.id === live.id).attendance;
+  assert.match(at[leo].by, /Raj Test \(Uncle\)/); assert.match(at[tara].by, /self/);
+  assert.equal((await c.call('POST', `/api/smile/team/events/${live.id}/undo`, teacher, { childId: leo, what: 'out' })).ok, true);
+  room = await c.call('GET', `/api/smile/team/events/${live.id}`, teacher); assert.equal(room.children[0].out, null);
+  assert.equal((await c.call('POST', `/api/smile/team/events/${live.id}/checkout`, teacher, { childId: leo, guardianEmail: 'nina@example.com' })).ok, true);
+  // A child at the door who isn't approved: checked in, flagged
+  const zoe = await c.login('zoe@example.com', 'Zoe Test');
+  await c.call('POST', '/api/smile/family', zoe, { relation: 'Mother', emergency: { name: 'Sam', relation: 'Friend', phone: '612-555-0103' } });
+  const ben = (await c.call('POST', '/api/smile/children', zoe, { firstName: 'Benji', lastName: 'Test', birthYm: ym(8) })).childId;
+  const found = (await c.call('GET', '/api/smile/team/search?q=benji', teacher)).children; assert.equal(found[0].id, ben); assert.equal(found[0].approved, false);
+  assert.equal((await c.call('POST', `/api/smile/team/events/${live.id}/checkin`, teacher, { childId: ben })).unapproved, true);
+  // Parents' notice: not coming tomorrow (excused, off the list)
+  assert.equal((await c.call('POST', `/api/smile/events/${next.id}/notice`, parent, { childId: leo, kind: 'absent', note: 'Cold (made up)' })).ok, true);
+  me = await c.call('GET', '/api/smile/me', parent);
+  const ne = me.events.find((e) => e.id === next.id); assert.equal(ne.notices[leo].kind, 'absent'); assert.deepEqual(ne.children, []);
+  assert.match((await c.call('POST', `/api/smile/events/${past.id}/notice`, parent, { childId: leo, kind: 'late' })).error, /ended/);
+  // Corrections for an earlier program; attendance and the not-checked-out list
+  assert.equal((await c.call('POST', `/api/smile/team/events/${past.id}/checkin`, teacher, { childId: leo })).ok, true);
+  const rep = await c.call('GET', '/api/smile/admin/attendance', asst);
+  const lr = rep.children.find((x) => x.id === leo); assert.equal(lr.present, 1); assert.equal(lr.held, 1); assert.equal(lr.pct, 100);
+  assert.ok(rep.notCheckedOut.some((x) => x.childId === leo && x.eventId === past.id));
+  assert.equal(rep.events.find((e) => e.id === past.id).stillIn, 1);
+  me = await c.call('GET', '/api/smile/me', parent); assert.equal(me.children.find((x) => x.id === leo).attendance.present, 1);
+  const log = JSON.stringify(await c.call('GET', '/api/admin/log', owner)); assert.ok(log.includes('smile_unapproved_checkin') && log.includes('smile_attendance_undo') && log.includes('Children Team'));
+});
+
+test('[events] v0.33: walk-ins are counted (a check-in also records a Going RSVP, so it is noted at check-in)', async () => {
+  const t = Date.now(), ev = (await c.call('POST', '/api/admin/events', owner, { title: 'Walk-in count (test)', format: 'in_person', kind: 'satsang', access: 'public', startsAt: t - 3 * 3600000, endsAt: t - 3600000, timezone: 'America/Chicago' })).event;
+  assert.equal((await c.call('PUT', `/api/admin/events/${ev.id}/rsvp`, owner, { userId: 'dev:kim@example.com', status: 'going' })).ok, true);
+  for (const e of ['kim@example.com', 'priya@example.com', 'asha@example.com']) assert.equal((await c.call('POST', `/api/admin/events/${ev.id}/checkin?user=${encodeURIComponent('dev:' + e)}`, owner, {})).ok, true);
+  const x = (await c.call('GET', `/api/admin/events/${ev.id}/insight`, owner)).insight;
+  assert.equal(x.came, 3); assert.equal(x.walkIns, 2, 'Priya and Asha had no RSVP'); assert.equal(x.going, 1, 'Going counts only those who said Going before');
 });

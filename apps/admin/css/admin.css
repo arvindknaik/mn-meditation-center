@@ -210,3 +210,6 @@ html.mc-desktop .nl-preview { position: sticky; top: 12px; max-height: calc(100v
 .sm-kv { display: grid; grid-template-columns: 180px 1fr; gap: 8px 14px; margin: 14px 0; }
 .sm-kv > span:nth-child(odd) { color: var(--muted); font-size: .85rem; }
 @media (max-width: 600px) { .sm-kv { grid-template-columns: 1fr; } }
+/* SMiLE v0.33: attendance, Children Team */
+.sm-alert { border-left: 4px solid #c33; }
+.sm-gs .chk { display: inline-flex; margin-right: 8px; }

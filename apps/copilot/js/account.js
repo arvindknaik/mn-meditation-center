@@ -90,7 +90,9 @@
     var el = $('backupBanner');
     if (!el) return;
     var st = MC.sync ? MC.sync.state().status : 'idle';
-    if (signedIn() && st === 'needs-auth') {
+    // v0.33: Google's sign-in for saving to Drive lasts about an hour, so "Reconnect" used to appear almost every time the app was opened.
+    // Nothing is lost (it all stays on this device), so ask only when nothing has been saved for 2 days. The ! on the account button still shows.
+    if (signedIn() && st === 'needs-auth' && Date.now() - (MC.sync.lastSyncAt() || 0) > 2 * DAY) {
       var p = prov(acct.mode);
       el.innerHTML = '<b>🔄 Reconnect to ' + MC.esc(p.storeName) + '</b><p class="small" style="margin:4px 0 10px">For your security, ' + MC.esc(p.name) +
         ' sign-in expires after a while. Reconnect to save your latest sittings. Nothing is lost in the meantime; everything stays on this device until then.</p>' +
