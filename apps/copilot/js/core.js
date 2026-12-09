@@ -30,6 +30,27 @@
     });
   };
 
+  /* ---------- v0.35: links to sos.org are shown as plain text for now (made clickable again in a later release: set SOS_LINKS = true) ---------- */
+  MC.SOS_LINKS = false;
+  MC.isSos = function (u) { return /^(https?:)?\/\/([\w-]+\.)*sos\.org(\/|$|[?#])/i.test(String(u || '').trim()); };
+  MC.noSos = function (u) { return !MC.SOS_LINKS && MC.isSos(u); };           // true: show this address as text, not a link
+  MC.bareUrl = function (u) { return String(u || '').trim().replace(/^https?:\/\//i, '').replace(/\/$/, ''); };
+  MC.unlinkSos = function (root) {
+    if (MC.SOS_LINKS || !root || !root.querySelectorAll) return;
+    root.querySelectorAll('a[href]').forEach(function (a) {
+      if (!MC.isSos(a.getAttribute('href'))) return;
+      var sp = document.createElement('span'); sp.className = (a.className ? a.className + ' ' : '') + 'nolink';
+      var label = a.innerHTML.replace(/\s*↗\s*/g, ' ').trim(), addr = MC.bareUrl(a.getAttribute('href'));
+      sp.innerHTML = a.textContent.indexOf('sos.org') >= 0 ? label : label + ' <small class="muted">(' + MC.esc(addr) + ')</small>';
+      a.parentNode.replaceChild(sp, a);
+    });
+  };
+  if (window.MutationObserver) document.addEventListener('DOMContentLoaded', function () {
+    MC.unlinkSos(document);
+    if (!MC.SOS_LINKS) new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) MC.unlinkSos(n.tagName === 'A' ? n.parentNode : n); }); }); })
+      .observe(document.body, { childList: true, subtree: true });
+  });
+
   /* ---------- Storage (safe) ---------- */
   MC.store = {
     get: function (k, def) {

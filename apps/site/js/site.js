@@ -28,6 +28,24 @@
     return $('sheetBody');
   }
   function closeSheet() { var d = $('sheet'); if (d.open) d.close(); }
+
+  /* ---------- v0.35: links to sos.org are shown as plain text for now (they'll be made clickable again in a later release).
+   * Any <a> to sos.org on these pages becomes a <span class="nolink"> with the same text. To turn links back on, set SOS_LINKS = true. ---------- */
+  var SOS_LINKS = false;
+  var isSos = function (u) { return /^(https?:)?\/\/([\w-]+\.)*sos\.org(\/|$|[?#])/i.test(String(u || '').trim()); };
+  function unlinkSos(root) {
+    if (SOS_LINKS || !root || !root.querySelectorAll) return;
+    root.querySelectorAll('a[href]').forEach(function (a) {
+      if (!isSos(a.getAttribute('href'))) return;
+      var sp = document.createElement('span'); sp.className = (a.className ? a.className + ' ' : '') + 'nolink'; sp.innerHTML = a.innerHTML.replace(/\s*↗\s*/g, ' ').trim();
+      a.parentNode.replaceChild(sp, a);
+    });
+  }
+  S.isSos = isSos; S.unlinkSos = unlinkSos;
+  unlinkSos(document);
+  if (!SOS_LINKS && window.MutationObserver) new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { if (n.tagName === 'A') unlinkSos(n.parentNode); else unlinkSos(n); } }); }); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+
   $('sheet').addEventListener('click', function (e) { if (e.target === $('sheet') || e.target.closest('[data-close]')) closeSheet(); });
   function headcount(e) { var n = e.headcount != null ? e.headcount : e.going; return n ? n + ' going' : ''; }
   function badge(e) { return e.status === 'cancelled' ? '<span class="tag cx">Cancelled</span>' : ''; }
@@ -137,7 +155,7 @@
   function heroCard(e) {
     var img = flyer(e);
     return '<a class="card ev-hero" href="/event/?id=' + encodeURIComponent(e.id) + '">' +
-      '<span class="ev-img">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '<span class="ph" style="--tc:' + T.color(e.kind) + '">' + T.icon(e.kind, 96) + '</span>') + '</span>' +
+      '<span class="ev-img' + (img ? ' has-img' : '') + '">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '<span class="ph" style="--tc:' + T.color(e.kind) + '">' + T.icon(e.kind, 96) + '</span>') + '</span>' +
       '<span class="ev-body"><span class="kicker">' + (e.hero ? '★ Featured · ' : '') + kicker(e) + ' ' + FREE + '</span>' +
       '<b class="ev-title">' + esc(e.title) + '</b><span class="ev-when">' + esc(whenText(e)) + '</span>' +
       (e.venue && e.format !== 'online' ? '<span class="ev-meta">' + esc(e.venue) + '</span>' : '') +
@@ -156,7 +174,7 @@
     upcoming().then(function (ev) {
       var up = T.homeUpcoming(ev, 4), hero = up[0], rest = up.slice(1);
       $('upcoming').innerHTML = up.length ? heroCard(hero) + '<div class="up-rest">' + rest.map(function (e) { return smallCard(e); }).join('') + '</div>'
-        : '<div class="card empty"><p>No upcoming events are scheduled right now.</p><p class="small muted">Check back soon, or see <a href="https://sos.org/location/Minneapolis" target="_blank" rel="noopener">our page on sos.org</a>.</p></div>';
+        : '<div class="card empty"><p>No upcoming events are scheduled right now.</p><p class="small muted">Check back soon, or see our page on sos.org: sos.org/location/Minneapolis.</p></div>';
     }).catch(function (x) { $('upcoming').innerHTML = '<div class="card empty"><p>' + esc(x.message) + '</p></div>'; });
     var t = Date.now();
     if ($('recent')) loadEvents(t - 120 * 86400000, t).then(function (ev) {

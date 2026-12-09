@@ -142,6 +142,7 @@
 
   /* ---------- outside links (videos, center articles): "did you watch/read it?" on return ---------- */
   function openLink(x) {
+    if (MC.noSos(x.url)) { MC.toast('Find it on sos.org: ' + MC.bareUrl(x.url), 6000); return; }   // v0.35: sos.org links come later
     MC.store.set(PENDING_KEY, { id: x.id, kind: x.kind, title: x.title, at: Date.now() });
     window.open(x.url, '_blank', 'noopener');
   }

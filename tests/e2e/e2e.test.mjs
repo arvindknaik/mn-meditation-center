@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import zlib from 'node:zlib';
 import { ROOT, run, serveStatic } from '../../tools/lib.mjs';
 import { startServer } from '../api/_server.mjs';
 
@@ -801,6 +802,49 @@ test('[smile] v0.34: the coordinator writes a milestone and sets a level; a teac
     await par.p.evaluate(() => document.querySelector('.sm-light').scrollIntoView({ block: 'center' })); await shot(par.p, 'smile-lightpath-parent-phone');
     assert.deepEqual(par.errors, []);
   } catch (e) { await shot(par.p, 'FAILED-smile-lightpath-parent').catch(() => {}); throw e; } finally { await par.ctx.close(); }
+});
+
+// A plain PNG (w × h, one colour with a darker band at the top and bottom), base64url: a stand-in for an event flyer
+function pngB64(w, h) {
+  const crc = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const rows = []; for (let y = 0; y < h; y++) { const band = y < h * 0.12 || y > h * 0.88; rows.push(Buffer.from([0]), Buffer.alloc(w * 3).fill(band ? Buffer.from([30, 60, 110]) : Buffer.from([240, 200, 110]))); }
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
+  return png.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+test('[site] v0.35: no Seva tab; sos.org shown as text, not links; the 1-on-1 button; a letter-size flyer is shown whole on Home', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const owner = (await api('POST', '/api/session', null, { provider: 'dev', email: 'owner@example.com', name: 'Arvind Owner' })).token;
+  const fl = (await api('POST', '/api/admin/flyers', owner, { mime: 'image/png', full: pngB64(510, 660), thumb: pngB64(85, 110) })).flyerId;   // letter size, 8.5 × 11
+  const t = Date.now(), ev = (await api('POST', '/api/admin/events', owner, { title: 'Letter flyer (e2e)', format: 'in_person', kind: 'satsang', access: 'public', startsAt: t + 2 * 3600000, endsAt: t + 3 * 3600000, timezone: 'America/Chicago', flyerId: fl })).event;
+  await api('POST', `/api/admin/events/${ev.id}/hero`, owner);
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await openReady(p, SITE + '/', '.ev-hero .ev-img.has-img img');
+    assert.equal(await p.$('.main-nav a[href="/seva/"]'), null, 'no Seva tab');
+    assert.equal(await p.$$eval('a[href*="sos.org"]', (a) => a.filter((x) => !/^mailto:/.test(x.getAttribute('href'))).length), 0, 'no links to sos.org');
+    assert.match(await p.textContent('footer'), /www\.sos\.org/);
+    assert.equal(await p.getAttribute('.one-on-one a', 'href'), 'https://zcal.co/i/gyihENlm');
+    assert.match(await p.textContent('.one-on-one'), /Book a 1-on-1 session[\s\S]*Personal calendar for 1-on-1 sessions/);
+    await p.waitForFunction(() => { const i = document.querySelector('.ev-hero .ev-img img'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
+    const box = await p.$eval('.ev-hero .ev-img img', (i) => { const r = i.getBoundingClientRect(); return { w: r.width, h: r.height, fit: getComputedStyle(i).objectFit }; });
+    assert.equal(box.fit, 'contain'); assert.ok(box.h / box.w > 1.2, 'the portrait flyer is shown whole, not cropped to 16:9: ' + JSON.stringify(box));
+    await p.$eval('.ev-hero', (e) => e.scrollIntoView()); await shot(p, 'home-letter-flyer-phone');
+    const sv = await p.goto(SITE + '/seva/'); assert.equal(sv.status(), 200, 'the Seva page is still there');
+    await p.goto(SITE + '/privacy/'); assert.equal(await p.$('a[href*="www.sos.org/privacy"]'), null); assert.match(await p.textContent('main'), /sos\.org\/privacy-policy/);
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v035-site').catch(() => {}); throw e; } finally { await ctx.close(); }
+  // Copilot: the Learn article's "Read more" sos.org pages are text
+  const c = await page(PHONE);
+  try {
+    await signInCopilot(c.p, 'sos-links@example.com');
+    await c.p.goto(SITE + '/copilot/#learn?a=learn-to-meditate'); await c.p.waitForSelector('#learnArticle h1');
+    await c.p.waitForTimeout(300);
+    assert.equal(await c.p.$$eval('#learnArticle a[href*="sos.org"]', (a) => a.length), 0);
+    assert.match(await c.p.textContent('#learnArticle'), /Learn Meditation on sos\.org/);
+    assert.deepEqual(c.errors, []);
+  } catch (e) { await shot(c.p, 'FAILED-v035-copilot').catch(() => {}); throw e; } finally { await c.ctx.close(); }
 });
 
 test('[admin] v0.33: a person opened from People goes back to People (not Journey)', async () => {

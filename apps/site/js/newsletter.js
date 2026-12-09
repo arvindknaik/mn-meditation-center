@@ -10,7 +10,7 @@
   function contactCard(site) {
     var ok = function (v) { return v && v.indexOf('{{') < 0; }, rows = [];
     if (ok(CONTACT.email)) rows.push('<li><span aria-hidden="true">✉️</span><span><b>Email</b><a href="mailto:' + esc(CONTACT.email) + '">' + esc(CONTACT.email) + '</a></span></li>');
-    rows.push('<li><span aria-hidden="true">🌐</span><span><b>Websites</b><span><a href="' + esc(site || CONTACT.website) + '/">sosmn.org</a> · <a href="https://www.sos.org/" target="_blank" rel="noopener">www.sos.org</a></span></span></li>');
+    rows.push('<li><span aria-hidden="true">🌐</span><span><b>Websites</b><span><a href="' + esc(site || CONTACT.website) + '/">sosmn.org</a> · <span class="nolink">www.sos.org</span></span></span></li>');
     if (ok(CONTACT.whatsapp)) {
       var d = CONTACT.whatsapp.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''), num = d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : '+' + d;
       rows.push('<li><span aria-hidden="true">💬</span><span><b>WhatsApp</b><a href="https://wa.me/' + esc(CONTACT.whatsapp) + '" target="_blank" rel="noopener">Message us on WhatsApp # <span class="nowrap">' + esc(num) + '</span></a></span></li>');
@@ -153,7 +153,8 @@
     var NAVY = '#0f2a4a', GOLD = '#8a6a1c', MUTED = '#5e6b78', SOFT = '#f6f1e7', LINE = '#e6e1d6';
     var F = "font-family:Arial,Helvetica,sans-serif;", SERIF = "font-family:Georgia,'Times New Roman',serif;";
     var abs = function (u) { u = safeUrl(u); return u && u[0] === '/' ? site + u : u; };
-    var A = function (href, text, extra) { return '<a href="' + esc(href) + '" style="color:' + NAVY + ';' + (extra || '') + '">' + text + '</a>'; };
+    // v0.35: links to sos.org are plain text for now (made clickable again in a later release)
+    var A = function (href, text, extra) { return /^(https?:)?\/\/([\w-]+\.)*sos\.org(\/|$|[?#])/i.test(href) ? '<span>' + text + '</span>' : '<a href="' + esc(href) + '" style="color:' + NAVY + ';' + (extra || '') + '">' + text + '</a>'; };
     var P = function (t) { return '<p style="margin:0 0 10px;' + F + 'font-size:15px;line-height:1.55;color:#222;">' + t + '</p>'; };
     var H2 = function (t) { return '<h2 style="margin:0 0 12px;' + SERIF + 'font-size:22px;font-weight:normal;color:' + NAVY + ';">' + t + '</h2>'; };
     var H3 = function (t) { return '<h3 style="margin:0 0 4px;' + F + 'font-size:16px;color:#111;">' + t + '</h3>'; };

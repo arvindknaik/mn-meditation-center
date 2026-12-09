@@ -896,3 +896,6 @@ a.goal-link { display: block; color: inherit; text-decoration: none; }
 .bell-cell b { font-size: .9rem; }
 .bell-cell small { font-size: .75rem; color: var(--muted); margin-bottom: 4px; }
 .bell-preview span { font-size: 1.2rem; line-height: 1; }
+/* v0.35: sos.org links are plain text for now */
+.nolink { color: inherit; text-decoration: none; cursor: text; word-break: break-word; }
+.card.featured:is(div) { cursor: default; }

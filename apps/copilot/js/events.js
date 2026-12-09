@@ -509,9 +509,10 @@
     var paint = function (st) {
       var list = (st && st.featuredVideos) || (st && st.featuredVideo ? [st.featuredVideo] : []);
       var v = list.length ? list[Math.floor((MC.today().getTime() / 86400000)) % list.length] : null;   // a different one each day
-      el.innerHTML = v ? '<div class="section-title" style="margin-bottom:8px">Featured today</div><a class="card featured" href="' + MC.esc(v.url) + '" target="_blank" rel="noopener" id="featuredLink"><span class="ft-img">' +
+      var tag = v && !v.videoId && MC.noSos(v.url) ? 'div' : 'a';   // v0.35: sos.org pages are shown, not linked, for now
+      el.innerHTML = v ? '<div class="section-title" style="margin-bottom:8px">Featured today</div><' + tag + ' class="card featured"' + (tag === 'a' ? ' href="' + MC.esc(v.url) + '" target="_blank" rel="noopener"' : '') + ' id="featuredLink"><span class="ft-img">' +
         (v.videoId ? '<img src="https://i.ytimg.com/vi/' + MC.esc(v.videoId) + '/hqdefault.jpg" alt=""><span class="ft-play">▶</span>' : '<span class="ft-site">🪷</span>') + '</span>' +
-        '<span><b>' + MC.esc(v.title) + '</b>' + (v.caption ? '<small>' + MC.esc(v.caption) + '</small>' : '') + '<small>' + (v.videoId ? 'Watch on YouTube ↗' : 'Open on sos.org ↗') + '</small></span></a>' : '';
+        '<span><b>' + MC.esc(v.title) + '</b>' + (v.caption ? '<small>' + MC.esc(v.caption) + '</small>' : '') + '<small>' + (v.videoId ? 'Watch on YouTube ↗' : tag === 'div' ? 'On sos.org: ' + MC.esc(MC.bareUrl(v.url)) : 'Open on sos.org ↗') + '</small></span></' + tag + '>' : '';
       if ($('featuredLink')) $('featuredLink').addEventListener('click', function () { MC.track('featured_video'); });
     };
     var cached = MC.store.get(SETTINGS_KEY, null);

@@ -260,7 +260,8 @@
     var html = backBtn() + '<div class="card article"><div class="k-head"><span class="cat">' + MC.esc((x.icon || '📰') + ' ' + ((x.topics || []).map(function (t) { return TOPICS[t]; })[0] || 'Article')) + '</span>' + (help ? '' : saveBtn(x)) + '</div>' +
       '<h1>' + MC.esc(x.title) + '</h1>' + (x.summary ? '<p class="muted">' + MC.esc(x.summary) + '</p>' : '') +
       (x.body ? md(x.body) : '') +
-      (x.url ? '<p class="note">' + (x.body ? 'Read the full article on the website.' : 'Read this article on the website, then come back here.') + '</p><button class="btn btn-soft btn-block" id="artLink">Open the article ↗</button>' : '');
+      (x.url && MC.noSos(x.url) ? '<p class="note">' + (x.body ? 'The full article is on sos.org: ' : 'Read this article on sos.org, then come back here: ') + '<b class="nolink">' + MC.esc(MC.bareUrl(x.url)) + '</b></p>' :
+        x.url ? '<p class="note">' + (x.body ? 'Read the full article on the website.' : 'Read this article on the website, then come back here.') + '</p><button class="btn btn-soft btn-block" id="artLink">Open the article ↗</button>' : '');
     if (MC.library && !help) html += '<div class="art-end" id="artEnd">' + (read ? '<span class="read-btn done">✓ Read</span>' :
       '<button type="button" class="btn btn-primary btn-block" id="artRead"' + (x.body ? ' disabled' : '') + '>Mark as read</button>' + (x.body ? '<p class="small muted center" id="artReadHint" style="margin:6px 0 0">Read to the end to mark it as read.</p>' : '')) + '</div>';
     html += '</div>' + (help ? '' : related(x));
@@ -281,11 +282,11 @@
     $('learnArticle').innerHTML = backBtn() + '<div class="card article"><div class="k-head"><span class="cat">▶️ Talk</span>' + saveBtn(x) + '</div>' +
       (id || x.image ? '<button class="vid-hero" id="vidGo" aria-label="Watch"><img src="' + MC.esc(x.image || 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg') + '" alt=""><span aria-hidden="true">▶</span></button>' : '') +
       '<h1>' + MC.esc(x.title) + '</h1><p class="muted">' + MC.esc([x.author, x.minutes ? x.minutes + ' min' : ''].filter(Boolean).join(' · ')) + '</p>' + (x.summary ? '<p>' + MC.esc(x.summary) + '</p>' : '') +
-      '<button class="btn btn-primary btn-block" id="vidWatch">Watch ↗</button>' +
+      (MC.noSos(x.url) ? '<p class="note">Watch it on sos.org: <b class="nolink">' + MC.esc(MC.bareUrl(x.url)) + '</b></p>' : '<button class="btn btn-primary btn-block" id="vidWatch">Watch ↗</button>') +
       '<div class="art-end" id="artEnd">' + (seen ? '<span class="read-btn done">✓ Watched</span>' : '<button type="button" class="btn btn-ghost btn-block" id="vidDone">✓ I watched it</button>') + '</div></div>' + related(x);
     bindBack();
     var go = function () { MC.library.openLink(x); };
-    $('vidWatch').onclick = go; if ($('vidGo')) $('vidGo').onclick = go;
+    if ($('vidWatch')) $('vidWatch').onclick = go; if ($('vidGo')) $('vidGo').onclick = go;
     if ($('vidDone')) $('vidDone').onclick = function () { MC.library.mark('video', x.id, { title: x.title }); MC.library.hit(x.id, 'done'); $('artEnd').innerHTML = '<span class="read-btn done">✓ Watched</span>'; };
   }
 
