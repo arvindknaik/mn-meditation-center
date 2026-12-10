@@ -1,12 +1,12 @@
 # Test report — v0.35-b0 — ❌ FAILED
 
-Dec 9, 2026, 2:54 AM · commit e1bebb1 · suites: unit, api, e2e
+Dec 9, 2026, 3:19 AM · commit 706f8f9 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 33 | 0 | 6 s |
-| api | 34 | 0 | 52 s |
-| e2e | 28 | 1 | 304 s |
+| unit | 33 | 0 | 3 s |
+| api | 34 | 0 | 27 s |
+| e2e | 28 | 1 | 167 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -27,17 +27,17 @@ Dec 9, 2026, 2:54 AM · commit e1bebb1 · suites: unit, api, e2e
 | session | 2 | 0 |
 | seva | 2 | 0 |
 | site | 6 | 0 |
-| smile | 10 | 0 |
+| smile | 9 | 1 |
 | srm | 7 | 0 |
-| start | 0 | 1 |
+| start | 1 | 0 |
 | test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
 ## Failures
-- **[start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge** (e2e)
+- **[smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar** (e2e)
 
   ```
-  page.reload: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - waiting for navigation until "networkidle"[22m
+  page.waitForSelector: Timeout 15000ms exceeded.&#10;Call log:&#10;[2m  - waiting for locator('[data-add="0f8c7d71-4308-46ef-8534-b223ec94918c"]') to be visible[22m
   ```
 
 <details><summary>All tests</summary>
@@ -112,7 +112,7 @@ Dec 9, 2026, 2:54 AM · commit e1bebb1 · suites: unit, api, e2e
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
-- ❌ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
+- ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [srm] admin: local test sign-in, follow-ups and journey (e2e)
 - ✅ [library] Daily Quote: read the quote of the day and it counts toward the challenge (e2e)
 - ✅ [library] books: choose a book, tick chapters, finish it; mark an article as read (e2e)
@@ -135,10 +135,10 @@ Dec 9, 2026, 2:54 AM · commit e1bebb1 · suites: unit, api, e2e
 - ✅ [copilot] v0.32: recent events show "✓ Checked in" for a check-in made by an admin, even when the app opens with an expired events session (e2e)
 - ✅ [smile] v0.32: a parent sets up the family and registers a child at sosmn.org/smile; the SMiLE Coordinator approves in admin (e2e)
 - ✅ [smile] v0.33: a teacher checks a child in (with a parent) and out to a named guardian on a phone; the coordinator sees attendance (e2e)
-- ✅ [smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar (e2e)
+- ❌ [smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar (e2e)
 - ✅ [site] v0.35: no Seva tab; sos.org shown as text, not links; the 1-on-1 button; a letter-size flyer is shown whole on Home (e2e)
 - ✅ [admin] v0.33: a person opened from People goes back to People (not Journey) (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (48 files, kept on this computer).
+Screenshots: reports/artifacts/ (49 files, kept on this computer).

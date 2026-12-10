@@ -1,6 +1,7 @@
 /* sosmn.org/public/calendar/ and /public/event/ — public programs only, for sharing outside sosmn.org (v0.28).
  * A thin header with no menu, no sign-in, no counts or favourites. People RSVP and check in with an email
- * (check-in needs the code shown at the venue). Links stay inside /public/. The pages ask search engines not to list them.
+ * (check-in needs the code shown at the venue). Links stay inside /public/. v0.35: these are the pages search engines list
+ * (visitors without a pass are sent here from /calendar/ and /event/: see deploy/site/index.js).
  */
 (function () {
   'use strict';
@@ -135,4 +136,10 @@
   var mp = $('pubMap'); if (mp) mp.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mp.dataset.addr);
   document.querySelectorAll('[data-this-year]').forEach(function (s) { s.textContent = new Date().getFullYear(); });
   if (page === 'public-calendar') calendar(); else event();
+  // v0.35: someone signed in on sosmn.org can open the full calendar or event page (RSVPs, favourites, check-in with their account)
+  if (S.valid() && box && box.parentNode) {
+    var full = location.pathname.replace(/^\/public/, '') + location.search, n = document.createElement('p');
+    n.className = 'small pub-full'; n.innerHTML = 'You’re signed in. <a href="' + esc(full) + '">Open the full ' + (page === 'public-calendar' ? 'calendar' : 'event page') + ' →</a>';
+    box.parentNode.insertBefore(n, box);
+  }
 })();

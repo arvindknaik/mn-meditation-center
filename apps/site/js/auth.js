@@ -23,6 +23,11 @@
 
   var session = get(SESSION_KEY, null);
   function valid() { return !!(session && session.token && session.exp > Date.now()); }
+  // v0.35: someone signed in has a "pass" for sosmn.org's Home, calendar and event pages (see deploy/site/index.js)
+  function givePass() {
+    try { document.cookie = 'sosmn_stay=1; Max-Age=' + (30 * 86400) + '; Path=/; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '') + (/(^|\.)sosmn\.org$/.test(location.hostname) ? '; Domain=sosmn.org' : ''); } catch (e) {}
+  }
+  if (valid()) givePass();
   var listeners = [];
   function changed() { listeners.forEach(function (f) { try { f(session); } catch (e) {} }); }
 
@@ -47,7 +52,7 @@
     return api('POST', '/api/session', Object.assign({ provider: provider }, payload)).then(function (j) {
       session = { token: j.token, user: j.user, contact: j.contact || null, exp: j.exp ? j.exp - 60000 : Date.now() + 29 * 86400000, provider: provider,
         renew: !!j.renew, maxAt: j.maxAt || null, renewedAt: Date.now() };
-      set(SESSION_KEY, session); changed();
+      set(SESSION_KEY, session); givePass(); changed();
       return session;
     });
   }
@@ -176,8 +181,10 @@
     return api('PUT', '/api/me/contact', c).then(function (j) { session.contact = j.contact; set(SESSION_KEY, session); changed(); return j.contact; });
   }
 
+  // v0.35: sosmn.org's Home page is reached through demo.sosmn.org (the door). On sosmn.org, links to Home go there unless this browser has a pass.
+  var homeUrl = function () { return /^(www\.)?sosmn\.org$/.test(location.hostname) && !/(^|;\s*)sosmn_stay=1/.test(document.cookie) ? 'https://demo.sosmn.org/' : '/'; };
   window.SOS = {
-    CFG: CFG, api: api, valid: valid, session: function () { return valid() ? session : null; },
+    CFG: CFG, api: api, valid: valid, homeUrl: homeUrl, givePass: givePass, session: function () { return valid() ? session : null; },
     user: function () { return valid() ? session.user : null; },
     contactOk: function () { return !!(valid() && session.contact && session.contact.confirmedAt && session.contact.privacyOk); },   // v0.31: + read the privacy notice
     signInGoogle: signInGoogle, signInMicrosoft: signInMicrosoft, prepareGoogle: prepareGoogle,

@@ -899,3 +899,5 @@ a.goal-link { display: block; color: inherit; text-decoration: none; }
 /* v0.35: sos.org links are plain text for now */
 .nolink { color: inherit; text-decoration: none; cursor: text; word-break: break-word; }
 .card.featured:is(div) { cursor: default; }
+/* v0.35: the release number at the bottom */
+.cp-version { font-size: .8rem; color: var(--muted); margin-top: 10px; }

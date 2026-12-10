@@ -675,11 +675,13 @@
   /* ---------- Links to the center website (News, About) ----------
    * On sosmn.org, or a local preview of the whole site, they stay on the same site; elsewhere (GitHub Pages) they go to sosmn.org. */
   MC.siteUrl = function (path) {
+    if (path === '/' && /^(www\.)?sosmn\.org$/.test(location.hostname) && !/(^|;\s*)sosmn_stay=1/.test(document.cookie)) return 'https://demo.sosmn.org/';   // v0.35: Home is reached through demo.sosmn.org
     var h = location.hostname, cfg = (window.MC_CONFIG || {}).siteUrl || 'https://sosmn.org';
     var same = /(^|\.)sosmn\.org$/.test(h) || ((h === 'localhost' || h === '127.0.0.1') && location.pathname.indexOf('/copilot/') === 0);
     return same ? path : cfg.replace(/\/+$/, '') + path;
   };
   document.querySelectorAll('[data-site]').forEach(function (a) { a.href = MC.siteUrl(a.getAttribute('data-site')); });
+  document.querySelectorAll('[data-version]').forEach(function (el) { el.textContent = /^v/.test(MC.VERSION) ? MC.VERSION : 'v' + MC.VERSION; });   // v0.35: the release, at the bottom
 
   MC.go = function (name) { if (location.hash === '#' + name) MC.route(); else location.hash = name; };
 })();

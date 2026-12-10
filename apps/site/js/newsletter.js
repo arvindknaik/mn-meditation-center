@@ -150,6 +150,7 @@
   function email(c, o) {
     o = o || {};
     var site = o.site || 'https://sosmn.org', api = o.api || site;
+    var home = site === 'https://sosmn.org' ? 'https://demo.sosmn.org' : site;   // v0.35: links to the Home page go through demo.sosmn.org (the way in)
     var NAVY = '#0f2a4a', GOLD = '#8a6a1c', MUTED = '#5e6b78', SOFT = '#f6f1e7', LINE = '#e6e1d6';
     var F = "font-family:Arial,Helvetica,sans-serif;", SERIF = "font-family:Georgia,'Times New Roman',serif;";
     var abs = function (u) { u = safeUrl(u); return u && u[0] === '/' ? site + u : u; };
@@ -241,13 +242,13 @@
     // Contact us: always last
     var d = (ok(CONTACT.whatsapp) ? CONTACT.whatsapp : '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
     rows += section(H2('📬 Contact us') + P('Questions, or would you like to visit or volunteer? We’d love to hear from you.') +
-      (ok(CONTACT.email) ? P('✉️ <b>Email:</b> ' + A('mailto:' + CONTACT.email, esc(CONTACT.email))) : '') + P('🌐 <b>Websites:</b> ' + A(site + '/', 'sosmn.org') + ' · ' + A('https://www.sos.org/', 'www.sos.org')) +
+      (ok(CONTACT.email) ? P('✉️ <b>Email:</b> ' + A('mailto:' + CONTACT.email, esc(CONTACT.email))) : '') + P('🌐 <b>Websites:</b> ' + A(home + '/', 'sosmn.org') + ' · ' + A('https://www.sos.org/', 'www.sos.org')) +
       (d ? P('💬 <b>WhatsApp:</b> ' + A('https://wa.me/' + CONTACT.whatsapp, 'Message us on WhatsApp # ' + (d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : '+' + d))) : ''), SOFT);
 
     return '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(o.title || 'Newsletter') + '</title></head>\n' +
       '<body style="margin:0;padding:0;background:#f4f1ea;">\n<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1ea;"><tr><td align="center" style="padding:16px 8px;">\n' +
       '<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">\n' + rows +
-      '<tr><td style="padding:4px 4px 20px;text-align:center;">' + SMALL('Science of Spirituality · Minneapolis Meditation Center · ' + A(site + '/', 'sosmn.org') + ' · ' + A('https://www.sos.org/', 'www.sos.org') + (o.url ? ' · ' + A(o.url, 'Read this newsletter online') : '')) + '</td></tr>\n' +
+      '<tr><td style="padding:4px 4px 20px;text-align:center;">' + SMALL('Science of Spirituality · Minneapolis Meditation Center · ' + A(home + '/', 'sosmn.org') + ' · ' + A('https://www.sos.org/', 'www.sos.org') + (o.url ? ' · ' + A(o.url, 'Read this newsletter online') : '')) + '</td></tr>\n' +
       '</table>\n</td></tr></table>\n</body></html>\n';
   }
   function ok(v) { return v && v.indexOf('{{') < 0; }

@@ -269,8 +269,6 @@ write(OUT, '_headers', `/news/media/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(), camera=(), microphone=()${env.robots ? '' : '\n  X-Robots-Tag: noindex, nofollow'}
-/public/*
-  X-Robots-Tag: noindex
 /sw.js
   Cache-Control: no-cache
 /copilot/sw.js
@@ -279,8 +277,9 @@ write(OUT, '_headers', `/news/media/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=300
 `);
-write(OUT, 'robots.txt', env.robots ? `User-agent: *\nAllow: /\nDisallow: /checkin/\nDisallow: /smile/\nSitemap: ${SITE}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n');
-const urls = ['/', '/calendar/', '/newsletter/', '/newsletter/archive/', '/news/', '/about/', '/privacy/', '/whats-new/', ...arts.map((x) => `/news/${x.slug}/`)];
+// v0.35: search engines list only the public calendar and event pages (sosmn.org's Home sends them to sos.org: deploy/site/index.js)
+write(OUT, 'robots.txt', env.robots ? `User-agent: *\nAllow: /public/\nDisallow: /\nSitemap: ${SITE}/sitemap.xml\n` : 'User-agent: *\nDisallow: /\n');
+const urls = ['/public/calendar/'];
 write(OUT, 'sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>\n`).join('') + '</urlset>\n');
 const info = { version: ver.version, build: ver.build, buildId, label: versionLabel, env: ENV, center: CENTER_ID, commit, builtAt: new Date().toISOString() };
 write(OUT, 'build-info.json', JSON.stringify(info, null, 1));

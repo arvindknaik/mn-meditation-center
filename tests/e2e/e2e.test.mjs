@@ -549,7 +549,7 @@ test('[public] public calendar and program page: thin header, no sign-in or coun
     await b.p.waitForSelector('a.pub-ev', { timeout: 15000 });
     assert.equal(await b.p.$('#signInBtn'), null, 'no sign-in'); assert.equal(await b.p.$('nav'), null, 'no menu');
     assert.equal(await b.p.$('#taBar, .ta-bar'), null, 'no Test as bar');
-    assert.equal(await b.p.getAttribute('meta[name="robots"]', 'content'), 'noindex');
+    assert.equal(await b.p.$('meta[name="robots"]'), null, 'v0.35: search engines may list the public pages');
     assert.doesNotMatch(await b.p.textContent('#pubBody'), /going|checked in/i, 'no counts');
     await shot(b.p, 'public-calendar-phone');
     await b.p.click('a.pub-ev >> nth=0');
@@ -791,8 +791,12 @@ test('[smile] v0.34: the coordinator writes a milestone and sets a level; a teac
     await p.click('#smSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'light.teacher@example.com'); await p.click('#tBtn');
     if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
     await p.waitForSelector('a[href="#team"]', { timeout: 15000 }); await p.goto(SITE + '/smile/#team/' + ev.id);
-    await p.waitForSelector('#tmQ', { timeout: 15000 }); await p.fill('#tmQ', 'Anya'); await p.click('#tmFind');
-    await p.waitForSelector(`[data-add="${kid}"]`, { timeout: 15000 }); await p.click(`[data-add="${kid}"]`);
+    // The screen may redraw once more after sign-in (slower computers), clearing the search: search again if so
+    for (let i = 0; i < 3; i++) {
+      await p.waitForSelector('#tmQ', { timeout: 15000 }); await p.fill('#tmQ', 'Anya'); await p.click('#tmFind');
+      if (await p.waitForSelector(`[data-add="${kid}"]`, { timeout: 6000 }).then(() => true, () => false)) break;
+    }
+    await p.click(`[data-add="${kid}"]`);
     await p.waitForSelector(`[data-path="${kid}"]`, { timeout: 15000 }); await p.click(`[data-path="${kid}"]`);
     await p.waitForSelector('#sheetBody [data-ms]', { timeout: 15000 }); await p.check('#sheetBody [data-ms]');
     await p.waitForFunction(() => /1 of 1/.test(document.getElementById('pmCount').textContent), null, { timeout: 15000 });
@@ -854,6 +858,42 @@ test('[site] v0.35: no Seva tab; sos.org shown as text, not links; the 1-on-1 bu
     assert.match(await c.p.textContent('#learnArticle'), /Learn Meditation on sos\.org/);
     assert.deepEqual(c.errors, []);
   } catch (e) { await shot(c.p, 'FAILED-v035-copilot').catch(() => {}); throw e; } finally { await c.ctx.close(); }
+});
+
+test('[site] v0.35: the 3-second page goes to sos.org; someone signed in stays; Copilot shows the release; the public page offers signed-in people the full page', async () => {
+  const { doorPage } = await import('../../deploy/site/index.js');
+  const html = await doorPage(false).text();
+  // Not signed in: after 3 seconds the page heads to sos.org (blocked here: the tests stay offline)
+  const a = await page(PHONE);
+  try {
+    await a.p.route(SITE + '/__door/', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: html }));
+    const out = a.p.waitForRequest((r) => /sos\.org\/location\/Minneapolis/.test(r.url()), { timeout: 8000 });
+    await a.p.goto(SITE + '/__door/'); assert.match(await a.p.textContent('main'), /Go to demo\.sosmn\.org/);
+    await out;
+  } finally { await a.ctx.close(); }
+  // Signed in on this site: the page gives a pass and reloads (here the reload is served by the local site, so we land on its Home)
+  const b = await page(PHONE, { 'meditation-copilot:events-session': { token: 'x', exp: Date.now() + 3600000, user: { name: 'T' } } });
+  try {
+    let n = 0; await b.p.route(SITE + '/__door/', (r) => { n++; return n === 1 ? r.fulfill({ status: 200, contentType: 'text/html', body: html }) : r.fulfill({ status: 200, contentType: 'text/html', body: '<p id="home">Home</p>' }); });
+    await b.p.goto(SITE + '/__door/'); await b.p.waitForSelector('#home', { timeout: 8000 });
+    assert.ok((await b.ctx.cookies(SITE)).some((c) => c.name === 'sosmn_stay' && c.value === '1'), 'the pass is set');
+  } finally { await b.ctx.close(); }
+  // Copilot: the release at the bottom
+  const c = await page(PHONE);
+  try {
+    await signInCopilot(c.p, 'version@example.com');
+    assert.match(await c.p.textContent('#cpVersion'), /Meditation Copilot v0\.\d+.*What’s new/);
+    assert.deepEqual(c.errors, []);
+  } finally { await c.ctx.close(); }
+  // The public calendar, for someone signed in on sosmn.org: a link to the full calendar
+  const d = await page(PHONE);
+  try {
+    await d.p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' });
+    await d.p.evaluate(() => window.SOS.signInTest('pub-full@example.com', 'Pub Full'));
+    await d.p.goto(SITE + '/public/calendar/'); await d.p.waitForSelector('.pub-full a', { timeout: 15000 });
+    assert.equal(await d.p.getAttribute('.pub-full a', 'href'), '/calendar/');
+    assert.deepEqual(d.errors, []);
+  } catch (e) { await shot(d.p, 'FAILED-v035-public').catch(() => {}); throw e; } finally { await d.ctx.close(); }
 });
 
 test('[admin] v0.33: a person opened from People goes back to People (not Journey)', async () => {

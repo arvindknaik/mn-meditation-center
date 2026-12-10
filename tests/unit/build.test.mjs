@@ -19,6 +19,7 @@ for (const env of ['local', 'test', 'prod']) {
     const info = JSON.parse(S('build-info.json'));
     assert.equal(info.env, env);
     if (env !== 'prod') { assert.match(S('robots.txt'), /Disallow: \//); assert.match(S('copilot/js/config.js'), /analyticsEndpoint: ''/); }
+    else { assert.match(S('robots.txt'), /Allow: \/public\/\nDisallow: \/\n/, 'v0.35: search engines list only the public pages'); assert.doesNotMatch(S('sitemap.xml'), /<loc>https:\/\/sosmn\.org\/<\/loc>/); assert.match(S('sitemap.xml'), /\/public\/calendar\//); }
     const rules = S('_redirects').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(/\s+/)[0]);
     assert.equal(new Set(rules).size, rules.length, 'no duplicate redirect rules (Cloudflare rejects them)');
   });

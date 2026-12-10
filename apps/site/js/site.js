@@ -42,6 +42,8 @@
     });
   }
   S.isSos = isSos; S.unlinkSos = unlinkSos;
+  // v0.35: without a pass, links to sosmn.org's Home go to demo.sosmn.org (the way in)
+  if (S.homeUrl() !== '/') document.querySelectorAll('a[href="/"]').forEach(function (a) { a.href = S.homeUrl(); });
   unlinkSos(document);
   if (!SOS_LINKS && window.MutationObserver) new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { if (n.tagName === 'A') unlinkSos(n.parentNode); else unlinkSos(n); } }); }); })
     .observe(document.documentElement, { childList: true, subtree: true });

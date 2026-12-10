@@ -8,7 +8,8 @@ workers_dev = false
 preview_urls = false
 routes = [
   { pattern = "sosmn.org", custom_domain = true },
-  { pattern = "www.sosmn.org", custom_domain = true }
+  { pattern = "www.sosmn.org", custom_domain = true },
+  { pattern = "demo.sosmn.org", custom_domain = true }    # v0.35: the way in (gives a pass, then opens sosmn.org)
 ]
 
 [assets]
@@ -16,11 +17,11 @@ directory = "../../dist/site"
 binding = "ASSETS"
 not_found_handling = "404-page"
 html_handling = "auto-trailing-slash"
-# Only the home page and calendar go through the Minnesota check; everything else is served directly.
-run_worker_first = ["/", "/index.html", "/calendar", "/calendar/*"]
+# v0.35: only Home, the calendar and event pages go through the door (index.js); everything else is served directly.
+run_worker_first = ["/", "/index.html", "/calendar", "/calendar/*", "/event", "/event/*"]
 
 [vars]
-GEO_TEST = "false"
+DOOR = "on"                # sosmn.org Home: 3 seconds, then sos.org (demo.sosmn.org lets people in). See index.js.
 
 # ---------- TEST: https://test.sosmn.org ----------
 [env.test]
@@ -28,4 +29,4 @@ name = "sosmn-site-test"
 workers_dev = false
 routes = [ { pattern = "test.sosmn.org", custom_domain = true } ]
 [env.test.vars]
-GEO_TEST = "true"          # testers can add ?geo=US-CA to try the out-of-Minnesota page
+DOOR = "preview"           # the door only with ?door=1 (try https://test.sosmn.org/?door=1); ?enter=1 plays the part of demo.sosmn.org

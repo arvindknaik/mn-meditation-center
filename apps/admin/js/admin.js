@@ -6,6 +6,7 @@
 (function () {
   'use strict';
   var S = window.SOS, esc = S.esc, TZ = 'America/Chicago', SITE = S.CFG.siteUrl, COPILOT = S.CFG.copilotUrl;
+  var HOME = SITE === 'https://sosmn.org' ? 'https://demo.sosmn.org' : SITE;   // v0.35: links to the Home page go through demo.sosmn.org (the way in)
   // A page still loading must not draw over the page someone has since opened: data asked for (GET) before they
   // moved to another page is dropped. Saves (POST, PATCH…) always finish.
   var navSeq = 0, rawApi = S.api;
@@ -586,7 +587,7 @@
       '<tr><td align="center" style="padding:8px 28px 24px"><a href="' + link + '" style="display:inline-block;background:' + navy + ';color:#ffffff;font:bold 17px Arial,sans-serif;text-decoration:none;padding:14px 32px;border-radius:30px">Sign in to sosmn.org</a>' +
         '<p style="font:13px/1.5 Arial,sans-serif;color:#777;margin:10px 0 0">Or open ' + link.replace(/\?.*$/, '') + '</p></td></tr>' +
       '<tr><td style="padding:16px 28px 28px;border-top:3px solid ' + gold + ';font:14px/1.6 Arial,sans-serif;color:#555">Questions? Reply to this email, write to <a href="mailto:MinneapolisCenter@sos.org" style="color:' + navy + '">MinneapolisCenter@sos.org</a>, or message us on WhatsApp # 612-216-4444.<br><br>' +
-        'With warm regards,<br>Science of Spirituality Minneapolis Meditation Center<br>4054 Van Buren St NE, Columbia Heights, MN 55421<br><a href="https://sosmn.org/" style="color:' + navy + '">sosmn.org</a> · <a href="https://www.sos.org/" style="color:' + navy + '">www.sos.org</a></td></tr>' +
+        'With warm regards,<br>Science of Spirituality Minneapolis Meditation Center<br>4054 Van Buren St NE, Columbia Heights, MN 55421<br><a href="' + HOME + '/" style="color:' + navy + '">sosmn.org</a> · www.sos.org</td></tr>' +
       '</table></td></tr></table></body></html>';
   }
   function drawInvite() {
@@ -778,7 +779,7 @@
   var SIGN = '\n\nWarm regards,\nScience of Spirituality Minneapolis Meditation Center\n';
   // Ready-to-send messages: the admin always reads and edits them in their own email or WhatsApp before sending
   function message(it) {
-    var nm = first(it.name), ev = it.eventTitle || 'our program', up = SITE + '/';
+    var nm = first(it.name), ev = it.eventTitle || 'our program', up = HOME + '/';
     switch (it.kind) {
       case 'first_visit': return { subject: 'Thank you for coming to ' + ev, body: 'Hi ' + nm + ',\n\nThank you for joining us at ' + ev + '. It was lovely to have you at the center.\n\nIf you would like to go a little deeper, our weekly workshops are a good next step. You can see what’s coming up here: ' + up + '\n\nPlease feel free to reply with any questions about meditation.' + SIGN };
       case 'no_show': return { subject: 'We missed you at ' + ev, body: 'Hi ' + nm + ',\n\nWe missed you at ' + ev + ', and hope all is well. Here is what’s coming up next: ' + up + '\n\nHope to see you soon.' + SIGN };
