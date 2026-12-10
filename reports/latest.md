@@ -1,12 +1,12 @@
-# Test report — v0.35-b0 — ❌ FAILED
+# Test report — v0.35-b1 — ✅ passed
 
-Dec 9, 2026, 3:19 AM · commit 706f8f9 · suites: unit, api, e2e
+Dec 9, 2026, 9:45 PM · commit 17eccbc · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 33 | 0 | 3 s |
-| api | 34 | 0 | 27 s |
-| e2e | 28 | 1 | 167 s |
+| unit | 37 | 0 | 3 s |
+| api | 34 | 0 | 40 s |
+| e2e | 30 | 0 | 193 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -26,19 +26,14 @@ Dec 9, 2026, 3:19 AM · commit 706f8f9 · suites: unit, api, e2e
 | release | 6 | 0 |
 | session | 2 | 0 |
 | seva | 2 | 0 |
-| site | 6 | 0 |
-| smile | 9 | 1 |
+| site | 11 | 0 |
+| smile | 10 | 0 |
 | srm | 7 | 0 |
 | start | 1 | 0 |
 | test-as | 1 | 0 |
 | visitors | 2 | 0 |
 
-## Failures
-- **[smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar** (e2e)
 
-  ```
-  page.waitForSelector: Timeout 15000ms exceeded.&#10;Call log:&#10;[2m  - waiting for locator('[data-add="0f8c7d71-4308-46ef-8534-b223ec94918c"]') to be visible[22m
-  ```
 
 <details><summary>All tests</summary>
 
@@ -60,6 +55,10 @@ Dec 9, 2026, 3:19 AM · commit 706f8f9 · suites: unit, api, e2e
 - ✅ [challenges] Advance grows from the base to 30 minutes by day 21 (unit)
 - ✅ [challenges] the original 42-day challenge keeps its rules (unit)
 - ✅ [challenges] starter program has Foundation and Attendance at sign-up, Advance after Foundation (unit)
+- ✅ [site] door: demo.sosmn.org gives a pass for all of sosmn.org and opens the same page there (unit)
+- ✅ [site] door: Home without a pass is the 3-second page to sos.org (with a way to demo.sosmn.org); with a pass it is Home (unit)
+- ✅ [site] door: calendar and event pages without a pass go to the public pages; check-in and invitation links always open (unit)
+- ✅ [site] door: test.sosmn.org previews it only with ?door=1; ?enter=1 plays demo.sosmn.org; off elsewhere (unit)
 - ✅ [library] a thought read later still counts for its own day (catch-up), not for days outside the challenge (unit)
 - ✅ [library] weekly pace only counts weeks that are over; chapters count for the chosen book only (unit)
 - ✅ [library] each item is counted once and earns its points (unit)
@@ -135,8 +134,9 @@ Dec 9, 2026, 3:19 AM · commit 706f8f9 · suites: unit, api, e2e
 - ✅ [copilot] v0.32: recent events show "✓ Checked in" for a check-in made by an admin, even when the app opens with an expired events session (e2e)
 - ✅ [smile] v0.32: a parent sets up the family and registers a child at sosmn.org/smile; the SMiLE Coordinator approves in admin (e2e)
 - ✅ [smile] v0.33: a teacher checks a child in (with a parent) and out to a named guardian on a phone; the coordinator sees attendance (e2e)
-- ❌ [smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar (e2e)
+- ✅ [smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar (e2e)
 - ✅ [site] v0.35: no Seva tab; sos.org shown as text, not links; the 1-on-1 button; a letter-size flyer is shown whole on Home (e2e)
+- ✅ [site] v0.35: the 3-second page goes to sos.org; someone signed in stays; Copilot shows the release; the public page offers signed-in people the full page (e2e)
 - ✅ [admin] v0.33: a person opened from People goes back to People (not Journey) (e2e)
 
 </details>
