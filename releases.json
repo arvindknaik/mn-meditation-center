@@ -1,6 +1,49 @@
 {
   "releases": [
     {
+      "version": "0.35.0",
+      "date": "2026-12-09",
+      "summary": "",
+      "highlights": [],
+      "items": [
+        {
+          "type": "new",
+          "text": "Home page: a \"Book a 1-on-1 session\" button under \"Browse the calendar\", for personal 1-on-1 sessions.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "The featured event on the Home page shows the whole flyer (a letter-size flyer is no longer cut to a wide strip).",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "The Seva tab is no longer in the site menu. The Seva page is still at sosmn.org/seva.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "sos.org addresses on the site, in Meditation Copilot and in the newsletter are shown as text for now, not as links.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "sosmn.org's Home page now takes visitors to the center's page on sos.org after 3 seconds, with a button to go to demo.sosmn.org instead. Coming in through demo.sosmn.org, or being signed in, opens sosmn.org as before (remembered for 30 days). Everything else stays at the same address: events, check-in, Copilot, News, Seva, SMiLE.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Without that, the calendar and event pages open their public versions, which are the pages search engines list. Check-in links and invitations always open directly. The out-of-Minnesota page is gone.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Meditation Copilot shows its release number at the bottom, with a link to What's new.",
+          "audience": "all"
+        }
+      ]
+    },
+    {
       "version": "0.34.0",
       "date": "2026-12-08",
       "summary": "",
