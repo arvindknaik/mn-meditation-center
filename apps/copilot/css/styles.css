@@ -901,3 +901,14 @@ a.goal-link { display: block; color: inherit; text-decoration: none; }
 .card.featured:is(div) { cursor: default; }
 /* v0.35: the release number at the bottom */
 .cp-version { font-size: .8rem; color: var(--muted); margin-top: 10px; }
+
+/* v0.36: Today: Start with a short talk (five talks under 3 minutes, in a row that scrolls sideways) */
+#shortTalks { margin-bottom: 16px; }
+.talks { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
+.talk { flex: 0 0 152px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.talk-img { position: relative; display: block; }
+.talk .vid-thumb { width: 152px; height: 86px; flex: none; border-radius: 12px; background: #000; display: block; }
+.talk-play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 1.5rem; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+.talk-len { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.72); color: #fff; font-size: .72rem; font-weight: 600; padding: 1px 6px; border-radius: 6px; }
+.talk b { font-size: .86rem; line-height: 1.25; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.talk:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 12px; }

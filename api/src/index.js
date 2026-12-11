@@ -577,6 +577,8 @@ function validateLibrary(b, partial) {
   if (b.isbn !== undefined) { const i = String(b.isbn || '').replace(/[^0-9Xx]/g, '').toUpperCase(); if (i && i.length !== 10 && i.length !== 13) throw bad('ISBN must have 10 or 13 digits'); o.isbn = i; }
   if (b.chapters !== undefined) o.chapters = int(b.chapters || 0, 0, 300, 'Chapters');
   if (b.minutes !== undefined) o.minutes = int(b.minutes || 0, 0, 1000, 'Minutes');
+  // v0.36: a video's exact length (Today shows talks under 3 minutes); minutes follow it when not given
+  if (b.seconds !== undefined) { o.seconds = int(b.seconds || 0, 0, 60000, 'Seconds'); if (b.minutes === undefined) o.minutes = o.seconds ? Math.max(1, Math.round(o.seconds / 60)) : 0; }
   if (b.status !== undefined) { if (!['draft', 'approved'].includes(b.status)) throw bad('Status must be draft or approved'); o.status = b.status; }
   if (b.priority !== undefined) o.priority = int(b.priority, 0, 10000, 'Priority');
   if (b.body !== undefined) o.body = String(b.body == null ? '' : b.body).replace(/\r\n/g, '\n').slice(0, 30000);
@@ -607,7 +609,7 @@ function checkApproval(row) {   // what an item needs before seekers can see it
 function libraryOut(r, admin, stats) {
   let quiz = null; if (r.kind === 'quiz') { try { quiz = JSON.parse(r.quiz || '{}'); } catch { quiz = { questions: [] }; } }
   const o = { id: r.id, kind: r.kind, title: r.title, author: r.author || '', url: r.url || '', summary: r.summary || '', image: r.image || '',
-    isbn: r.isbn || '', chapters: r.chapters || 0, minutes: r.minutes || 0, priority: r.priority, updatedAt: r.updated_at,
+    isbn: r.isbn || '', chapters: r.chapters || 0, minutes: r.minutes || 0, seconds: r.seconds || 0, priority: r.priority, updatedAt: r.updated_at,
     body: r.body || '', icon: r.icon || '', topics: String(r.topics || '').split(',').filter(Boolean), pinned: !!r.pinned, audience: r.audience || 'all' };
   if (quiz) { o.quiz = admin ? quiz : { questions: quiz.questions || [], related: quiz.related || [] }; o.passMark = r.pass_mark || 8; o.retryMinutes = r.retry_minutes ?? 10; }
   if (admin) { o.status = r.status; o.stats = stats || { open: 0, done: 0, pass: 0 }; }
@@ -1703,6 +1705,8 @@ async function handle(request, env) {
       const cur = await db.prepare('SELECT * FROM library WHERE id = ?1').bind(m[1]).first();
       if (!cur) throw new HttpError(404, 'Item not found');
       const c = validateLibrary(b, true); checkApproval({ ...cur, ...c });
+      // v0.36: a new length in minutes from the admin form replaces the exact seconds
+      if (c.minutes !== undefined && c.seconds === undefined && cur.seconds && Math.max(1, Math.round(cur.seconds / 60)) !== c.minutes) c.seconds = 0;
       const keys = Object.keys(c);
       if (keys.length) await db.prepare(`UPDATE library SET ${keys.map((k, i) => k + ' = ?' + (i + 2)).join(', ')}, updated_at = ?${keys.length + 2} WHERE id = ?1`).bind(m[1], ...keys.map((k) => c[k]), t).run();
       await logAdmin(env, s, 'library_edit', m[1], keys.join(', '));
@@ -1710,9 +1714,9 @@ async function handle(request, env) {
     }
     const c = validateLibrary(b), id = crypto.randomUUID(); checkApproval({ chapters: 0, url: '', ...c });
     await db.prepare(`INSERT INTO library (id, kind, title, author, url, summary, image, isbn, chapters, minutes, status, priority, created_by, created_at, updated_at,
-      body, icon, topics, pinned, quiz, pass_mark, retry_minutes, audience)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)`).bind(id, c.kind, c.title, c.author || '', c.url || '', c.summary || '', c.image || '', c.isbn || '',
-      c.chapters || 0, c.minutes || 0, c.status || 'draft', c.priority ?? 100, s.uid, t, c.body || '', c.icon || '', c.topics || '', c.pinned || 0, c.quiz || '', c.pass_mark || 8, c.retry_minutes ?? 10, c.audience || 'all').run();
+      body, icon, topics, pinned, quiz, pass_mark, retry_minutes, audience, seconds)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)`).bind(id, c.kind, c.title, c.author || '', c.url || '', c.summary || '', c.image || '', c.isbn || '',
+      c.chapters || 0, c.minutes || 0, c.status || 'draft', c.priority ?? 100, s.uid, t, c.body || '', c.icon || '', c.topics || '', c.pinned || 0, c.quiz || '', c.pass_mark || 8, c.retry_minutes ?? 10, c.audience || 'all', c.seconds || 0).run();
     await logAdmin(env, s, 'library_create', id, c.title);
     return J({ item: libraryOut(await db.prepare('SELECT * FROM library WHERE id = ?1').bind(id).first(), true) }, 201);
   }

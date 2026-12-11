@@ -1,0 +1,769 @@
+{
+ "_note": "DRAFT quizzes for review and approval (v0.36): life at the Minneapolis Center, written from Arvind's notes (Dec 10, 2026). Loaded into the Library as drafts by api/migrations/0032_quizzes_center.sql; edit and approve them in admin → Library → Quizzes. Meant for everyone, seekers and satsangis included, except Financial Donations (initiates only).",
+ "quizzes": [
+  {
+   "id": "q-etiquette",
+   "title": "Etiquette at the Meditation Center",
+   "topics": [
+    "satsang"
+   ],
+   "audience": "all",
+   "summary": "How we keep the center peaceful, clean and safe for everyone.",
+   "reviewNote": "From Arvind's notes on center etiquette (Dec 10, 2026).",
+   "questions": [
+    {
+     "q": "What should you do with your phone during a program?",
+     "options": [
+      "Keep the ringer on in case someone calls",
+      "Put it on silent or vibrate, or turn it off",
+      "Use it to check messages during meditation",
+      "Leave it on the chair with the sound on"
+     ],
+     "answer": 1,
+     "explain": "A ringing phone disturbs everyone, so phones stay on silent or vibrate, or off, especially during the program.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "How do we greet others when we enter the building?",
+     "options": [
+      "Quietly, with folded hands",
+      "With a loud hello across the hall",
+      "We don't greet anyone"
+     ],
+     "answer": 0,
+     "explain": "A quiet greeting with folded hands keeps the peaceful atmosphere. Loud greetings are best avoided.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "How should we move through the center?",
+     "options": [
+      "Hurry, so we are not late",
+      "It doesn't matter, as long as we arrive",
+      "Walk gently and open and close doors quietly"
+     ],
+     "answer": 2,
+     "explain": "We walk gently and handle doors with care, rather than rushing through them.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Is it fine to get up in the middle of meditation?",
+     "options": [
+      "Yes, at any time",
+      "It is best avoided: stay seated until the meditation ends",
+      "Yes, to take a phone call"
+     ],
+     "answer": 1,
+     "explain": "Getting up during meditation disturbs others, so we avoid it whenever we can.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "During satsang, who may be doing seva instead of attending?",
+     "options": [
+      "Anyone who would like to help",
+      "No one ever does seva during satsang",
+      "Only those with approved seva at that time"
+     ],
+     "answer": 2,
+     "explain": "Only approved seva happens during satsang. Everyone else attends the program.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Is it fine to chat with friends during a program?",
+     "options": [
+      "No: socializing waits until after the program",
+      "Yes, if we whisper",
+      "Yes, in the back rows"
+     ],
+     "answer": 0,
+     "explain": "We avoid socializing during programs altogether, so that everyone can attend in peace.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "What do we do with our chair after the program?",
+     "options": [
+      "Leave it for the volunteers",
+      "Put it back where it belongs",
+      "Push it to the side of the hall"
+     ],
+     "answer": 1,
+     "explain": "Each of us puts our own chair back.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "May we prop the main door open?",
+     "options": [
+      "Yes, when many people are arriving",
+      "Yes, on warm days",
+      "No: it is a security risk, so ask a greeter to open it"
+     ],
+     "answer": 2,
+     "explain": "A propped door is a security risk. Greeters are glad to open it for you.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Who cleans up after us and our children?",
+     "options": [
+      "We do: we clean up after ourselves, use the trash bins, and teach our children to do the same",
+      "The cleaning volunteers",
+      "Whoever leaves last"
+     ],
+     "answer": 0,
+     "explain": "We clean up after ourselves, put trash only in the designated bins, and teach our children to do the same.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "How should we leave the center?",
+     "options": [
+      "Just as we found it",
+      "Better than we found it, offering help where it's needed",
+      "As it is: volunteers will take care of it"
+     ],
+     "answer": 1,
+     "explain": "We return the place better than we found it, and offer to help or do seva when it's needed.",
+     "source": "Minneapolis Center guidelines"
+    }
+   ]
+  },
+  {
+   "id": "q-volunteering",
+   "title": "Volunteering at the Center",
+   "topics": [
+    "seva"
+   ],
+   "audience": "all",
+   "summary": "Who runs the center, how seva works, and the spirit in which we serve.",
+   "reviewNote": "From Arvind's notes on volunteering (Dec 10, 2026). Question 10 follows the note that people not yet initiated are welcome to help.",
+   "questions": [
+    {
+     "q": "Who runs the Science of Spirituality center?",
+     "options": [
+      "Paid staff",
+      "Volunteers who give their time without pay",
+      "An outside company"
+     ],
+     "answer": 1,
+     "explain": "Everyone who serves at SOS is an unpaid volunteer who gives time selflessly to the center and its visitors.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Why do sevadars serve?",
+     "options": [
+      "To be recognized",
+      "Because it is required to attend programs",
+      "Their seva is an expression of gratitude"
+     ],
+     "answer": 2,
+     "explain": "Sevadars are grateful, and their seva is how they express that gratitude.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "What should every sevadar know?",
+     "options": [
+      "Their role and their team",
+      "Only the start time",
+      "Nothing: they can just show up"
+     ],
+     "answer": 0,
+     "explain": "Each sevadar knows their role and their team, so that the work runs smoothly.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Can a sevadar do more than one seva?",
+     "options": [
+      "No, only one",
+      "Yes, as long as they don't conflict",
+      "Yes, even at the same time"
+     ],
+     "answer": 1,
+     "explain": "More than one seva is fine when the times and duties don't conflict.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "You'd like to offer seva. Whom do you ask?",
+     "options": [
+      "No one: just start",
+      "Anyone nearby",
+      "The seva coordinator or the program lead"
+     ],
+     "answer": 2,
+     "explain": "Offers of seva go to the seva coordinator or the program lead, who know where help is needed.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "What comes first in all seva at the center?",
+     "options": [
+      "Safety",
+      "Speed",
+      "Finishing first"
+     ],
+     "answer": 0,
+     "explain": "Safety comes first in every seva.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "How do we treat fellow sevadars?",
+     "options": [
+      "We correct them in front of others",
+      "With kindness and respect, since they ask nothing in return",
+      "We leave them to do their own thing"
+     ],
+     "answer": 1,
+     "explain": "Sevadars deserve our respect, and kindness among us is where the team draws its energy.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Is selfless service part of the spiritual path?",
+     "options": [
+      "No: it is separate from spirituality",
+      "Yes: being selfless is part of the spiritual practice and teachings"
+     ],
+     "answer": 1,
+     "explain": "Selflessness is part of the spiritual practice and teachings.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "With what feeling is seva done?",
+     "options": [
+      "With love in our hearts for God and the Master Power",
+      "To be seen by others",
+      "As a duty to get through"
+     ],
+     "answer": 0,
+     "explain": "All seva is done with love in our hearts for God and the Master Power.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Can people who are not yet initiated help at the center?",
+     "options": [
+      "Yes: they are welcome to help; ask the seva coordinator",
+      "No, only initiates can help"
+     ],
+     "answer": 0,
+     "explain": "Everyone is welcome to help. Speak to the seva coordinator or the program lead.",
+     "source": "Minneapolis Center guidelines"
+    }
+   ]
+  },
+  {
+   "id": "q-photos",
+   "title": "Photo and Video Guidelines",
+   "topics": [
+    "satsang"
+   ],
+   "audience": "all",
+   "summary": "Who takes pictures at the center, whose pictures we take, and what happens to them.",
+   "reviewNote": "From Arvind's notes (Dec 10, 2026) and the center's privacy notice (photos, video and cameras).",
+   "questions": [
+    {
+     "q": "Who may take photos or videos at the center?",
+     "options": [
+      "Anyone with a phone",
+      "Only the designated photographers",
+      "Only the children's teachers"
+     ],
+     "answer": 1,
+     "explain": "Only designated photographers take pictures or videos at the center.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "What do official photographers need before they start?",
+     "options": [
+      "Nothing: anyone can do it",
+      "A professional camera",
+      "Training"
+     ],
+     "answer": 2,
+     "explain": "All official photographers are trained before they take pictures for the center.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "What about pictures of individuals, especially children?",
+     "options": [
+      "Avoid them; children are featured only with a parent's OK",
+      "They are fine at any time",
+      "Only children may be photographed"
+     ],
+     "answer": 0,
+     "explain": "We avoid pictures of individuals, especially children. Children are featured only with a parent's OK, and their names are never published.",
+     "source": "Minneapolis Center guidelines; privacy notice"
+    },
+    {
+     "q": "Someone asks you to take pictures for them. What do you do afterwards?",
+     "options": [
+      "Keep only the best ones",
+      "Share all the pictures with them",
+      "Post them online"
+     ],
+     "answer": 1,
+     "explain": "If you take pictures at someone's request, please share all of them with that person.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "May you post photos taken for the center on your own social media?",
+     "options": [
+      "Yes, right away",
+      "No: center photos are reviewed and shared only through the center",
+      "Yes, if no one is tagged"
+     ],
+     "answer": 1,
+     "explain": "All pictures taken at the center are reviewed first. Please don't post them on your own social media.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Someone asks for a photo of them to be taken down. What happens?",
+     "options": [
+      "It is taken down",
+      "It stays unless the photographer agrees",
+      "It stays: photos are never removed"
+     ],
+     "answer": 0,
+     "explain": "Pictures taken at the center can and should be taken down when someone asks.",
+     "source": "Minneapolis Center guidelines; privacy notice"
+    },
+    {
+     "q": "May photos be taken during meditation?",
+     "options": [
+      "No, unless it has been announced",
+      "Yes, at any time"
+     ],
+     "answer": 0,
+     "explain": "There are no photos during meditation unless it has been announced.",
+     "source": "Privacy notice"
+    },
+    {
+     "q": "How should photographers take pictures of children's classroom activities?",
+     "options": [
+      "Walking in at any time",
+      "Working with the teachers in the classroom",
+      "From outside the window"
+     ],
+     "answer": 1,
+     "explain": "Photographers work with the teachers when taking pictures of children's activities.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "How are personal photos and center photos handled?",
+     "options": [
+      "All in one album",
+      "It doesn't matter",
+      "Kept separate: private poses apart from seva activities and sevadar group pictures"
+     ],
+     "answer": 2,
+     "explain": "Private poses are kept separate from pictures of center seva activities and sevadar groups.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "You'd rather not be featured in photos. What can you do?",
+     "options": [
+      "Tell a volunteer or the photographer",
+      "Stay home from programs",
+      "Nothing can be done"
+     ],
+     "answer": 0,
+     "explain": "Tell a volunteer or the photographer, and you won't be featured, though you may still appear in the background of group shots.",
+     "source": "Privacy notice"
+    }
+   ]
+  },
+  {
+   "id": "q-skdr",
+   "title": "Etiquette for Children and Teens (SKDR)",
+   "topics": [
+    "family"
+   ],
+   "audience": "all",
+   "summary": "SKDR (Safe, Kind, Dedicated to truth, Respectful) and how the children's program works.",
+   "reviewNote": "From Arvind's notes (Dec 10–11, 2026) and the SMiLE guidelines. S, K, D, R honor Baba Sawan Singh Ji, Sant Kirpal Singh Ji, Sant Darshan Singh Ji and Sant Rajinder Singh Ji Maharaj.",
+   "questions": [
+    {
+     "q": "What does SKDR stand for?",
+     "options": [
+      "Silent, Kind, Diligent, Ready",
+      "Safe, Kind, Dedicated to truth, Respectful",
+      "Safe, Knowledgeable, Disciplined, Responsible"
+     ],
+     "answer": 1,
+     "explain": "SKDR: be Safe, be Kind, be Dedicated to truth, and be Respectful. Each letter honors one of the Masters: S, Baba Sawan Singh Ji Maharaj; K, Sant Kirpal Singh Ji Maharaj; D, Sant Darshan Singh Ji Maharaj; R, Sant Rajinder Singh Ji Maharaj.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "What does being Kind mean in SKDR?",
+     "options": [
+      "Being kind only to friends",
+      "Being kind to each other, and bringing no anger into seva",
+      "Letting others do the work"
+     ],
+     "answer": 1,
+     "explain": "We are kind to each other and bring no anger into seva.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "In SKDR, whom and what do we respect?",
+     "options": [
+      "The Masters, the center and all the volunteers",
+      "Only the teachers",
+      "Only our parents"
+     ],
+     "answer": 0,
+     "explain": "Respect covers the Masters, the center's building and everything in it, and all the volunteers.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Each letter of SKDR honors a Master. Which Master goes with S (Be Safe)?",
+     "options": [
+      "Sant Kirpal Singh Ji Maharaj",
+      "Sant Darshan Singh Ji Maharaj",
+      "Baba Sawan Singh Ji Maharaj",
+      "Sant Rajinder Singh Ji Maharaj"
+     ],
+     "answer": 2,
+     "explain": "S honors Baba Sawan Singh Ji Maharaj, K Sant Kirpal Singh Ji Maharaj, D Sant Darshan Singh Ji Maharaj, and R Sant Rajinder Singh Ji Maharaj.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Which Master goes with D (Be Dedicated to truth)?",
+     "options": [
+      "Baba Sawan Singh Ji Maharaj",
+      "Sant Darshan Singh Ji Maharaj",
+      "Sant Rajinder Singh Ji Maharaj",
+      "Sant Kirpal Singh Ji Maharaj"
+     ],
+     "answer": 1,
+     "explain": "D honors Sant Darshan Singh Ji Maharaj. The four letters follow the line of Masters: Sawan, Kirpal, Darshan, Rajinder.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "What is the youngest age for the children's satsang?",
+     "options": [
+      "3",
+      "5",
+      "7"
+     ],
+     "answer": 1,
+     "explain": "Children's satsang starts at age 5. Younger children stay with a parent.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Up to what age do young people join the children's satsang?",
+     "options": [
+      "15",
+      "21",
+      "17"
+     ],
+     "answer": 2,
+     "explain": "The children's satsang is for ages 5 to 17. From 18, young people join the adult programs.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "What are the children's groups?",
+     "options": [
+      "Juniors, Seniors and Teens (Junior and Senior Teens)",
+      "Beginners and Advanced",
+      "One group for all ages"
+     ],
+     "answer": 0,
+     "explain": "Juniors (5–8), Seniors (9–12), Junior Teens (13–15) and Senior Teens (16–17).",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "What can Senior Teens do besides learning?",
+     "options": [
+      "Teach a class on their own",
+      "Volunteer (do seva)",
+      "Skip the program"
+     ],
+     "answer": 1,
+     "explain": "Senior Teens can do seva alongside their learning.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Who teaches the children's classes?",
+     "options": [
+      "Any parent who is free",
+      "Senior Teens on their own",
+      "Trained teachers and assistants, approved by the SOS national team's criteria"
+     ],
+     "answer": 2,
+     "explain": "Teachers and assistants complete several trainings and certificates, and are approved by the SOS national team's criteria.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Why should parents arrive on time?",
+     "options": [
+      "So the children's program isn't disrupted",
+      "It doesn't matter for children",
+      "Only to get a good seat"
+     ],
+     "answer": 0,
+     "explain": "Parents arriving late affects the children, so please come on time.",
+     "source": "Minneapolis Center guidelines"
+    }
+   ],
+   "passMark": 9
+  },
+  {
+   "id": "q-donations",
+   "title": "Financial Donations: Dos and Don'ts",
+   "topics": [
+    "satsang"
+   ],
+   "audience": "initiate",
+   "summary": "For initiates: why donations matter, who may give, and how to welcome help from those not yet initiated.",
+   "reviewNote": "Initiates only: financial donations are discussed with initiates only, never with seekers or satsangis. From Arvind's notes (Dec 10, 2026). Please confirm the monthly cost ($3,000–4,000) and the receipts wording.",
+   "questions": [
+    {
+     "q": "How important are financial donations to the center?",
+     "options": [
+      "They make no difference",
+      "The center doesn't need money",
+      "They are essential to running the center"
+     ],
+     "answer": 2,
+     "explain": "Financial donations are essential to running the center.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Who may make financial donations to SOS?",
+     "options": [
+      "Anyone, including first-time visitors",
+      "Initiates",
+      "Only children"
+     ],
+     "answer": 1,
+     "explain": "Only initiates give financial donations. Donations are not a topic for conversations with seekers or satsangis; everyone is warmly welcome to help in other ways.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Someone who is not yet initiated offers to give money. What do we do?",
+     "options": [
+      "Accept it quietly",
+      "Thank them warmly and invite them to help as a helper instead",
+      "Tell them about the center's monthly costs"
+     ],
+     "answer": 1,
+     "explain": "Financial donations come only from initiates, and we don't discuss them with seekers or satsangis. Thank them, and welcome them to help as a helper.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Do you need to pay or donate to attend programs?",
+     "options": [
+      "No: all programs are free",
+      "Yes, a small fee",
+      "Only for workshops"
+     ],
+     "answer": 0,
+     "explain": "All programs at the center are free of charge.",
+     "source": "sosmn.org"
+    },
+    {
+     "q": "Does SOS keep accounts of donations and expenses?",
+     "options": [
+      "No accounts are kept",
+      "Yes, proper accounting of all donations and expenses"
+     ],
+     "answer": 1,
+     "explain": "SOS keeps proper accounting of all donations and expenses.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Can donors get receipts?",
+     "options": [
+      "Yes, SOS provides receipts for donations made in the past 12 months",
+      "No, there are no receipts"
+     ],
+     "answer": 0,
+     "explain": "SOS provides receipts for donations made in the past 12 months.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "About how much does it cost to run the Minneapolis Center each month?",
+     "options": [
+      "$3,000–4,000",
+      "About $300",
+      "About $30,000"
+     ],
+     "answer": 0,
+     "explain": "The center's expenses are about $3,000–4,000 a month.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Do donations currently cover what the center needs?",
+     "options": [
+      "Yes, more than enough",
+      "No, they are below what the center needs"
+     ],
+     "answer": 1,
+     "explain": "Donations are currently below what the center needs.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "What is the spiritual guidance on how much to give?",
+     "options": [
+      "Half of our income",
+      "One-tenth (10%) of our honest income",
+      "Whatever is left at the end of the year"
+     ],
+     "answer": 1,
+     "explain": "The spiritual guidance is to give one-tenth of our honest income.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Besides its own programs, what else does the Minneapolis Center support?",
+     "options": [
+      "New centers starting across North America",
+      "Nothing else",
+      "Only centers in India"
+     ],
+     "answer": 0,
+     "explain": "The Minneapolis Center also helps new centers that are starting across North America.",
+     "source": "Minneapolis Center guidelines"
+    }
+   ]
+  },
+  {
+   "id": "q-safety",
+   "title": "Safety and Security Is Your Responsibility Too",
+   "topics": [
+    "satsang"
+   ],
+   "audience": "all",
+   "passMark": 10,
+   "summary": "How each of us helps keep the center, its parking lot and its children safe.",
+   "reviewNote": "From Arvind's notes (Dec 11, 2026). See also the Safety and Security Guidelines.",
+   "questions": [
+    {
+     "q": "Who helps keep the center safe and secure?",
+     "options": [
+      "Only the security staff",
+      "All of us: safety and security are everyone's responsibility",
+      "Only the police"
+     ],
+     "answer": 1,
+     "explain": "Security staff lead, but safety and security are everyone's responsibility.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Someone at the center is behaving in an unusual or worrying way. What do you do?",
+     "options": [
+      "Quietly let the security or greeting team know",
+      "Confront the person yourself",
+      "Ignore it"
+     ],
+     "answer": 0,
+     "explain": "Stay calm and let the security or greeting team know. They will take it from there. Newcomers are always welcome; it is unusual behavior we watch for.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Who are often the security staff at the center?",
+     "options": [
+      "The cooks",
+      "No one: there is no security",
+      "The greeters at the door"
+     ],
+     "answer": 2,
+     "explain": "The greeting team often doubles as the security team.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "A visitor you don't know is walking in behind you. What do you do with the door?",
+     "options": [
+      "Prop it open for them",
+      "Let it close and ask a greeter to open it for them",
+      "Let them in through a side door"
+     ],
+     "answer": 1,
+     "explain": "Never prop the door open for someone walking in behind you. A greeter will welcome them and open it.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Are weapons allowed on SOS premises?",
+     "options": [
+      "Yes, with a permit",
+      "Yes, if kept out of sight",
+      "No: arms are prohibited on SOS premises"
+     ],
+     "answer": 2,
+     "explain": "Arms of any kind are prohibited on SOS premises.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "Where should you park?",
+     "options": [
+      "In the center's parking lot or the public parking ramp across the street",
+      "On the street in front of the center",
+      "Wherever there is space"
+     ],
+     "answer": 0,
+     "explain": "Park only in the designated areas: the center's lot or the municipal ramp across the street, not on the street.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "You'd like someone to walk with you to your car. What do you do?",
+     "options": [
+      "Wait until everyone has left",
+      "It isn't possible",
+      "Ask someone from the security or greeting team"
+     ],
+     "answer": 2,
+     "explain": "An escort to your car is always available: just ask the security or greeting team.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "It's dark outside. What about the parking lot lights?",
+     "options": [
+      "They come on by themselves",
+      "Ask for the flood lights to be turned on, because they are not automatic",
+      "There are no lights"
+     ],
+     "answer": 1,
+     "explain": "The parking lot flood lights are not automatic. Please ask for them to be turned on after dark.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "You see a small child outside the building without a parent. What do you do?",
+     "options": [
+      "Report it right away, while keeping the child in sight",
+      "Assume a parent is nearby",
+      "Walk the child home"
+     ],
+     "answer": 0,
+     "explain": "Report it at once to the security or greeting team, and don't lose sight of the child meanwhile.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "May a child under 16 leave the premises without a parent or guardian?",
+     "options": [
+      "Yes, if they are over 12",
+      "No",
+      "Yes, with friends"
+     ],
+     "answer": 1,
+     "explain": "No child under 16 leaves the premises without a parent or guardian.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "What should you bring for your own well-being?",
+     "options": [
+      "Nothing: the center has everything",
+      "Only your phone",
+      "Your own water bottle, and any medication you may need"
+     ],
+     "answer": 2,
+     "explain": "Keep your own water bottle and any medication you need with you.",
+     "source": "Minneapolis Center guidelines"
+    },
+    {
+     "q": "An elderly person needs a hand. What do you do?",
+     "options": [
+      "Offer help as needed",
+      "Leave it to the volunteers",
+      "Wait for them to ask twice"
+     ],
+     "answer": 0,
+     "explain": "Helping elderly visitors, on stairs, at doors or with chairs, is part of keeping everyone safe.",
+     "source": "Minneapolis Center guidelines"
+    }
+   ]
+  }
+ ]
+}

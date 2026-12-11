@@ -59,6 +59,7 @@
     $('nextSitting').innerHTML = MC.nextSittingHTML ? MC.nextSittingHTML() : '';
     $('todayAgenda').innerHTML = MC.todayAgendaHTML ? MC.todayAgendaHTML() : '';
 
+    MC.renderShortTalks();
     // Upcoming SOS events (hero + next two) and the hero article
     if (MC.renderHomeEvents) MC.renderHomeEvents();
     if (MC.renderHeroArticle) MC.renderHeroArticle();
@@ -110,6 +111,41 @@
     var q = all[(doy * step) % n];
     return { text: q.text, author: q.author || mq.author || '', source: q.source || '' };
   };
+
+  /* v0.36: Start with a short talk. The center's approved talks under 3 minutes, five at a time.
+   * The five change each day and the whole list comes round in turn (23 talks: all of them in about five days). */
+  var SHORT_SECS = 180, SHOW = 5;
+  function ytId(u) { var m = String(u || '').match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/); return m ? m[1] : ''; }
+  function secsOf(x) { return Number(x.seconds) || (Number(x.minutes) || 0) * 60; }
+  function mmss(s) { return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
+  MC.shortTalks = function (day) {
+    if (!MC.library) return [];
+    var list = MC.library.items('video').filter(function (x) { var s = secsOf(x); return s > 0 && s < SHORT_SECS && ytId(x.url) && !(MC.noSos && MC.noSos(x.url)); })
+      .sort(function (a, b) { return (a.priority || 100) - (b.priority || 100) || String(a.id).localeCompare(String(b.id)); });
+    var n = list.length, k = Math.min(SHOW, n); if (!n) return [];
+    var start = (MC.daysBetween(new Date(2000, 0, 1), day || MC.today()) * k) % n, out = [];
+    for (var i = 0; i < k; i++) out.push(list[(start + i) % n]);
+    return out;
+  };
+  MC.renderShortTalks = function () {
+    var el = $('shortTalks'); if (!el) return;
+    var list = MC.shortTalks();
+    if (!list.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="section-title" style="margin-bottom:4px"><span>Start with a short talk</span><a class="link small" href="#learn?list=video" style="padding:0">All talks ›</a></div>' +
+      '<p class="small muted" style="margin:0 0 10px">A few minutes of listening is a lovely way to settle in before you sit.</p>' +
+      '<div class="talks" role="list">' + list.map(function (x) {
+        var seen = MC.library.has('video', x.id);
+        return '<button type="button" class="talk" role="listitem" data-talk="' + MC.esc(x.id) + '" aria-label="' + MC.esc(x.title + ', ' + mmss(secsOf(x)) + (seen ? ', watched' : '')) + '">' +
+          '<span class="talk-img"><img class="vid-thumb" src="https://i.ytimg.com/vi/' + ytId(x.url) + '/mqdefault.jpg" alt="" loading="lazy"><span class="talk-play" aria-hidden="true">▶</span>' +
+          '<span class="talk-len">' + (seen ? '✓ ' : '') + mmss(secsOf(x)) + '</span></span><b>' + MC.esc(x.title) + '</b></button>';
+      }).join('') + '</div>';
+  };
+  $('shortTalks').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-talk]'); if (!b || !MC.library) return;
+    var x = MC.library.item(b.dataset.talk); if (!x) return;
+    MC.track('short_talk'); MC.library.hit(x.id, 'open'); MC.library.openLink(x);
+  });
+  MC.on('library', function () { if (MC.current === 'home') MC.renderShortTalks(); });
 
   /* Daily target sheet */
   var dlg = $('targetDlg');

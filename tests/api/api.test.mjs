@@ -94,6 +94,18 @@ test('[library] only approved items reach Copilot; admins add, approve and remov
   await c.call('DELETE', '/api/admin/library/' + v.item.id, owner);
   assert.ok(!(await c.call('GET', '/api/library')).items.some((x) => x.title === 'Test talk'));
 });
+test('[library] v0.36: 87 approved talks with exact lengths; 23 short ones for Today; a new length in minutes replaces the seconds', async () => {
+  const talks = (await c.call('GET', '/api/library')).items.filter((x) => x.id.startsWith('yt-'));
+  assert.equal(talks.length, 87); assert.ok(talks.every((x) => x.kind === 'video' && x.audience === 'all' && x.seconds > 0 && x.author === 'Sant Rajinder Singh Ji Maharaj'));
+  assert.equal(talks.filter((x) => x.seconds < 180).length, 23, 'talks under 3 minutes');
+  const t = talks.find((x) => x.id === 'yt-aGFOCXuSrGQ'); assert.equal(t.seconds, 43); assert.equal(t.minutes, 1);
+  let r = await c.call('PATCH', '/api/admin/library/yt-aGFOCXuSrGQ', owner, { minutes: 1, title: t.title });
+  assert.equal(r.item.seconds, 43, 'same minutes keep the exact length');
+  r = await c.call('PATCH', '/api/admin/library/yt-aGFOCXuSrGQ', owner, { minutes: 5 });
+  assert.equal(r.item.seconds, 0, 'a new length from the admin form replaces the seconds');
+  r = await c.call('PATCH', '/api/admin/library/yt-aGFOCXuSrGQ', owner, { seconds: 43 });
+  assert.equal(r.item.seconds, 43); assert.equal(r.item.minutes, 1);
+});
 test('[challenges] education challenges need something to read or watch', async () => {
   assert.equal((await c.call('POST', '/api/admin/challenges', owner, { title: 'Read', kind: 'education', days: 28, target: 4 })).status, 400);
   const r = await c.call('POST', '/api/admin/challenges', owner, { title: 'Read', kind: 'education', days: 28, target: 4, material: 'article', cadence: 'week', perPeriod: 1, itemPoints: 10 });
@@ -107,7 +119,7 @@ test('[library] knowledge: Learn articles moved in, quizzes arrive as drafts, an
   assert.ok(art && art.kind === 'article' && art.body.length > 100, 'built-in Learn articles are now in the library, same id');
   assert.ok(!pub.some((x) => x.kind === 'quiz' && x.id !== 'q-center'), 'quizzes start as drafts (the made-up test data approves one)');
   const all = (await c.call('GET', '/api/admin/library', owner)).items, qz = all.filter((x) => x.kind === 'quiz');
-  assert.equal(qz.length, 16, '11 from v0.22 and 5 from v0.24'); assert.deepEqual(qz.filter((x) => x.audience === 'initiate').map((x) => x.id).sort(), ['q-darshan', 'q-kirpal', 'q-lisle', 'q-sawan']); assert.ok(qz.every((x) => x.quiz.questions.length === 10));
+  assert.equal(qz.length, 22, '11 from v0.22, 5 from v0.24 and 6 from v0.36 (life at the center)'); assert.deepEqual(qz.filter((x) => x.audience === 'initiate').map((x) => x.id).sort(), ['q-darshan', 'q-donations', 'q-kirpal', 'q-lisle', 'q-sawan'], 'v0.36: financial donations are for initiates only'); assert.ok(qz.every((x) => x.quiz.questions.length >= 10 && x.passMark <= x.quiz.questions.length));
   assert.equal((await c.call('PATCH', '/api/admin/library/q-benefits', owner, { status: 'approved', retryMinutes: 1 })).status, 200);
   pub = (await c.call('GET', '/api/library')).items;
   const q = pub.find((x) => x.id === 'q-benefits'); assert.equal(q.retryMinutes, 1); assert.equal(q.quiz.questions.length, 10); assert.equal(q.quiz.reviewNote, undefined);

@@ -277,6 +277,6 @@
   MC.library = { load: load, items: items, item: item, has: has, mark: mark, unmark: unmark, all: all, bookState: bookState, finishBook: finishBook,
     countFor: countFor, expectedBy: expectedBy, unit: unit, quoteButton: quoteButton, openCatchUp: openCatchUp, missedQuoteDays: missedQuoteDays,
     browseHTML: browseHTML, bindBrowse: bindBrowse, readingSummary: readingSummary, hit: hit, renderBook: renderBook, chooseBook: chooseBook, actionsFor: actionsFor, bindActions: bindActions, openLink: openLink, PTS: PTS };
-  MC.on('view', function (n) { if (n === 'learn' || n === 'roadmap') load(); });
+  MC.on('view', function (n) { if (n === 'learn' || n === 'roadmap' || n === 'home') load(); });   // v0.36: Today shows short talks
   setTimeout(function () { load(); }, 1500);
 })();

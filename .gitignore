@@ -9,3 +9,6 @@ reports/artifacts/
 Thumbs.db
 .dev-running
 _to_delete/
+
+# Local review sheets (may hold names/notes), never commit
+reviews/
