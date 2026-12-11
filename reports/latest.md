@@ -1,12 +1,12 @@
-# Test report — v0.35-b1 — ✅ passed
+# Test report — v0.36-b1 — ✅ passed
 
-Dec 9, 2026, 9:45 PM · commit 17eccbc · suites: unit, api, e2e
+Dec 11, 2026, 2:10 AM · commit e2e67de · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 37 | 0 | 3 s |
-| api | 34 | 0 | 40 s |
-| e2e | 30 | 0 | 193 s |
+| unit | 37 | 0 | 4 s |
+| api | 35 | 0 | 53 s |
+| e2e | 30 | 0 | 207 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -17,7 +17,7 @@ Dec 9, 2026, 9:45 PM · commit 17eccbc · suites: unit, api, e2e
 | checkin | 2 | 0 |
 | copilot | 2 | 0 |
 | events | 4 | 0 |
-| library | 12 | 0 |
+| library | 13 | 0 |
 | newsletter | 3 | 0 |
 | other | 2 | 0 |
 | people | 4 | 0 |
@@ -84,6 +84,7 @@ Dec 9, 2026, 9:45 PM · commit 17eccbc · suites: unit, api, e2e
 - ✅ [srm] profile: edited name, ZIP, no messages; challenges shared from Copilot (api)
 - ✅ [events] new events keep their type, audience and children’s program (api)
 - ✅ [library] only approved items reach Copilot; admins add, approve and remove (api)
+- ✅ [library] v0.36: 87 approved talks with exact lengths; 23 short ones for Today; a new length in minutes replaces the seconds (api)
 - ✅ [challenges] education challenges need something to read or watch (api)
 - ✅ [library] knowledge: Learn articles moved in, quizzes arrive as drafts, anonymous counts (api)
 - ✅ [visitors] v0.23: several featured events, favourites, one note per check-in, visitor log and suggestions (api)

@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.36-b1 | 2026-12-11 | e2e67de | 102/102 | v0.36: Today "Start with a short talk" (5 talks under 3 min, rotating daily); 87 approved talks by Sant Rajinder Singh Ji Maharaj in Learn; six draft center-life quizzes |
 | v0.35-b1 | 2026-12-09 | 17eccbc | 101/101 | v0.35: sosmn.org Home goes to sos.org (3 s) with a way in through demo.sosmn.org; public calendar and event pages for visitors and search engines; 1-on-1 sessions button; featured event shows the whole flyer; Seva tab removed from the menu; sos.org addresses as text; Copilot shows its release |
 | v0.34-b1 | 2026-12-08 | e445dcc | 95/95 | v0.34: SMiLE Light Path — levels and milestones by pillar, starting levels, teachers tick milestones, moving up with the mentor conversation, Diwali ceremony list; parents see a progress bar |
 | v0.33-b1 | 2026-12-08 | 3932b56 | 92/92 | v0.33: SMiLE on the day — Children Team check-in/out to a named guardian, parents' notices, teen self check-in, attendance report; Copilot reconnect, People breadcrumb and walk-in count fixes |
