@@ -1,6 +1,93 @@
 {
   "releases": [
     {
+      "version": "0.37.0",
+      "date": "2026-12-13",
+      "summary": "",
+      "highlights": [
+        "Copilot Today: your meditation commitment for the day at a glance, with one button to start.",
+        "On phones: a menu button for the site's pages, and the calendar fits the screen.",
+        "Flyers load faster and are shown whole on the event page."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "A menu button on phones opens the site's pages as a list. It replaces the strip that scrolled sideways, where News and About were hidden.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Settings → Pictures converts older flyers, book covers and news and auction photos to the new lighter sizes, in your browser. New uploads get them automatically.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot Today: a new \"Meditation commitment today\" card shows your daily target, what you've completed, and a flag (Not started, In progress or Target complete). Below it are today's sitting times with their status, and one Start meditation button that opens the Timer (set to your sitting's length when it's time).",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: how many people are active (on Today) or meditating (on the Timer), today and right now, is shown in the header instead of a card. The date is in the header too.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: the Quote of the day is more compact, with \"I read it\" beside its title.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: Streak, This week and Sessions moved from Today to the Timer.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Flyers and photos come in light WebP sizes: 320, 800 and 1600 px. The featured flyer on Home drops from about 200 KB to about 60 KB. Newsletter emails keep using JPEG, which every email program shows.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "The event page shows the whole flyer, never cut off; tap it to open the full size.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "The \"learn more\" links at the bottom of Home are listed one under another on phones.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Notes on the featured event card are two lines at most; the full text is on the event page.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "The Seva, SMiLE and Auction pages say what they are for before asking you to sign in.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "\"Favorites\" is now spelled the American way, like the rest of the site.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Quizzes: answer options rewritten in all 22 quizzes so the right answer's length gives nothing away. It is the longest option about a quarter of the time, and the shortest about a quarter of the time. The questions, the right answers and their place in the list are unchanged.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "a quiz edited in Library since Dec 11 keeps your edits and is not changed.",
+          "audience": "admin"
+        },
+        {
+          "type": "fixed",
+          "text": "Calendar on phones: the page was wider than the screen, and Month view cut off Friday and Saturday.",
+          "audience": "all"
+        }
+      ]
+    },
+    {
       "version": "0.36.0",
       "date": "2026-12-11",
       "summary": "",
