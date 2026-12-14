@@ -40,28 +40,21 @@
 
   /* ---------- rendering ---------- */
   function fresh() { return counts && Date.now() - (counts.at || 0) < 10 * 60000; }
-  function countsHTML() {
-    if (!fresh()) return '';
-    var me = ev().signedInMode() && ev().valid() ? 1 : 0;
-    var others = Math.max(0, (counts.active || 0) - me), med = Math.max(0, (counts.meditating || 0) - (me && meditatingNow() ? 1 : 0));
-    var today = Math.max(counts.activeToday || 0, counts.active || 0);
-    var parts = ['<span class="pr-item"><b>' + today + '</b> in the app today</span>',
-      '<span class="pr-item"><b>' + (counts.active || 0) + '</b> here now</span>',
-      '<span class="pr-item">🧘 <b>' + (counts.meditating || 0) + '</b> meditating now</span>'];
-    if (counts.meditatedToday) parts.push('<span class="pr-item">🌅 <b>' + counts.meditatedToday + '</b> meditated today</span>');
-    return parts.join('') + (!others ? '<span class="pr-note">You\u2019re the first one here right now</span>' : '');
-  }
   function paint() {
+    // v0.37: the counts are in the header: Today shows who's active, the Timer who's meditating (today / now).
+    // The card on Today now only appears for buddy invites.
     var el = $('presence');
     if (el) {
-      var html = '';
-      if (enabled()) {
-        var c = countsHTML();
-        html = '<div class="card presence">' + (c ? '<div class="pr-row" aria-label="People using Meditation Copilot">' + c + '</div>' : '<p class="small muted" style="margin:0">Connecting to the sangat…</p>') +
-          (inviteCount ? '<button class="btn btn-soft btn-sm btn-block" id="prInvites" style="margin-top:10px">🤝 ' + inviteCount + (inviteCount === 1 ? ' buddy invite waiting' : ' buddy invites waiting') + '</button>' : '') + '</div>';
-      }
-      el.innerHTML = html;
+      el.innerHTML = enabled() && inviteCount ? '<div class="card presence"><button class="btn btn-soft btn-sm btn-block" id="prInvites">🤝 ' + inviteCount + (inviteCount === 1 ? ' buddy invite waiting' : ' buddy invites waiting') + '</button></div>' : '';
       if ($('prInvites')) $('prInvites').addEventListener('click', openBuddies);
+    }
+    var top = $('topLive');
+    if (top) {
+      var c = enabled() && fresh() ? counts : null, v = MC.current;
+      var today = c ? Math.max(c.activeToday || 0, c.active || 0) : 0;
+      top.innerHTML = !c || (v !== 'home' && v !== 'timer') ? ''
+        : v === 'home' ? '<span title="People using Meditation Copilot today / right now">Active today/now <b>(' + today + '/' + (c.active || 0) + ')</b></span>'
+        : '<span title="People who meditated today / are meditating right now">🧘 Meditating today/now <b>(' + Math.max(c.meditatedToday || 0, c.meditating || 0) + '/' + (c.meditating || 0) + ')</b></span>';
     }
     var t = $('timerPresence');
     if (t) {

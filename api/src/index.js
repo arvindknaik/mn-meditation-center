@@ -91,6 +91,20 @@ function b64urlDecode(s) {
   return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 }
 const enc = new TextEncoder();
+// v0.37: WebP (or JPEG, where a browser can't make WebP) versions of a picture, made in the admin's browser
+const FLYER_MAX = { full: 700000, medium: 300000, thumb: 80000 };
+function flyerVersions(v) {
+  if (!v || typeof v !== 'object') return [];
+  return ['full', 'medium', 'thumb'].filter((k) => v[k] && v[k].data).map((k) => {
+    const mime = String(v[k].mime || ''), data = b64urlDecode(String(v[k].data));
+    if (!['image/webp', 'image/jpeg'].includes(mime)) throw bad('Picture versions must be WebP or JPEG');
+    if (data.length < 100) throw bad('A picture version could not be read');
+    if (data.length > FLYER_MAX[k]) throw bad('The ' + k + ' version is too large');
+    return { variant: k, mime, data };
+  });
+}
+const flyerFileInsert = (db, id, v, t) => db.prepare('INSERT OR REPLACE INTO flyer_files (flyer_id, variant, mime, data, bytes, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
+  .bind(id, v.variant, v.mime, v.data.buffer, v.data.length, t);
 
 /* ---- our session tokens (HS256 JWT) ---- */
 async function hmacKey(secret) {
@@ -776,7 +790,7 @@ async function handle(request, env) {
     return J({ category: next, initiateRevoked: !!u.initiate_revoked_at && next !== 'initiate' });
   }
 
-  /* ---- favourites: events and whole series (personal) ---- */
+  /* ---- favorites: events and whole series (personal) ---- */
   if (path === '/api/me/favorites' && request.method === 'GET') {
     const { s, u, admin } = await requireMember(request, env, db);
     const favs = (await db.prepare('SELECT kind, ref_id AS refId, created_at AS createdAt FROM favorites WHERE user_id = ?1').bind(s.uid).all()).results;
@@ -808,7 +822,7 @@ async function handle(request, env) {
         : await db.prepare('SELECT e.id, e.access FROM events e WHERE e.series_id = ?1 ORDER BY e.starts_at DESC LIMIT 1').bind(m[2]).first();
       if (!e || !canAttend(e, u, admin)) throw new HttpError(404, m[1] === 'event' ? 'Event not found' : 'Series not found');
       const n = (await db.prepare('SELECT COUNT(*) AS n FROM favorites WHERE user_id = ?1').bind(s.uid).first()).n;
-      if (n >= 200) throw bad('You have 200 favourites. Remove some first.');
+      if (n >= 200) throw bad('You have 200 favorites. Remove some first.');
       await db.prepare('INSERT OR IGNORE INTO favorites (user_id, kind, ref_id, created_at) VALUES (?1, ?2, ?3, ?4)').bind(s.uid, m[1], m[2], now()).run();
     } else await db.prepare('DELETE FROM favorites WHERE user_id = ?1 AND kind = ?2 AND ref_id = ?3').bind(s.uid, m[1], m[2]).run();
     return J({ ok: true, fav: request.method === 'PUT' });
@@ -1051,11 +1065,16 @@ async function handle(request, env) {
 
   /* ---- flyer images (public; flyers follow the event's access level, so the id is unguessable) ---- */
   if ((m = /^\/api\/flyers\/([\w-]+)$/.exec(path)) && request.method === 'GET') {
-    const thumb = url.searchParams.get('size') === 'thumb';
-    const f = await db.prepare(`SELECT mime, ${thumb ? 'thumb' : 'full'} AS data FROM flyers WHERE id = ?1`).bind(m[1]).first();
+    // v0.37: ?size=thumb (320 px) | medium (800 px) | full (1600 px, the default). Browsers that take WebP get the WebP version when
+    // there is one; ?fmt=jpg (emails, conversion) always gets the original JPEG. A picture not yet converted falls back to its JPEGs.
+    const size = ['thumb', 'medium'].includes(url.searchParams.get('size')) ? url.searchParams.get('size') : 'full';
+    const webp = url.searchParams.get('fmt') !== 'jpg' && /image\/webp/.test(request.headers.get('Accept') || '');
+    let f = webp ? await db.prepare('SELECT mime, data FROM flyer_files WHERE flyer_id = ?1 AND variant = ?2').bind(m[1], size).first() : null;
+    if (!f) f = await db.prepare(`SELECT mime, ${size === 'thumb' ? 'thumb' : 'full'} AS data FROM flyers WHERE id = ?1`).bind(m[1]).first();
     if (!f) throw new HttpError(404, 'Not found');
     const data = Array.isArray(f.data) ? Uint8Array.from(f.data) : f.data;   // D1 returns BLOBs as ArrayBuffer (or an array locally)
-    return new Response(data, { headers: { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=31536000, immutable', ...cors(request, env) } });
+    const h = cors(request, env);
+    return new Response(data, { headers: { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=31536000, immutable', ...h, 'Vary': (h.Vary ? h.Vary + ', ' : '') + 'Accept' } });
   }
 
   // Contact details: email comes from sign-in (required); phone and text reminders are optional
@@ -1380,10 +1399,25 @@ async function handle(request, env) {
     const full = b64urlDecode(esc(b.full)), thumb = b64urlDecode(esc(b.thumb));
     if (full.length < 100 || thumb.length < 100) throw bad('The image could not be read');
     if (full.length > 900000) throw bad('The picture is too large (max 900 KB after resizing)');
-    const id = crypto.randomUUID();
-    await db.prepare('INSERT INTO flyers (id, mime, full, thumb, bytes, created_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
-      .bind(id, b.mime, full.buffer, thumb.buffer, full.length, s.uid, now()).run();
-    return J({ flyerId: id }, 201);
+    const id = crypto.randomUUID(), t = now(), vs = flyerVersions(b.versions);
+    await db.batch([db.prepare('INSERT INTO flyers (id, mime, full, thumb, bytes, created_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
+      .bind(id, b.mime, full.buffer, thumb.buffer, full.length, s.uid, t), ...vs.map((v) => flyerFileInsert(db, id, v, t))]);
+    return J({ flyerId: id, versions: vs.length }, 201);
+  }
+  // v0.37: converting existing pictures, done in an admin's browser: which ones still need WebP versions, and saving them
+  if (path === '/api/admin/flyers/status' && request.method === 'GET') {
+    await requireRole(request, env, [...COMMS_ROLES, 'social'], 'Communications team and admins only');
+    const rows = (await db.prepare("SELECT f.id, (SELECT COUNT(*) FROM flyer_files v WHERE v.flyer_id = f.id) AS n FROM flyers f ORDER BY f.created_at DESC").all()).results;
+    const pending = rows.filter((r) => r.n < 3).map((r) => r.id);
+    return J({ total: rows.length, done: rows.length - pending.length, pending });
+  }
+  if ((m = /^\/api\/admin\/flyers\/([\w-]+)\/versions$/.exec(path)) && request.method === 'PUT') {
+    await requireRole(request, env, [...COMMS_ROLES, 'social'], 'Communications team and admins only');
+    if (!(await db.prepare('SELECT 1 FROM flyers WHERE id = ?1').bind(m[1]).first())) throw new HttpError(404, 'Picture not found');
+    const vs = flyerVersions((await body(request)).versions), t = now();
+    if (vs.length !== 3) throw bad('Send the full, medium and thumb versions');
+    await db.batch(vs.map((v) => flyerFileInsert(db, m[1], v, t)));
+    return J({ ok: true, bytes: vs.reduce((n, v) => n + v.data.length, 0) });
   }
   if ((m = /^\/api\/admin\/events\/([\w-]+)\/flyer$/.exec(path)) && (request.method === 'PUT' || request.method === 'DELETE')) {
     await requireAdmin(request, env);

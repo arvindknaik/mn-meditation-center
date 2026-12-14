@@ -1,5 +1,5 @@
 /* sosmn.org/public/calendar/ and /public/event/ — public programs only, for sharing outside sosmn.org (v0.28).
- * A thin header with no menu, no sign-in, no counts or favourites. People RSVP and check in with an email
+ * A thin header with no menu, no sign-in, no counts or favorites. People RSVP and check in with an email
  * (check-in needs the code shown at the venue). Links stay inside /public/. v0.35: these are the pages search engines list
  * (visitors without a pass are sent here from /calendar/ and /event/: see deploy/site/index.js).
  */
@@ -13,7 +13,7 @@
   function fmt(ms, o) { o = o || {}; o.timeZone = TZ; return new Intl.DateTimeFormat('en-US', o).format(new Date(ms)); }
   function when(e) { return fmt(e.startsAt, { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + fmt(e.startsAt, { hour: 'numeric', minute: '2-digit' }) + '–' + fmt(e.endsAt, { hour: 'numeric', minute: '2-digit' }); }
   function where(e) { return e.format === 'online' ? 'Online' : e.format === 'hybrid' ? 'In person and online' : 'In person'; }
-  function flyer(e, thumb) { return e.flyerId ? S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(e.flyerId) + (thumb ? '?size=thumb' : '') : null; }
+  function flyer(e, size) { return e.flyerId ? S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(e.flyerId) + (size ? '?size=' + (size === true ? 'thumb' : size) : '') : null; }   // size: true/'thumb' (320 px), 'medium' (800 px), none = full (1600 px)
   function toast(m) { var t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 4000); }
   function get() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
   function put(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} }
@@ -45,7 +45,7 @@
     var id = new URLSearchParams(location.search).get('id');
     if (!id) return fail({ status: 404 });
     call('GET', '/api/public/events/' + encodeURIComponent(id)).then(function (j) {
-      var e = j.event, img = flyer(e), t = Date.now(), cx = e.status === 'cancelled', past = e.endsAt < t, ck = j.checkin;
+      var e = j.event, img = flyer(e, 'medium'), big = flyer(e), t = Date.now(), cx = e.status === 'cancelled', past = e.endsAt < t, ck = j.checkin;
       var open = !cx && t >= ck.opensAt && t <= ck.closesAt;
       var mapQ = encodeURIComponent(e.address || e.venue || '4054 Van Buren St NE, Columbia Heights, MN 55421');
       document.title = e.title + ' · Science of Spirituality Minneapolis Meditation Center';
@@ -53,7 +53,7 @@
       var who = '<div class="grid2"><div><label class="field" for="pName">Your name</label><input class="input" id="pName" autocomplete="name" maxlength="80" value="' + esc(me.name || '') + '"></div>' +
         '<div><label class="field" for="pEmail">Email</label><input class="input" id="pEmail" type="email" autocomplete="email" value="' + esc(me.email || '') + '"></div></div>';
       var html = '<p class="crumbs"><a href="/public/calendar/">‹ All upcoming programs</a></p>' +
-        '<article class="card ev-page">' + (img ? '<a class="ev-flyer" href="' + esc(img) + '" target="_blank" rel="noopener"><img src="' + esc(img) + '" alt="Program flyer"></a>' : '') +
+        '<article class="card ev-page">' + (img ? '<a class="ev-flyer" href="' + esc(big) + '" target="_blank" rel="noopener" title="Open the full flyer"><img src="' + esc(img) + '" alt="Program flyer"></a>' : '') +
         '<div class="ev-page-body"><div class="ev-type">' + T.icon(e.kind, 40) + '<p class="kicker">' + esc(T.label(e.kind)) + ' · ' + esc(where(e)) + (e.repeats ? ' · repeats ' + esc(e.repeats) : '') + '</p></div>' +
         '<h1>' + esc(e.title) + '</h1>' + (cx ? '<p class="notice warn"><b>This program was cancelled.</b></p>' : '') +
         '<p class="free-line">' + FREE + ' <span>This program is free of charge, like all our programs. No registration fee, no donations expected.</span></p>' +
@@ -136,7 +136,7 @@
   var mp = $('pubMap'); if (mp) mp.href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mp.dataset.addr);
   document.querySelectorAll('[data-this-year]').forEach(function (s) { s.textContent = new Date().getFullYear(); });
   if (page === 'public-calendar') calendar(); else event();
-  // v0.35: someone signed in on sosmn.org can open the full calendar or event page (RSVPs, favourites, check-in with their account)
+  // v0.35: someone signed in on sosmn.org can open the full calendar or event page (RSVPs, favorites, check-in with their account)
   if (S.valid() && box && box.parentNode) {
     var full = location.pathname.replace(/^\/public/, '') + location.search, n = document.createElement('p');
     n.className = 'small pub-full'; n.innerHTML = 'You’re signed in. <a href="' + esc(full) + '">Open the full ' + (page === 'public-calendar' ? 'calendar' : 'event page') + ' →</a>';

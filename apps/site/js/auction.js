@@ -10,7 +10,7 @@
 
   function money(n) { return '$' + Number(n || 0).toLocaleString('en-US'); }
   function endText(ms) { return new Date(ms).toLocaleString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
-  function pic(id, thumb) { return S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(id) + (thumb ? '?size=thumb' : ''); }
+  function pic(id, size) { return S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(id) + (size ? '?size=' + (size === true ? 'thumb' : size) : ''); }
   function toast(m) { var t = $('toast'); if (!t) { window.alert(m); return; } t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 4000); }
   function sheet(html) { var d = $('sheet'); $('sheetBody').innerHTML = html; if (d.showModal && !d.open) d.showModal(); return $('sheetBody'); }
   function closeSheet() { var d = $('sheet'); if (d && d.open) d.close(); }
@@ -73,7 +73,7 @@
     if (!i) { fail({ message: 'That item isn’t in this auction.' }); return; }
     var open = a.state === 'open' && i.status === 'active', blocked = data.bidder && data.bidder.blocked;
     var h = head('<p class="au-bar"><a class="btn btn-ghost btn-sm" href="#">← All items</a> <span class="tag" data-left></span></p>');
-    h += '<article class="card au-item">' + (i.pictureId ? '<a href="' + esc(pic(i.pictureId)) + '" target="_blank" rel="noopener"><img alt="' + esc(i.name) + '" src="' + esc(pic(i.pictureId)) + '"></a>' : '') +
+    h += '<article class="card au-item">' + (i.pictureId ? '<a href="' + esc(pic(i.pictureId)) + '" target="_blank" rel="noopener"><img alt="' + esc(i.name) + '" src="' + esc(pic(i.pictureId, 'medium')) + '"></a>' : '') +
       '<div><span class="au-no">' + esc(i.itemNo) + '</span><h2>' + esc(i.name) + '</h2>' +
       (i.description ? '<p>' + esc(i.description).replace(/\n/g, '<br>') + '</p>' : '') +
       '<p class="au-price big">' + price(i) + '</p>' + status(i) + (i.myBid && !i.won ? ' <small class="muted">Your highest bid: ' + money(i.myBid) + '</small>' : '');
@@ -145,7 +145,7 @@
     var p = (location.hash || '').slice(1).split('/');
     window.scrollTo(0, 0);
     if (!S.valid()) {
-      box.innerHTML = '<div class="sec-head page-head"><h1>Auction</h1></div><div class="card"><p>Please sign in to see our fundraising auction and bid.</p>' +
+      box.innerHTML = '<div class="sec-head page-head"><h1>Auction</h1></div><div class="card"><p class="why-sign">The center\u2019s fundraising auction: browse the donated items and bid while bidding is open. Sign in to see the items and place a bid.</p><p class="small muted">Sign in with Google or Microsoft, using the email address the center sends you messages at.</p>' +
         '<p><button class="btn btn-primary" type="button" id="auSign">Sign in</button></p></div>';
       $('auSign').onclick = function () { var b = $('signInBtn'); if (b) b.click(); };
       return;

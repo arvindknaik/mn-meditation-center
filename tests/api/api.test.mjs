@@ -106,6 +106,33 @@ test('[library] v0.36: 87 approved talks with exact lengths; 23 short ones for T
   r = await c.call('PATCH', '/api/admin/library/yt-aGFOCXuSrGQ', owner, { seconds: 43 });
   assert.equal(r.item.seconds, 43); assert.equal(r.item.minutes, 1);
 });
+test('[library] v0.37: in quizzes the right answer is not usually the longest (or the shortest) one', async () => {
+  const qs = (await c.call('GET', '/api/admin/library', owner)).items.filter((x) => x.kind === 'quiz').flatMap((x) => x.quiz.questions);
+  const share = (f) => qs.filter((q) => { const o = q.options.map((x) => x.length), r = o[q.answer], rest = o.filter((_, k) => k !== q.answer); return f(r, rest); }).length / qs.length;
+  const longest = share((r, rest) => r > Math.max(...rest)), shortest = share((r, rest) => r < Math.min(...rest));
+  assert.ok(qs.length >= 220); assert.ok(longest <= 0.32, 'right answer longest in ' + Math.round(longest * 100) + '%'); assert.ok(shortest <= 0.32, 'right answer shortest in ' + Math.round(shortest * 100) + '%');
+});
+test('[pictures] v0.37: WebP versions for browsers, JPEG for emails, and converting older pictures', async () => {
+  const b64 = (bytes) => Buffer.from(bytes).toString('base64url');
+  const fake = (tag, n) => b64(Buffer.concat([Buffer.from(tag), Buffer.alloc(n, 7)]));
+  const v = { full: { mime: 'image/webp', data: fake('WFULL', 400) }, medium: { mime: 'image/webp', data: fake('WMED', 300) }, thumb: { mime: 'image/webp', data: fake('WTHUMB', 200) } };
+  const up = await c.call('POST', '/api/admin/flyers', owner, { mime: 'image/jpeg', full: fake('JFULL', 300), thumb: fake('JTHUMB', 200), versions: v });
+  assert.equal(up.status, 201); assert.equal(up.versions, 3);
+  const get = async (q, accept) => { const r = await fetch(srv.base + '/api/flyers/' + up.flyerId + q, { headers: accept ? { Accept: accept } : {} }); return { type: r.headers.get('content-type'), vary: r.headers.get('vary') || '', head: Buffer.from(await r.arrayBuffer()).subarray(0, 6).toString() }; };
+  let r = await get('?size=medium', 'image/avif,image/webp,*/*'); assert.equal(r.type, 'image/webp'); assert.equal(r.head.slice(0, 4), 'WMED'); assert.match(r.vary, /Accept/);
+  r = await get('?size=thumb', 'image/webp'); assert.equal(r.head, 'WTHUMB');
+  r = await get('', 'image/webp'); assert.equal(r.head.slice(0, 5), 'WFULL');
+  r = await get('?size=thumb&fmt=jpg', 'image/webp'); assert.equal(r.type, 'image/jpeg'); assert.equal(r.head, 'JTHUMB', 'emails always get the JPEG');
+  r = await get('?size=medium', '*/*'); assert.equal(r.head.slice(0, 5), 'JFULL', 'no WebP support: the JPEG');
+  const old = (await c.call('POST', '/api/admin/flyers', owner, { mime: 'image/jpeg', full: fake('JOLD', 300), thumb: fake('JOLDT', 200) })).flyerId;
+  r = await get('?size=medium', 'image/webp'); // the converted one still answers WebP
+  let st = await c.call('GET', '/api/admin/flyers/status', owner); assert.ok(st.pending.includes(old)); assert.ok(!st.pending.includes(up.flyerId));
+  assert.equal((await c.call('GET', '/api/admin/flyers/status', seeker)).status, 403);
+  assert.equal((await c.call('PUT', '/api/admin/flyers/' + old + '/versions', owner, { versions: { full: v.full } })).status, 400, 'all three versions are needed');
+  assert.equal((await c.call('PUT', '/api/admin/flyers/' + old + '/versions', owner, { versions: { ...v, thumb: { mime: 'image/gif', data: fake('G', 200) } } })).status, 400);
+  assert.equal((await c.call('PUT', '/api/admin/flyers/' + old + '/versions', owner, { versions: v })).status, 200);
+  st = await c.call('GET', '/api/admin/flyers/status', owner); assert.ok(!st.pending.includes(old));
+});
 test('[challenges] education challenges need something to read or watch', async () => {
   assert.equal((await c.call('POST', '/api/admin/challenges', owner, { title: 'Read', kind: 'education', days: 28, target: 4 })).status, 400);
   const r = await c.call('POST', '/api/admin/challenges', owner, { title: 'Read', kind: 'education', days: 28, target: 4, material: 'article', cadence: 'week', perPeriod: 1, itemPoints: 10 });

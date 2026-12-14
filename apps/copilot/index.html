@@ -69,11 +69,14 @@
 
 <div class="wrap">
   <header class="top">
-    <div class="brand"><span class="brand-text"><span class="brand-name">Meditation Copilot</span><span class="proto-pill" title="Prototype only. Not an approved Science of Spirituality app.">Prototype</span></span></div>
+    <div class="brand"><span class="brand-text"><span class="brand-name">Meditation Copilot</span><span class="top-date" id="topDate"></span><span class="proto-pill" title="Prototype only. Not an approved Science of Spirituality app.">Prototype</span></span></div>
+    <div class="top-right">
     <div class="top-actions">
       <a class="points-pill" id="pointsPill" href="#insights?rewards" aria-label="Reward points"><span aria-hidden="true">🏆</span> <b id="pointsVal">0</b><span class="pp-lvl" id="pointsLvl"></span></a>
       <button class="icon-btn view-btn" id="viewBtn" type="button" aria-label="Switch layout"></button>
       <button class="account-btn" id="accountBtn" aria-label="Account, data and settings">👤 Account</button>
+    </div>
+    <div class="top-live" id="topLive" aria-live="polite"></div>
     </div>
   </header>
 
@@ -81,7 +84,6 @@
     <!-- ================= HOME ================= -->
     <section class="view" id="v-home" aria-label="Today">
       <h1 class="greet" id="greet">Welcome</h1>
-      <p class="greet-sub" id="greetSub"></p>
 
       <div class="card backup-banner" id="backupBanner" hidden></div>
       <div id="gettingStarted"></div>
@@ -93,7 +95,9 @@
       <div id="featured"></div>
       <div id="presence"></div>
 
-      <div class="card today-card">
+      <!-- v0.37: today's commitment: the daily target and how far along it is, today's sittings, one button to the Timer -->
+      <div class="card today-card" id="commitCard">
+        <div class="section-title" style="margin-bottom:10px">Meditation commitment today</div>
         <div class="today-row">
           <div class="ring-wrap xs">
             <svg class="ring xs" viewBox="0 0 120 120" aria-hidden="true">
@@ -103,21 +107,15 @@
             <div class="ring-center xs"><b id="todayMin">0</b></div>
           </div>
           <div class="today-text">
-            <div class="today-big"><span id="todayOf">of 60 min today</span></div>
             <button class="target-link" id="targetBtn">Daily target: <b id="targetVal">60 min</b> ✎</button>
+            <div class="today-big"><span id="todayOf">Completed 0 min</span></div>
+            <span class="cm-flag" id="cmFlag"></span>
           </div>
         </div>
+        <div class="cm-goals" id="cmGoals"></div>
         <div class="stack" style="margin-top:12px">
-          <a class="btn btn-primary btn-xl btn-block" href="#timer">🪷 Start Meditation</a>
+          <button class="btn btn-primary btn-xl btn-block" id="cmStart" type="button">🪷 Start meditation</button>
         </div>
-        <div id="nextSitting"></div>
-        <div id="todayAgenda"></div>
-      </div>
-
-      <div class="stats three" style="margin-bottom:16px">
-        <div class="stat"><div class="k">Streak</div><div class="v" id="hStreak">0</div></div>
-        <div class="stat"><div class="k">This week</div><div class="v" id="hWeek">0m</div></div>
-        <div class="stat"><div class="k">Sessions</div><div class="v" id="hWeekCount">0</div></div>
       </div>
 
       <div id="homeEvents"></div>
@@ -163,6 +161,11 @@
           </div>
         </div>
         <p class="small muted center">You’ll have 10 seconds to settle in before the timer starts. Keep your phone plugged in; the screen stays on so the end bell can play.</p>
+        <div class="stats three" style="margin-top:16px">
+          <div class="stat"><div class="k">Streak</div><div class="v" id="hStreak">0</div></div>
+          <div class="stat"><div class="k">This week</div><div class="v" id="hWeek">0m</div></div>
+          <div class="stat"><div class="k">Sessions</div><div class="v" id="hWeekCount">0</div></div>
+        </div>
       </div>
 
       <!-- Running -->

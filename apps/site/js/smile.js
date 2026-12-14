@@ -334,7 +334,7 @@
     var p = (location.hash || '').slice(1).split('/');
     window.scrollTo(0, 0);
     if (!S.valid()) {
-      box.innerHTML = head('<div class="card"><p>SMiLE: meditation and life skills for children and teens. Please sign in to register your children.</p><p><button class="btn btn-primary" type="button" id="smSign">Sign in</button></p></div>');
+      box.innerHTML = head('<div class="card"><p class="why-sign">SMiLE is the center\u2019s program for children and teens, ages 5 to 17: meditation, kindness and life skills, in small groups by age during center programs. Sign in to register your children and see their classes.</p><p class="small muted">Sign in with Google or Microsoft, using the email address the center sends you messages at.</p><p><button class="btn btn-primary" type="button" id="smSign">Sign in</button></p></div>');
       $('smSign').onclick = function () { var b = $('signInBtn'); if (b) b.click(); };
       return;
     }

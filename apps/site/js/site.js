@@ -16,7 +16,7 @@
     var a = fmt(e.startsAt, { hour: 'numeric', minute: '2-digit' }), z = fmt(e.endsAt, { hour: 'numeric', minute: '2-digit' });
     return d + ' · ' + a + '–' + z;
   }
-  function flyer(e, thumb) { return e.flyerId ? S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(e.flyerId) + (thumb ? '?size=thumb' : '') : null; }
+  function flyer(e, size) { return e.flyerId ? S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(e.flyerId) + (size ? '?size=' + (size === true ? 'thumb' : size) : '') : null; }   // size: true/'thumb' (320 px), 'medium' (800 px), none = full (1600 px)
   function toast(msg, ms) {
     var t = $('toast'); if (!t) return;
     t.textContent = msg; t.hidden = false; clearTimeout(toast.t);
@@ -155,7 +155,7 @@
     return '';
   }
   function heroCard(e) {
-    var img = flyer(e);
+    var img = flyer(e, 'medium');
     return '<a class="card ev-hero" href="/event/?id=' + encodeURIComponent(e.id) + '">' +
       '<span class="ev-img' + (img ? ' has-img' : '') + '">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '<span class="ph" style="--tc:' + T.color(e.kind) + '">' + T.icon(e.kind, 96) + '</span>') + '</span>' +
       '<span class="ev-body"><span class="kicker">' + (e.hero ? '★ Featured · ' : '') + kicker(e) + ' ' + FREE + '</span>' +
@@ -167,7 +167,7 @@
   function smallCard(e, past) {
     return '<a class="card ev-card' + (past ? ' ev-past' : '') + '" href="/event/?id=' + encodeURIComponent(e.id) + '">' +
       T.thumb(e, flyer(e, true), 52) +
-      '<span class="ev-body"><span class="kicker">' + (e.hero ? '★ Featured · ' : '') + kicker(e) + (past ? '' : ' ' + FREE) + (e.myFav ? ' <span class="fav-mark" title="In your favourites">★</span>' : '') + '</span><b class="ev-title">' + esc(e.title) + '</b>' +
+      '<span class="ev-body"><span class="kicker">' + (e.hero ? '★ Featured · ' : '') + kicker(e) + (past ? '' : ' ' + FREE) + (e.myFav ? ' <span class="fav-mark" title="In your favorites">★</span>' : '') + '</span><b class="ev-title">' + esc(e.title) + '</b>' +
       '<span class="ev-when">' + esc(whenText(e)) + '</span><span class="ev-foot">' + myTag(e) + '<span class="muted small">' + esc(headcount(e)) + '</span>' + badge(e) + '</span></span></a>';
   }
 
@@ -218,21 +218,21 @@
 
   /* ---------- calendar: month grid + list ---------- */
   var calMonth = null, calView = 'up', calEvents = [];
-  // ★ Favourites: events and whole series the person saved (signed in)
+  // ★ Favorites: events and whole series the person saved (signed in)
   function loadFavorites() {
     document.querySelectorAll('.cal-bar, .page-head .seg').forEach(function (x) { x.hidden = true; });
     $('calMonth').hidden = true;
-    var el = $('calList'), head = '<div class="sec-head"><h2>★ Your favourites</h2><a class="link" href="/calendar/">‹ All events</a></div>';
+    var el = $('calList'), head = '<div class="sec-head"><h2>★ Your favorites</h2><a class="link" href="/calendar/">‹ All events</a></div>';
     if (!S.valid()) {
-      el.innerHTML = head + '<div class="card empty"><p>Sign in to see the events and series you saved as favourites.</p><button class="btn btn-primary" id="favSignL" type="button">Sign in</button></div>';
-      $('favSignL').onclick = function () { signIn('Sign in to see your favourites.').then(loadFavorites).catch(function () {}); };
+      el.innerHTML = head + '<div class="card empty"><p>Sign in to see the events and series you saved as favorites.</p><button class="btn btn-primary" id="favSignL" type="button">Sign in</button></div>';
+      $('favSignL').onclick = function () { signIn('Sign in to see your favorites.').then(loadFavorites).catch(function () {}); };
       return;
     }
     el.innerHTML = head + '<div class="card skeleton"></div>';
     S.api('GET', '/api/me/favorites').then(function (j) {
       var t = Date.now(), list = j.events || [], up = list.filter(function (e) { return e.endsAt > t; }), past = list.filter(function (e) { return e.endsAt <= t; }).reverse().slice(0, 10);
-      el.innerHTML = head + ((j.series || []).length ? '<p class="small muted">Series: ' + j.series.map(function (x) { return '<b>' + esc(x.title) + '</b>' + (x.freq ? ' (' + esc(x.freq) + ')' : ''); }).join(', ') + '. Every date of a favourite series is listed.</p>' : '') +
-        (up.length ? up.map(function (e) { return smallCard(e); }).join('') : '<div class="card empty"><p>No upcoming favourites. Open an event and tap <b>☆ Favourite</b> to save it, or its whole series.</p></div>') +
+      el.innerHTML = head + ((j.series || []).length ? '<p class="small muted">Series: ' + j.series.map(function (x) { return '<b>' + esc(x.title) + '</b>' + (x.freq ? ' (' + esc(x.freq) + ')' : ''); }).join(', ') + '. Every date of a favorite series is listed.</p>' : '') +
+        (up.length ? up.map(function (e) { return smallCard(e); }).join('') : '<div class="card empty"><p>No upcoming favorites. Open an event and tap <b>☆ Favorite</b> to save it, or its whole series.</p></div>') +
         (past.length ? '<h3 class="small muted" style="margin-top:18px">Earlier</h3>' + past.map(function (e) { return smallCard(e, true); }).join('') : '');
     }).catch(function (x) { el.innerHTML = head + '<div class="card empty"><p>' + esc(x.message) + '</p></div>'; });
   }
@@ -381,9 +381,9 @@
     });
   }
   function paintEvent() {
-    var e = ev, img = flyer(e), past = e.endsAt < Date.now(), cx = e.status === 'cancelled';
+    var e = ev, img = flyer(e, 'medium'), big = flyer(e), past = e.endsAt < Date.now(), cx = e.status === 'cancelled';
     var mapQ = encodeURIComponent((e.address || e.venue || '4054 Van Buren St NE, Columbia Heights, MN 55421'));
-    var html = '<article class="card ev-page">' + (img ? '<a class="ev-flyer" href="' + esc(img) + '" target="_blank" rel="noopener"><img src="' + esc(img) + '" alt="Event flyer"></a>' : '') +
+    var html = '<article class="card ev-page">' + (img ? '<a class="ev-flyer" href="' + esc(big) + '" target="_blank" rel="noopener" title="Open the full flyer"><img src="' + esc(img) + '" alt="Event flyer"></a>' : '') +
       '<div class="ev-page-body"><div class="ev-type">' + T.icon(e.kind, 40) + '<p class="kicker">' + kicker(e) + (e.repeats ? ' · repeats ' + esc(e.repeats) : '') + '</p></div>' +
       '<h1>' + esc(e.title) + '</h1>' + (cx ? '<p class="notice warn"><b>This event was cancelled.</b></p>' : '') +
       '<p class="free-line">' + FREE + ' <span>This program is free of charge, like all our programs. No registration fee, no donations expected.</span></p>' +
@@ -437,16 +437,16 @@
     if ($('noteCard')) loadNote();
   }
   function favButtons(e) {
-    if (!S.valid()) return '<button class="btn btn-ghost btn-sm" id="favSign" type="button">☆ Favourite</button>';
-    return '<button class="btn btn-ghost btn-sm' + (e.favEvent ? ' on' : '') + '" id="favEv" type="button" aria-pressed="' + !!e.favEvent + '">' + (e.favEvent ? '★ Favourite' : '☆ Favourite') + '</button>' +
+    if (!S.valid()) return '<button class="btn btn-ghost btn-sm" id="favSign" type="button">☆ Favorite</button>';
+    return '<button class="btn btn-ghost btn-sm' + (e.favEvent ? ' on' : '') + '" id="favEv" type="button" aria-pressed="' + !!e.favEvent + '">' + (e.favEvent ? '★ Favorite' : '☆ Favorite') + '</button>' +
       (e.seriesId ? '<button class="btn btn-ghost btn-sm' + (e.favSeries ? ' on' : '') + '" id="favSr" type="button" aria-pressed="' + !!e.favSeries + '">' + (e.favSeries ? '★ Whole series saved' : '☆ Save the whole series') + '</button>' : '') +
-      '<a class="link small" href="/calendar/?fav=1">Your favourites ›</a>';
+      '<a class="link small" href="/calendar/?fav=1">Your favorites ›</a>';
   }
   function toggleFav(kind, on) {
     var ref = kind === 'series' ? ev.seriesId : ev.id;
     S.api(on ? 'DELETE' : 'PUT', '/api/me/favorites/' + kind + '/' + encodeURIComponent(ref)).then(function () {
       if (kind === 'series') ev.favSeries = !on; else ev.favEvent = !on;
-      toast(on ? 'Removed from your favourites.' : kind === 'series' ? '★ Every date of this series is in your favourites.' : '★ Saved to your favourites.');
+      toast(on ? 'Removed from your favorites.' : kind === 'series' ? '★ Every date of this series is in your favorites.' : '★ Saved to your favorites.');
       cache = null; paintEvent();
     }).catch(function (x) { toast(x.message, 5000); });
   }
@@ -476,7 +476,7 @@
     var e = ev;
     if ($('rsvpSign')) $('rsvpSign').onclick = function () { signIn().then(loadEvent).catch(function () {}); };
     if ($('ckSign')) $('ckSign').onclick = function () { signIn().then(loadEvent).catch(function () {}); };
-    if ($('favSign')) $('favSign').onclick = function () { signIn('Sign in to save favourites.').then(loadEvent).catch(function () {}); };
+    if ($('favSign')) $('favSign').onclick = function () { signIn('Sign in to save favorites.').then(loadEvent).catch(function () {}); };
     if ($('favEv')) $('favEv').onclick = function () { toggleFav('event', !!ev.favEvent); };
     if ($('favSr')) $('favSr').onclick = function () { toggleFav('series', !!ev.favSeries); };
     document.querySelectorAll('[data-rsvp]').forEach(function (b) { b.onclick = function () { saveRsvp(b.dataset.rsvp); }; });

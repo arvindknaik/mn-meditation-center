@@ -48,9 +48,9 @@
     {
      "q": "Is it fine to get up in the middle of meditation?",
      "options": [
-      "Yes, at any time",
-      "It is best avoided: stay seated until the meditation ends",
-      "Yes, to take a phone call"
+      "Yes, at any time you need to",
+      "Best avoided: stay seated",
+      "Yes, to take an important phone call"
      ],
      "answer": 1,
      "explain": "Getting up during meditation disturbs others, so we avoid it whenever we can.",
@@ -70,9 +70,9 @@
     {
      "q": "Is it fine to chat with friends during a program?",
      "options": [
-      "No: socializing waits until after the program",
-      "Yes, if we whisper",
-      "Yes, in the back rows"
+      "No: chatting waits until after",
+      "Yes, as long as we whisper softly",
+      "Yes, if we sit in the back rows"
      ],
      "answer": 0,
      "explain": "We avoid socializing during programs altogether, so that everyone can attend in peace.",
@@ -92,9 +92,9 @@
     {
      "q": "May we prop the main door open?",
      "options": [
-      "Yes, when many people are arriving",
-      "Yes, on warm days",
-      "No: it is a security risk, so ask a greeter to open it"
+      "Yes, when many people are arriving at once",
+      "Yes, on warm days to let the air in",
+      "No: ask a greeter to open it"
      ],
      "answer": 2,
      "explain": "A propped door is a security risk. Greeters are glad to open it for you.",
@@ -103,9 +103,9 @@
     {
      "q": "Who cleans up after us and our children?",
      "options": [
-      "We do: we clean up after ourselves, use the trash bins, and teach our children to do the same",
-      "The cleaning volunteers",
-      "Whoever leaves last"
+      "We do, and we teach our children to",
+      "The cleaning volunteers, after everyone leaves",
+      "Whoever happens to leave last that day"
      ],
      "answer": 0,
      "explain": "We clean up after ourselves, put trash only in the designated bins, and teach our children to do the same.",
@@ -114,9 +114,9 @@
     {
      "q": "How should we leave the center?",
      "options": [
-      "Just as we found it",
-      "Better than we found it, offering help where it's needed",
-      "As it is: volunteers will take care of it"
+      "Just as we found it when we arrived",
+      "Better than we found it",
+      "As it is: the volunteers will take care of it"
      ],
      "answer": 1,
      "explain": "We return the place better than we found it, and offer to help or do seva when it's needed.",
@@ -137,9 +137,9 @@
     {
      "q": "Who runs the Science of Spirituality center?",
      "options": [
-      "Paid staff",
-      "Volunteers who give their time without pay",
-      "An outside company"
+      "Paid staff hired by the center",
+      "Unpaid volunteers",
+      "An outside management company"
      ],
      "answer": 1,
      "explain": "Everyone who serves at SOS is an unpaid volunteer who gives time selflessly to the center and its visitors.",
@@ -181,9 +181,9 @@
     {
      "q": "You'd like to offer seva. Whom do you ask?",
      "options": [
-      "No one: just start",
-      "Anyone nearby",
-      "The seva coordinator or the program lead"
+      "No one: just start wherever you see work",
+      "Anyone who happens to be nearby",
+      "The seva coordinator"
      ],
      "answer": 2,
      "explain": "Offers of seva go to the seva coordinator or the program lead, who know where help is needed.",
@@ -204,8 +204,8 @@
      "q": "How do we treat fellow sevadars?",
      "options": [
       "We correct them in front of others",
-      "With kindness and respect, since they ask nothing in return",
-      "We leave them to do their own thing"
+      "With kindness and respect, always",
+      "We leave them to their own thing"
      ],
      "answer": 1,
      "explain": "Sevadars deserve our respect, and kindness among us is where the team draws its energy.",
@@ -215,7 +215,7 @@
      "q": "Is selfless service part of the spiritual path?",
      "options": [
       "No: it is separate from spirituality",
-      "Yes: being selfless is part of the spiritual practice and teachings"
+      "Yes: selflessness is part of the practice"
      ],
      "answer": 1,
      "explain": "Selflessness is part of the spiritual practice and teachings.",
@@ -224,9 +224,9 @@
     {
      "q": "With what feeling is seva done?",
      "options": [
-      "With love in our hearts for God and the Master Power",
-      "To be seen by others",
-      "As a duty to get through"
+      "With love for God and the Master",
+      "To be seen and thanked by others",
+      "As a duty we have to get through"
      ],
      "answer": 0,
      "explain": "All seva is done with love in our hearts for God and the Master Power.",
@@ -235,8 +235,8 @@
     {
      "q": "Can people who are not yet initiated help at the center?",
      "options": [
-      "Yes: they are welcome to help; ask the seva coordinator",
-      "No, only initiates can help"
+      "Yes: ask the seva coordinator",
+      "No, only initiates are allowed to help"
      ],
      "answer": 0,
      "explain": "Everyone is welcome to help. Speak to the seva coordinator or the program lead.",
@@ -257,8 +257,8 @@
     {
      "q": "Who may take photos or videos at the center?",
      "options": [
-      "Anyone with a phone",
-      "Only the designated photographers",
+      "Anyone who has a phone or camera",
+      "Only designated photographers",
       "Only the children's teachers"
      ],
      "answer": 1,
@@ -279,8 +279,8 @@
     {
      "q": "What about pictures of individuals, especially children?",
      "options": [
-      "Avoid them; children are featured only with a parent's OK",
-      "They are fine at any time",
+      "Avoid them; children only with a parent's OK",
+      "They are fine to take at any time, of anyone",
       "Only children may be photographed"
      ],
      "answer": 0,
@@ -301,9 +301,9 @@
     {
      "q": "May you post photos taken for the center on your own social media?",
      "options": [
-      "Yes, right away",
-      "No: center photos are reviewed and shared only through the center",
-      "Yes, if no one is tagged"
+      "Yes, right away, so others can enjoy them",
+      "No: they're shared only by the center",
+      "Yes, if no one in them is tagged"
      ],
      "answer": 1,
      "explain": "All pictures taken at the center are reviewed first. Please don't post them on your own social media.",
@@ -323,8 +323,8 @@
     {
      "q": "May photos be taken during meditation?",
      "options": [
-      "No, unless it has been announced",
-      "Yes, at any time"
+      "No, unless it's announced",
+      "Yes, at any time, if the flash is off"
      ],
      "answer": 0,
      "explain": "There are no photos during meditation unless it has been announced.",
@@ -334,7 +334,7 @@
      "q": "How should photographers take pictures of children's classroom activities?",
      "options": [
       "Walking in at any time",
-      "Working with the teachers in the classroom",
+      "Working with the teachers in the room",
       "From outside the window"
      ],
      "answer": 1,
@@ -344,9 +344,9 @@
     {
      "q": "How are personal photos and center photos handled?",
      "options": [
-      "All in one album",
-      "It doesn't matter",
-      "Kept separate: private poses apart from seva activities and sevadar group pictures"
+      "All together in one shared album",
+      "It doesn't matter how they're kept",
+      "Separately from center seva photos"
      ],
      "answer": 2,
      "explain": "Private poses are kept separate from pictures of center seva activities and sevadar groups.",
@@ -356,8 +356,8 @@
      "q": "You'd rather not be featured in photos. What can you do?",
      "options": [
       "Tell a volunteer or the photographer",
-      "Stay home from programs",
-      "Nothing can be done"
+      "Stay home from programs from now on",
+      "Nothing can be done about it"
      ],
      "answer": 0,
      "explain": "Tell a volunteer or the photographer, and you won't be featured, though you may still appear in the background of group shots.",
@@ -380,7 +380,7 @@
      "options": [
       "Silent, Kind, Diligent, Ready",
       "Safe, Kind, Dedicated to truth, Respectful",
-      "Safe, Knowledgeable, Disciplined, Responsible"
+      "Safe, Knowledgeable, Disciplined and Responsible"
      ],
      "answer": 1,
      "explain": "SKDR: be Safe, be Kind, be Dedicated to truth, and be Respectful. Each letter honors one of the Masters: S, Baba Sawan Singh Ji Maharaj; K, Sant Kirpal Singh Ji Maharaj; D, Sant Darshan Singh Ji Maharaj; R, Sant Rajinder Singh Ji Maharaj.",
@@ -389,9 +389,9 @@
     {
      "q": "What does being Kind mean in SKDR?",
      "options": [
-      "Being kind only to friends",
-      "Being kind to each other, and bringing no anger into seva",
-      "Letting others do the work"
+      "Being kind only to our own friends",
+      "Being kind, with no anger in seva",
+      "Letting others do the work for us"
      ],
      "answer": 1,
      "explain": "We are kind to each other and bring no anger into seva.",
@@ -400,9 +400,9 @@
     {
      "q": "In SKDR, whom and what do we respect?",
      "options": [
-      "The Masters, the center and all the volunteers",
-      "Only the teachers",
-      "Only our parents"
+      "The Masters, the center and the volunteers",
+      "Only the teachers in the classroom",
+      "Only our own parents and family"
      ],
      "answer": 0,
      "explain": "Respect covers the Masters, the center's building and everything in it, and all the volunteers.",
@@ -457,8 +457,8 @@
     {
      "q": "What are the children's groups?",
      "options": [
-      "Juniors, Seniors and Teens (Junior and Senior Teens)",
-      "Beginners and Advanced",
+      "Juniors, Seniors and Junior/Senior Teens",
+      "Beginners, Intermediate and Advanced",
       "One group for all ages"
      ],
      "answer": 0,
@@ -479,9 +479,9 @@
     {
      "q": "Who teaches the children's classes?",
      "options": [
-      "Any parent who is free",
-      "Senior Teens on their own",
-      "Trained teachers and assistants, approved by the SOS national team's criteria"
+      "Any parent who is free that day",
+      "Senior Teens, on their own",
+      "Trained, approved teachers and assistants"
      ],
      "answer": 2,
      "explain": "Teachers and assistants complete several trainings and certificates, and are approved by the SOS national team's criteria.",
@@ -491,8 +491,8 @@
      "q": "Why should parents arrive on time?",
      "options": [
       "So the children's program isn't disrupted",
-      "It doesn't matter for children",
-      "Only to get a good seat"
+      "It doesn't matter for the children at all",
+      "Only to get a good seat in the hall"
      ],
      "answer": 0,
      "explain": "Parents arriving late affects the children, so please come on time.",
@@ -536,8 +536,8 @@
     {
      "q": "Someone who is not yet initiated offers to give money. What do we do?",
      "options": [
-      "Accept it quietly",
-      "Thank them warmly and invite them to help as a helper instead",
+      "Accept it quietly and say nothing",
+      "Thank them, and invite them to help",
       "Tell them about the center's monthly costs"
      ],
      "answer": 1,
@@ -558,8 +558,8 @@
     {
      "q": "Does SOS keep accounts of donations and expenses?",
      "options": [
-      "No accounts are kept",
-      "Yes, proper accounting of all donations and expenses"
+      "No, no accounts are kept for donations",
+      "Yes, proper accounting of all of it"
      ],
      "answer": 1,
      "explain": "SOS keeps proper accounting of all donations and expenses.",
@@ -568,8 +568,8 @@
     {
      "q": "Can donors get receipts?",
      "options": [
-      "Yes, SOS provides receipts for donations made in the past 12 months",
-      "No, there are no receipts"
+      "Yes, for the past 12 months",
+      "No, SOS does not give any receipts"
      ],
      "answer": 0,
      "explain": "SOS provides receipts for donations made in the past 12 months.",
@@ -589,8 +589,8 @@
     {
      "q": "Do donations currently cover what the center needs?",
      "options": [
-      "Yes, more than enough",
-      "No, they are below what the center needs"
+      "Yes, there is more than enough",
+      "No, they are below what is needed"
      ],
      "answer": 1,
      "explain": "Donations are currently below what the center needs.",
@@ -610,9 +610,9 @@
     {
      "q": "Besides its own programs, what else does the Minneapolis Center support?",
      "options": [
-      "New centers starting across North America",
-      "Nothing else",
-      "Only centers in India"
+      "New centers across North America",
+      "Nothing else beyond its own programs",
+      "Only centers in India and Asia"
      ],
      "answer": 0,
      "explain": "The Minneapolis Center also helps new centers that are starting across North America.",
@@ -634,9 +634,9 @@
     {
      "q": "Who helps keep the center safe and secure?",
      "options": [
-      "Only the security staff",
-      "All of us: safety and security are everyone's responsibility",
-      "Only the police"
+      "Only the security staff on duty",
+      "All of us",
+      "Only the police, when they are called"
      ],
      "answer": 1,
      "explain": "Security staff lead, but safety and security are everyone's responsibility.",
@@ -645,9 +645,9 @@
     {
      "q": "Someone at the center is behaving in an unusual or worrying way. What do you do?",
      "options": [
-      "Quietly let the security or greeting team know",
-      "Confront the person yourself",
-      "Ignore it"
+      "Quietly tell the security team",
+      "Confront the person yourself, politely",
+      "Ignore it; it is none of your business"
      ],
      "answer": 0,
      "explain": "Stay calm and let the security or greeting team know. They will take it from there. Newcomers are always welcome; it is unusual behavior we watch for.",
@@ -668,7 +668,7 @@
      "q": "A visitor you don't know is walking in behind you. What do you do with the door?",
      "options": [
       "Prop it open for them",
-      "Let it close and ask a greeter to open it for them",
+      "Let it close and ask a greeter to open it",
       "Let them in through a side door"
      ],
      "answer": 1,
@@ -689,9 +689,9 @@
     {
      "q": "Where should you park?",
      "options": [
-      "In the center's parking lot or the public parking ramp across the street",
+      "In the center's lot or the ramp",
       "On the street in front of the center",
-      "Wherever there is space"
+      "Wherever you can find an open space"
      ],
      "answer": 0,
      "explain": "Park only in the designated areas: the center's lot or the municipal ramp across the street, not on the street.",
@@ -700,9 +700,9 @@
     {
      "q": "You'd like someone to walk with you to your car. What do you do?",
      "options": [
-      "Wait until everyone has left",
-      "It isn't possible",
-      "Ask someone from the security or greeting team"
+      "Wait inside until everyone else has left",
+      "It isn't possible; parking is at your own risk",
+      "Ask the security or greeting team"
      ],
      "answer": 2,
      "explain": "An escort to your car is always available: just ask the security or greeting team.",
@@ -711,9 +711,9 @@
     {
      "q": "It's dark outside. What about the parking lot lights?",
      "options": [
-      "They come on by themselves",
-      "Ask for the flood lights to be turned on, because they are not automatic",
-      "There are no lights"
+      "They come on by themselves after sunset",
+      "Ask for them to be turned on",
+      "There are no lights in the parking lot"
      ],
      "answer": 1,
      "explain": "The parking lot flood lights are not automatic. Please ask for them to be turned on after dark.",
@@ -722,9 +722,9 @@
     {
      "q": "You see a small child outside the building without a parent. What do you do?",
      "options": [
-      "Report it right away, while keeping the child in sight",
-      "Assume a parent is nearby",
-      "Walk the child home"
+      "Report it, keeping the child in sight",
+      "Assume a parent is somewhere nearby",
+      "Walk the child home yourself"
      ],
      "answer": 0,
      "explain": "Report it at once to the security or greeting team, and don't lose sight of the child meanwhile.",

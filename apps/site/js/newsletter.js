@@ -190,13 +190,13 @@
 
     if ((c.saveDate || []).length) rows += section(H2('⭐ Save the date') + c.saveDate.map(function (e) {
       return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px;"><tr>' +
-        (e.flyerId ? '<td width="120" valign="top" style="padding:0 12px 0 0;"><img src="' + api + '/api/flyers/' + encodeURIComponent(e.flyerId) + '?size=thumb" width="120" alt="" style="display:block;border:0;border-radius:8px;"></td>' : '') +
+        (e.flyerId ? '<td width="120" valign="top" style="padding:0 12px 0 0;"><img src="' + api + '/api/flyers/' + encodeURIComponent(e.flyerId) + '?size=thumb&fmt=jpg" width="120" alt="" style="display:block;border:0;border-radius:8px;"></td>' : '') +
         '<td valign="top">' + KICK(esc(fmt(e.startsAt, { weekday: 'short', month: 'long', day: 'numeric' })) + ' · ' + esc(when(e))) + H3(esc(e.title)) + (e.description ? SMALL(esc(e.description)) : '') +
         '<div style="margin-top:4px;">' + A(evLink(e), 'Details and RSVP →', F + 'font-size:14px;font-weight:bold;') + '</div></td></tr></table>';
     }).join(''));
 
     if ((c.news || []).length) rows += section(H2('📸 From recent events') + c.news.map(function (n) {
-      var ph = (n.photos || []).slice(0, 3).map(function (p) { return '<td width="33%" style="padding:0 4px 0 0;"><img src="' + api + '/api/flyers/' + encodeURIComponent(p.id) + '?size=thumb" width="180" alt="' + esc(p.caption || n.title) + '" style="display:block;width:100%;height:auto;border:0;border-radius:8px;"></td>'; }).join('');
+      var ph = (n.photos || []).slice(0, 3).map(function (p) { return '<td width="33%" style="padding:0 4px 0 0;"><img src="' + api + '/api/flyers/' + encodeURIComponent(p.id) + '?size=thumb&fmt=jpg" width="180" alt="' + esc(p.caption || n.title) + '" style="display:block;width:100%;height:auto;border:0;border-radius:8px;"></td>'; }).join('');
       return '<div style="margin:0 0 14px;">' + H3(esc(n.title)) + (n.summary ? P(esc(n.summary)) : '') + (ph ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0;"><tr>' + ph + '</tr></table>' : '') +
         (n.link ? A(abs(n.link) || n.link, 'Read the story →', F + 'font-size:14px;font-weight:bold;') : '') + '</div>';
     }).join(''));

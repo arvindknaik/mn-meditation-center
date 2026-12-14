@@ -109,7 +109,7 @@ test('[start] a new user lands on Today: Getting started, the tour, a sitting ti
     // set a daily sitting time: the form opens directly, then Today offers "Start timer"
     await p.click('[data-gs="sit"]'); await p.waitForSelector('#schedDlg[open]');
     await p.fill('#scTime', '23:59'); await p.click('#scForm [type="submit"]'); await p.waitForTimeout(400);
-    await p.goto(SITE + '/copilot/#home'); await p.waitForSelector('#nextSitting [data-start]');
+    await p.goto(SITE + '/copilot/#home'); await p.waitForSelector('#cmGoals .cm-goal'); assert.match(await p.textContent('#cmGoals'), /11:59/);
     // a first challenge from the Roadmap (no forced dialog)
     await p.click('[data-gs="challenge"]'); await p.waitForSelector('#s-challenge.active');
     assert.match(await p.textContent('#s-challenge'), /I’ve been initiated/);
@@ -350,8 +350,8 @@ test('[site] after checking in: a private note for the center, and ☆ favourite
     assert.match(await p.inputValue('#noteBody'), /first visit/, 'her note is there to edit');
     await p.fill('#noteBody', 'Thank you, see you next week. (made-up)'); await p.click('#noteSave');
     await p.waitForFunction(() => /Sent/.test(document.getElementById('noteCard')?.textContent || ''));
-    await p.click('#favEv'); await p.waitForFunction(() => /★ Favourite/.test(document.getElementById('favEv')?.textContent || ''));
-    await p.goto(SITE + '/calendar/?fav=1', { waitUntil: 'networkidle' }); await p.waitForFunction(() => /Your favourites/.test(document.getElementById('calList')?.textContent || ''));
+    await p.click('#favEv'); await p.waitForFunction(() => /★ Favorite/.test(document.getElementById('favEv')?.textContent || ''));
+    await p.goto(SITE + '/calendar/?fav=1', { waitUntil: 'networkidle' }); await p.waitForFunction(() => /Your favorites/.test(document.getElementById('calList')?.textContent || ''));
     assert.match(await p.textContent('#calList'), /Introduction to Meditation/);
     await shot(p, 'site-favourites-phone'); assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-site-note').catch(() => {}); throw e; } finally { await ctx.close(); }
@@ -908,4 +908,82 @@ test('[admin] v0.33: a person opened from People goes back to People (not Journe
     await p.waitForFunction(() => /Journey/.test(document.querySelector('.crumbs')?.textContent || ''), null, { timeout: 15000 });
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
+});
+
+test('[site] v0.37: phone menu button, calendar fits a phone, the whole flyer at medium size, sign-in pages say what they are for', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const owner = (await api('POST', '/api/session', null, { provider: 'dev', email: 'owner@example.com', name: 'Arvind Owner' })).token;
+  const fl = (await api('POST', '/api/admin/flyers', owner, { mime: 'image/png', full: pngB64(510, 660), thumb: pngB64(85, 110) })).flyerId;
+  const t = Date.now(), ev = (await api('POST', '/api/admin/events', owner, { title: 'Flyer sizes (e2e)', format: 'in_person', kind: 'satsang', access: 'public', startsAt: t + 26 * 3600000, endsAt: t + 27 * 3600000, timezone: 'America/Chicago', flyerId: fl })).event;
+  const { p, ctx, errors } = await page({ ...PHONE, viewport: { width: 375, height: 812 } });
+  try {
+    await openReady(p, SITE + '/', '#upcoming a.card');
+    assert.equal(await p.isVisible('.main-nav'), false, 'no sideways menu strip on a phone');
+    await p.click('#menuBtn'); await p.waitForSelector('.main-nav a[href="/about/"]', { state: 'visible' });
+    assert.equal(await p.getAttribute('#menuBtn', 'aria-expanded'), 'true'); await shot(p, 'v037-menu-phone');
+    await p.keyboard.press('Escape'); assert.equal(await p.isVisible('.main-nav'), false);
+    for (const u of ['/calendar/', '/calendar/?view=month']) {
+      await openReady(p, SITE + u, '.cal-tools');
+      if (u.includes('month')) { await p.click('[data-cv="month"]'); await p.waitForSelector('.cal-grid'); }
+      const w = await p.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(w <= 375, u + ' fits a 375 px phone (page is ' + w + ' px wide)');
+    }
+    const sat = await p.$eval('.cal-dow span:last-child', (s) => s.getBoundingClientRect().right); assert.ok(sat <= 375, 'Saturday is on screen');
+    await shot(p, 'v037-calendar-month-phone');
+    await openReady(p, SITE + '/event/?id=' + ev.id, '.ev-page');
+    assert.match(await p.getAttribute('.ev-flyer img', 'src'), /size=medium/); assert.doesNotMatch(await p.getAttribute('.ev-flyer', 'href'), /size=/, 'tapping opens the full flyer');
+    assert.equal(await p.$eval('.ev-flyer img', (i) => getComputedStyle(i).objectFit), 'contain');
+    for (const [u, re] of [['/seva/', /volunteers who greet visitors/], ['/smile/', /ages 5 to 17/], ['/auction/', /donated items/]]) {
+      await p.goto(SITE + u, { waitUntil: 'networkidle' }); await p.waitForSelector('.why-sign'); assert.match(await p.textContent('.why-sign'), re);
+    }
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v037-site').catch(() => {}); throw e; } finally { await ctx.close(); }
+  // The same pages on a computer keep the menu in the header
+  const d = await page(DESKTOP);
+  try {
+    await openReady(d.p, SITE + '/event/?id=' + ev.id, '.ev-page'); assert.equal(await d.p.isVisible('.main-nav'), true); assert.equal(await d.p.isVisible('#menuBtn'), false);
+    await d.p.waitForFunction(() => { const i = document.querySelector('.ev-flyer img'); return i && i.complete && i.naturalWidth > 0; });
+    const box = await d.p.$eval('.ev-flyer img', (i) => { const r = i.getBoundingClientRect(); return r.height / r.width; }); assert.ok(box > 1.2, 'desktop shows the whole portrait flyer');
+    await shot(d.p, 'v037-event-desktop'); assert.deepEqual(d.errors, []);
+  } finally { await d.ctx.close(); }
+});
+
+test('[admin] v0.37: Settings → Pictures converts older pictures to WebP in the browser', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const owner = (await api('POST', '/api/session', null, { provider: 'dev', email: 'owner@example.com', name: 'Arvind Owner' })).token;
+  const old = (await api('POST', '/api/admin/flyers', owner, { mime: 'image/png', full: pngB64(600, 800), thumb: pngB64(120, 160) })).flyerId;
+  const { p, ctx, errors } = await page(DESKTOP);
+  try {
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn'); await p.waitForTimeout(800);
+    await p.goto(ADMIN + '/#settings'); await p.waitForSelector('#picBtn:not([hidden])', { timeout: 15000 });
+    await p.click('#picBtn'); await p.waitForFunction(() => /All \d+ pictures are converted/.test(document.getElementById('picStatus')?.textContent || ''), null, { timeout: 60000 });
+    const r = await fetch(srv.base + '/api/flyers/' + old + '?size=medium', { headers: { Accept: 'image/webp' } });
+    assert.equal(r.headers.get('content-type'), 'image/webp');
+    await shot(p, 'v037-admin-pictures'); assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v037-admin').catch(() => {}); throw e; } finally { await ctx.close(); }
+});
+
+test('[copilot] v0.37: Today: counts and date in the header, thinner quote with "I read it" on top, the commitment card; stats on the Timer', async () => {
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await signInCopilot(p, 'today37@example.com');
+    assert.match(await p.textContent('#topDate'), /\w{3}, \w{3} \d+/, 'the date is in the header');
+    await p.waitForFunction(() => /Active today\/now \(\d+\/\d+\)/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
+    assert.equal(await p.$('#presence .pr-row'), null, 'no counts card on Today');
+    assert.equal(await p.$('#greetSub'), null, 'no streak line under the greeting');
+    assert.ok(await p.$('#thought .qd-head [data-quote]'), '"I read it" sits beside "Quote of the day"');
+    assert.match(await p.textContent('#commitCard'), /Meditation commitment today[\s\S]*Daily target[\s\S]*Completed[\s\S]*Not started/);
+    assert.equal(await p.$('#v-home #hStreak'), null, 'streak is not on Today');
+    await shot(p, 'v037-copilot-today-phone');
+    await p.click('#cmStart');
+    await p.waitForFunction(() => location.hash.startsWith('#timer'));
+    await p.waitForSelector('#v-timer #hStreak', { state: 'visible' });
+    await p.waitForFunction(() => /Meditating today\/now \(\d+\/\d+\)/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
+    await shot(p, 'v037-copilot-timer-phone');
+    // log a sitting: the flag moves to In progress
+    await p.goto(SITE + '/copilot/#home'); await p.evaluate(() => { MC.sessions.add({ id: 's-e2e', start: Date.now() - 600000, end: Date.now(), minutes: 5, quality: 80 }); MC.emit('data'); });
+    await p.waitForFunction(() => /In progress/.test(document.getElementById('cmFlag')?.textContent || ''));
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v037-copilot').catch(() => {}); throw e; } finally { await ctx.close(); }
 });

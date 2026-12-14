@@ -37,28 +37,34 @@
 
     var fn = MC.firstName ? MC.firstName() : '';
     $('greet').textContent = greeting() + (fn ? ', ' + fn : '') + ' 🙏';
-    var sub = MC.fmtDate(new Date(), { weekday: 'long', month: 'long', day: 'numeric' });
-    if (st.current > 1 && !st.practicedToday) sub += ' · Sit today to keep your ' + st.current + '-day streak';
-    else if (today.minutes >= target) sub += ' · Today’s target complete ✨';
-    $('greetSub').textContent = sub;
+    if ($('topDate')) $('topDate').textContent = MC.fmtDate(new Date(), { weekday: 'short', month: 'short', day: 'numeric' });   // v0.37: the date sits in the header
 
-    $('todayMin').textContent = MC.fmtMin(today.minutes);
-    $('todayOf').innerHTML = '<b>' + MC.esc(MC.fmtMin(today.minutes)) + '</b> of ' + MC.esc(MC.fmtMin(target)) + ' min today';
+    // v0.37: Meditation commitment today: the target, what's done, a flag, today's sittings and one button to the Timer
+    var done = today.minutes, state = done <= 0 ? 'none' : done >= target ? 'done' : 'part';
+    $('todayMin').textContent = MC.fmtMin(done);
+    $('todayOf').innerHTML = 'Completed <b>' + MC.esc(MC.fmtMin(done)) + ' min</b>';
     $('targetVal').textContent = MC.fmtMin(target) + ' min' + (MC.targetLocked() ? ' · set by your challenge' : '');
+    $('cmFlag').className = 'cm-flag ' + state;
+    $('cmFlag').textContent = { none: 'Not started', part: 'In progress', done: 'Target complete ✓' }[state];
     var ring = $('todayRing');
     MC.setRing(ring, 0);
-    requestAnimationFrame(function () { requestAnimationFrame(function () { MC.setRing(ring, today.minutes / target); }); });
+    requestAnimationFrame(function () { requestAnimationFrame(function () { MC.setRing(ring, done / target); }); });
+    var occs = MC.dayAgenda ? MC.dayAgenda(MC.today()) : [], nextSit = occs.filter(function (o) { return o.status === 'now' || o.status === 'upcoming'; })[0];
+    var FLAG = { kept: ['Done ✓', 'done'], now: ['Now', 'now'], upcoming: ['Later', ''], missed: ['Missed', 'missed'] };
+    $('cmGoals').innerHTML = occs.length
+      ? '<div class="cm-label">Your goals</div>' + occs.map(function (o) {
+          var f = FLAG[o.status] || ['', ''];
+          return '<div class="cm-goal"><span><b>' + MC.esc(o.item.title || 'Meditation') + '</b> (' + MC.esc(MC.fmtClockTime ? MC.fmtClockTime(o.item.time) : o.item.time) + '): ' + o.item.minutes + ' min</span>' +
+            '<span class="cm-st ' + f[1] + '">' + f[0] + '</span></div>';
+        }).join('')
+      : '<button class="next-sit muted" type="button" data-add-sit>⏰ Set your daily sitting times ›</button>';
+    $('cmStart').textContent = nextSit && nextSit.status === 'now' ? '🪷 Start ' + (nextSit.item.title || 'meditation') + ' · ' + nextSit.item.minutes + ' min' : '🪷 Start meditation';
+    $('cmStart').onclick = function () { if (nextSit && nextSit.status === 'now' && MC.startPreset) MC.startPreset(nextSit.item.minutes); else MC.go('timer'); };
+    renderStats(st, week);
 
-    $('hStreak').innerHTML = st.current + ' <small>' + (st.current === 1 ? 'day' : 'days') + '</small>';
-    $('hWeek').textContent = MC.fmtDur(week.minutes);
-    $('hWeekCount').textContent = week.count;
-
-    // Next scheduled sitting and today's plan (sittings + events); points are in the header
     if (MC.renderPointsPill) MC.renderPointsPill();
     if (MC.renderFeatured) MC.renderFeatured();
-    $('nextSitting').innerHTML = MC.nextSittingHTML ? MC.nextSittingHTML() : '';
-    $('todayAgenda').innerHTML = MC.todayAgendaHTML ? MC.todayAgendaHTML() : '';
-
+    if (MC.renderPresence) MC.renderPresence();
     MC.renderShortTalks();
     // Upcoming SOS events (hero + next two) and the hero article
     if (MC.renderHomeEvents) MC.renderHomeEvents();
@@ -92,9 +98,8 @@
 
     // Quote of the day (MC.thoughtFor), with "✓ I read it" for the Daily Quote challenge (js/library.js)
     var q = MC.thoughtFor(t), who = q.author || 'Unknown';
-    $('thought').innerHTML = '<span class="small muted" style="font-style:normal;font-family:var(--sans);display:block;margin-bottom:6px">Quote of the day</span>' +
-      '\u201C' + MC.esc(q.text) + '\u201D<cite>\u2014 ' + MC.esc(who) + (q.source ? ', <i>' + MC.esc(q.source) + '</i>' : '') + '</cite>' +
-      (MC.library ? '<div class="thought-foot">' + MC.library.quoteButton(MC.toISO(t)) + '</div>' : '');
+    $('thought').innerHTML = '<span class="qd-head"><span>Quote of the day</span>' + (MC.library ? MC.library.quoteButton(MC.toISO(t)) : '') + '</span>' +   // v0.37: "I read it" beside the label
+      '\u201C' + MC.esc(q.text) + '\u201D<cite>\u2014 ' + MC.esc(who) + (q.source ? ', <i>' + MC.esc(q.source) + '</i>' : '') + '</cite>';
     // v0.24: the weekly newsletter on sosmn.org (initiates open their own edition; the server checks)
     var nl = $('nlCard'); if (nl) nl.href = MC.siteUrl('/newsletter/' + (MC.isInitiated && MC.isInitiated() ? '?v=initiate' : ''));
   }
@@ -146,6 +151,17 @@
     MC.track('short_talk'); MC.library.hit(x.id, 'open'); MC.library.openLink(x);
   });
   MC.on('library', function () { if (MC.current === 'home') MC.renderShortTalks(); });
+
+  // v0.37: Streak, this week and sessions are on the Timer
+  function renderStats(st, week) {
+    if (!$('hStreak')) return;
+    st = st || MC.streaks();
+    if (!week) { var t = MC.today(); week = MC.sumRange(MC.weekStart(t), MC.addDays(t, 1)); }
+    $('hStreak').innerHTML = st.current + ' <small>' + (st.current === 1 ? 'day' : 'days') + '</small>';
+    $('hWeek').textContent = MC.fmtDur(week.minutes);
+    $('hWeekCount').textContent = week.count;
+  }
+  MC.on('view', function (n) { if (n === 'timer') renderStats(); if (MC.renderPresence) MC.renderPresence(); });
 
   /* Daily target sheet */
   var dlg = $('targetDlg');

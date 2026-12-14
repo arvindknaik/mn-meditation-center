@@ -13,7 +13,7 @@
   function scrollTo(id) { var el = $(id); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('flash'); setTimeout(function () { el.classList.remove('flash'); }, 1600); } }
   var STEPS = [
     { id: 'quote', icon: '💭', label: 'Read the quote of the day', go: function () { scrollTo('thought'); } },
-    { id: 'who', icon: '👥', label: 'See who’s on Copilot, and your buddies', go: function () { scrollTo('presence'); } },
+    { id: 'who', icon: '👥', label: 'See who’s on Copilot (at the top), and your buddies', go: function () { window.scrollTo({ top: 0, behavior: 'smooth' }); var t = document.getElementById('topLive'); if (t) { t.classList.add('pulse'); setTimeout(function () { t.classList.remove('pulse'); }, 1600); } } },
     { id: 'timer', icon: '🪷', label: 'Start the meditation timer', done: function () { return MC.sessions.count() > 0; }, go: function () { MC.go('timer'); } },
     { id: 'sit', icon: '⏰', label: 'Set your daily sitting time', done: function () { return MC.hasSittingTimes && MC.hasSittingTimes(); }, go: function () { MC.addSittingTime(); } },
     { id: 'tour', icon: '🧭', label: 'Take a quick tour of the app', go: function () { MC.tour(); } },
@@ -48,7 +48,7 @@
   var CARDS = [
     ['☀️', 'Today', 'Your home screen: the quote of the day, today’s minutes, your next sitting with a button to start the timer, and the center’s upcoming events.'],
     ['🪷', 'Timer', 'Choose your minutes and begin. Afterwards, rate how it went and add a reflection if you like. Your sittings are saved privately in your own Google Drive or OneDrive.'],
-    ['📅', 'Calendar', 'See your practice day by day. Set your daily sitting times (with reminders while the app is open, or in your phone’s calendar) and find your favourite center events.'],
+    ['📅', 'Calendar', 'See your practice day by day. Set your daily sitting times (with reminders while the app is open, or in your phone’s calendar) and find your favorite center events.'],
     ['🏁', 'Roadmap', 'Gentle challenges that help meditation become a habit. Initiated? Say so once on the Roadmap, and the 10,000-hour journey opens for you.'],
     ['📚', 'Learn', 'Articles, talks, books, quizzes and quotes, all in one search. ★ Save what you want to come back to.']
   ];

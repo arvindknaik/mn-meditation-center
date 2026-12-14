@@ -64,6 +64,7 @@
     return evaluate(occurrences(new Date(first), MC.today())).filter(function (o) { return o.status === 'kept'; }).length;
   };
   MC.dayAgenda = function (date) { return evaluate(occurrences(date, date)); };
+  MC.fmtClockTime = fmtClockTime;
 
   // Next scheduled sitting (now or later), looking up to a week ahead
   function nextOcc() {

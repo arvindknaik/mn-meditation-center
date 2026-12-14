@@ -74,7 +74,7 @@
   function where(t) { var s = t.satsangId && all ? all.satsangs.filter(function (x) { return x.id === t.satsangId; })[0] : null; return s ? s.name : 'Center'; }
   function roleTag(r, name, until) { return '<span class="tag' + (r === 'tc' ? ' ok' : '') + '">' + ROLE[r] + (name ? ' · ' + esc(name) : '') + (r === 'th' && until ? ' · until ' + esc(day(until)) : '') + '</span>'; }
   function signInCard(msg) {
-    box.innerHTML = '<div class="sec-head page-head"><h1>Seva</h1></div><div class="card"><p>' + (msg || 'Seva is selfless service. Sign in to see your seva teams, answer an invitation, or offer to help.') + '</p>' +
+    box.innerHTML = '<div class="sec-head page-head"><h1>Seva</h1></div><div class="card"><p class="why-sign">' + (msg || 'Seva is selfless service: the volunteers who greet visitors, cook, clean, teach the children and run every program. Sign in to see your seva teams, answer an invitation, or offer to help.') + '</p>' + (msg ? '' : '<p class="small muted">Sign in with Google or Microsoft, using the email address the center sends you messages at.</p>') +
       '<p><button class="btn btn-primary" type="button" id="svSign">Sign in</button></p></div>';
     $('svSign').onclick = function () { var b = $('signInBtn'); if (b) b.click(); };
   }

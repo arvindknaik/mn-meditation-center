@@ -527,7 +527,7 @@
       }
       var scopeEl = b.querySelector('input[name="fScope"]:checked'), scope = scopeEl && scopeEl.value !== 'this' ? '?scope=' + scopeEl.value : '';
       $('fErr').textContent = flyer ? 'Uploading flyer…' : 'Saving…';
-      var up = flyer ? S.api('POST', '/api/admin/flyers', { mime: 'image/jpeg', full: flyer.full, thumb: flyer.thumb }).then(function (j) { return j.flyerId; }) : Promise.resolve(null);
+      var up = flyer ? S.api('POST', '/api/admin/flyers', { mime: 'image/jpeg', full: flyer.full, thumb: flyer.thumb, versions: flyer.versions }).then(function (j) { return j.flyerId; }) : Promise.resolve(null);
       up.then(function (flyerId) {
         if (!ed) { var fid = flyerId || (dup && !flyerRemove && e.flyerId) || null; if (fid) payload.flyerId = fid; return S.api('POST', '/api/admin/events', payload); }
         return S.api('PATCH', '/api/admin/events/' + encodeURIComponent(e.id) + scope, payload).then(function (j) {
@@ -559,9 +559,41 @@
       }
       var full = scaled(1600, 0.82); if (full.length > 1100000) full = scaled(1200, 0.72);
       var thumb = scaled(320, 0.8);
-      var b64u = function (s) { return s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-      return { full: b64u(full), thumb: b64u(thumb), thumbData: thumb };
+      return { full: b64u(full), thumb: b64u(thumb), thumbData: thumb, versions: picVersions(img) };
     });
+  }
+  // v0.37: the WebP versions the site shows (full 1600 px, medium 800 px for cards and the event page, thumb 320 px).
+  // A browser that can't make WebP (older Safari) makes JPEGs instead; the server takes either.
+  var PIC_SIZES = { full: [1600, 0.8, 560000], medium: [800, 0.78, 240000], thumb: [320, 0.75, 64000] };
+  function b64u(s) { return s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function picVersions(img) {
+    var out = {};
+    Object.keys(PIC_SIZES).forEach(function (k) {
+      var max = PIC_SIZES[k][0], q = PIC_SIZES[k][1], limit = PIC_SIZES[k][2], w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+      var r = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * r)); c.height = Math.max(1, Math.round(h * r));
+      var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
+      var url, mime;
+      for (var tries = 0; tries < 4; tries++, q -= 0.1) {
+        url = c.toDataURL('image/webp', q); mime = 'image/webp';
+        if (url.indexOf('data:image/webp') !== 0) { url = c.toDataURL('image/jpeg', q); mime = 'image/jpeg'; }
+        if (url.length * 0.75 < limit) break;
+      }
+      out[k] = { mime: mime, data: b64u(url.split(',')[1]) };
+    });
+    return out;
+  }
+  // Converts pictures uploaded before v0.37: each one is fetched as JPEG, re-made in the sizes above and saved back. The JPEGs stay.
+  function convertPictures(ids, onStep) {
+    var done = 0, failed = 0, saved = 0;
+    var one = function (id) {
+      return fetch(S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(id) + '?fmt=jpg', { mode: 'cors' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+        .then(function (b) { return new Promise(function (res, rej) { var u = URL.createObjectURL(b), im = new Image(); im.onload = function () { URL.revokeObjectURL(u); res(im); }; im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('unreadable')); }; im.src = u; }); })
+        .then(function (im) { return S.api('PUT', '/api/admin/flyers/' + encodeURIComponent(id) + '/versions', { versions: picVersions(im) }); })
+        .then(function (j) { saved += j.bytes || 0; }, function () { failed++; })
+        .then(function () { done++; onStep(done, failed, saved); });
+    };
+    return ids.reduce(function (p, id) { return p.then(function () { return one(id); }); }, Promise.resolve()).then(function () { return { done: done, failed: failed, bytes: saved }; });
   }
 
   /* =====================================================================
@@ -1361,7 +1393,10 @@
         '<div class="card"><h2>Center check-in poster</h2><p class="small">A QR code for the center’s door: people scan it, sign in once, and are checked in to whichever event is on. Print it on letter paper.</p>' +
           '<div class="qr-box" style="max-width:220px">' + qrSvg(SITE + '/checkin/') + '</div><p class="small muted">' + esc(SITE + '/checkin/') + '</p>' +
           '<button class="btn btn-soft" id="posterBtn" type="button">🖨 Open the poster to print</button>' +
-          '<p class="small muted" style="margin-top:10px">Each event also has its own code and QR: Events → an event → Door code &amp; QR.</p></div></div>';
+          '<p class="small muted" style="margin-top:10px">Each event also has its own code and QR: Events → an event → Door code &amp; QR.</p></div>' +
+        '<div class="card" id="picCard"><h2>Pictures</h2><p class="small">Flyers, book covers and news and auction photos are kept in light WebP sizes for the site: 1600, 800 and 320 px. New uploads get them automatically.</p>' +
+          '<p class="small" id="picStatus">Checking…</p><button class="btn btn-soft" id="picBtn" type="button" hidden>Convert existing pictures</button>' +
+          '<p class="small muted" style="margin-top:10px">Runs in this browser and takes about a second per picture; keep this page open. The original JPEGs are kept for emails.</p></div></div>';
       var save = function (list, msg) {
         return S.api('PUT', '/api/admin/centers/' + center + '/settings', { featuredVideos: list }).then(function () { toast(msg); drawSettings(); }).catch(function (x) { if ($('fvErr')) $('fvErr').textContent = x.message; else toast(x.message); });
       };
@@ -1372,6 +1407,19 @@
         if (vids.length >= 14) { $('fvErr').textContent = 'Up to 14 items. Remove one first.'; return; }
         save(vids.concat([{ url: $('fvUrl').value.trim(), title: $('fvTitle').value.trim() || 'Featured today', caption: $('fvCap').value.trim() }]), 'Added.');
       };
+      var picStatus = function () {
+        S.api('GET', '/api/admin/flyers/status').then(function (k) {
+          if (!$('picStatus')) return;
+          $('picStatus').textContent = k.pending.length ? k.done + ' of ' + k.total + ' pictures converted. ' + k.pending.length + ' to go.' : 'All ' + k.total + ' pictures are converted. ✓';
+          $('picBtn').hidden = !k.pending.length;
+          $('picBtn').onclick = function () {
+            $('picBtn').disabled = true;
+            convertPictures(k.pending, function (n, bad) { if ($('picStatus')) $('picStatus').textContent = 'Converting… ' + n + ' of ' + k.pending.length + (bad ? ' (' + bad + ' could not be read)' : ''); })
+              .then(function (r) { toast(r.done - r.failed + ' pictures converted' + (r.failed ? '; ' + r.failed + ' could not be read' : '') + '.'); $('picBtn').disabled = false; picStatus(); });
+          };
+        }).catch(function (x) { if ($('picStatus')) $('picStatus').textContent = x.message; });
+      };
+      picStatus();
       $('posterBtn').onclick = function () {
         var url = SITE + '/checkin/', w = window.open('', '_blank');
         if (!w) { toast('Please allow pop-ups to print the poster.'); return; }
@@ -1395,7 +1443,7 @@
   function picUrl(id, thumb) { return S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(id) + (thumb ? '?size=thumb' : ''); }
   // Resize on this computer, then store with the flyers. Returns the picture id.
   function uploadPicture(file) {
-    return prepareFlyer(file).then(function (p) { return S.api('POST', '/api/admin/flyers', { mime: 'image/jpeg', full: p.full, thumb: p.thumb }); }).then(function (j) { return j.flyerId; });
+    return prepareFlyer(file).then(function (p) { return S.api('POST', '/api/admin/flyers', { mime: 'image/jpeg', full: p.full, thumb: p.thumb, versions: p.versions }); }).then(function (j) { return j.flyerId; });
   }
   // A picture field: a link or an upload, with a preview and a warning when the link isn't a picture
   function picField(inputId, fileId, prevId, msgId, auto) {

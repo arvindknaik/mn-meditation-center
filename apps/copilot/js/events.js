@@ -27,7 +27,7 @@
   var MSG_KEY = 'meditation-copilot:event-messages';      // events I've left a note on for the center (for the +5 reward; was: public reflections)
   var SETTINGS_KEY = 'meditation-copilot:center-settings';
   function badge(e) { var a = e.access || 'public'; return a === 'public' ? '' : '<span class="badge ' + a + '">' + ACCESS[a] + '</span>'; }
-  function flyerUrl(id, thumb) { return base() + '/api/flyers/' + encodeURIComponent(id) + (thumb ? '?size=thumb' : ''); }
+  function flyerUrl(id, size) { return base() + '/api/flyers/' + encodeURIComponent(id) + (size ? '?size=' + (size === true ? 'thumb' : size) : ''); }   // v0.37: true/'thumb', 'medium' or full
 
   function base() { return String(MC.store.get('meditation-copilot:api-override', null) || CFG.apiBase || '').replace(/\/+$/, ''); }
   var session = MC.store.get(SESSION_KEY, null);
@@ -265,12 +265,12 @@
     var pre = valid() ? Promise.resolve() : ensureSession();
     pre.then(function () { if (valid() && Date.now() - meAt > 60000) return refreshMe(); }).catch(function () {});
   }
-  // Calendar tab: the center link and the person's ★ favourite events (saved on sosmn.org: an event or a whole series)
+  // Calendar tab: the center link and the person's ★ favorite events (saved on sosmn.org: an event or a whole series)
   var favAt = 0, favs = MC.store.get('meditation-copilot:favorites', null);
   function favHTML() {
     if (!signedInMode()) return '';
     var t = Date.now(), up = ((favs && favs.events) || []).filter(function (e) { return e.endsAt > t && e.status !== 'cancelled'; }).slice(0, 5);
-    return '<div class="card home-evs"><div class="section-title">★ Your favourites <a class="link" href="' + MC.esc(siteHref('/calendar/?fav=1')) + '" style="padding:0">All ›</a></div>' +
+    return '<div class="card home-evs"><div class="section-title">★ Your favorites <a class="link" href="' + MC.esc(siteHref('/calendar/?fav=1')) + '" style="padding:0">All ›</a></div>' +
       (up.length ? up.map(function (e) { return homeRow(e); }).join('') : '<p class="small muted" style="margin:-4px 0 0">Save events, or a whole series like weekly satsang, with ☆ on their page on sosmn.org. They appear here.</p>') + '</div>';
   }
   function renderCard() {
@@ -370,7 +370,7 @@
     var e = current, view = $('v-event'), html = '';
     var ended = Date.now() > e.endsAt + 30 * 60000, cancelled = e.status === 'cancelled';
     html += '<a class="link" href="#calendar" style="padding:4px 0;display:inline-block">‹ Calendar</a>';
-    html += '<div class="card">' + (e.flyerId ? '<a href="' + MC.esc(flyerUrl(e.flyerId)) + '" target="_blank" rel="noopener"><img class="flyer" src="' + MC.esc(flyerUrl(e.flyerId)) + '" alt="Event flyer"></a>' : '') +
+    html += '<div class="card">' + (e.flyerId ? '<a href="' + MC.esc(flyerUrl(e.flyerId)) + '" target="_blank" rel="noopener"><img class="flyer" src="' + MC.esc(flyerUrl(e.flyerId, 'medium')) + '" alt="Event flyer"></a>' : '') +
       '<span class="ev-format">' + MC.esc(FORMAT[e.format] || '') + '</span> ' + badge(e) +
       '<h1 class="ev-title">' + MC.esc(e.title) + '</h1>' +
       '<p class="ev-when">🗓 ' + MC.esc(fmtWhen(e)) + (e.repeats ? '<br><span class="small muted">↻ ' + MC.esc(REPEAT[e.repeats] || '') + '</span>' : '') + '</p>' +
