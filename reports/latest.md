@@ -1,32 +1,33 @@
-# Test report — v0.36-b1 — ✅ passed
+# Test report — v0.37-b1 — ✅ passed
 
-Dec 11, 2026, 2:10 AM · commit e2e67de · suites: unit, api, e2e
+Dec 13, 2026, 7:06 PM · commit 523cd48 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 37 | 0 | 4 s |
-| api | 35 | 0 | 53 s |
-| e2e | 30 | 0 | 207 s |
+| unit | 37 | 0 | 8 s |
+| api | 37 | 0 | 62 s |
+| e2e | 33 | 0 | 214 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
-| admin | 5 | 0 |
+| admin | 6 | 0 |
 | auction | 8 | 0 |
 | calendar | 1 | 0 |
 | challenges | 13 | 0 |
 | checkin | 2 | 0 |
-| copilot | 2 | 0 |
+| copilot | 3 | 0 |
 | events | 4 | 0 |
-| library | 13 | 0 |
+| library | 14 | 0 |
 | newsletter | 3 | 0 |
 | other | 2 | 0 |
 | people | 4 | 0 |
+| pictures | 1 | 0 |
 | privacy | 1 | 0 |
 | public | 2 | 0 |
 | release | 6 | 0 |
 | session | 2 | 0 |
 | seva | 2 | 0 |
-| site | 11 | 0 |
+| site | 12 | 0 |
 | smile | 10 | 0 |
 | srm | 7 | 0 |
 | start | 1 | 0 |
@@ -85,6 +86,8 @@ Dec 11, 2026, 2:10 AM · commit e2e67de · suites: unit, api, e2e
 - ✅ [events] new events keep their type, audience and children’s program (api)
 - ✅ [library] only approved items reach Copilot; admins add, approve and remove (api)
 - ✅ [library] v0.36: 87 approved talks with exact lengths; 23 short ones for Today; a new length in minutes replaces the seconds (api)
+- ✅ [library] v0.37: in quizzes the right answer is not usually the longest (or the shortest) one (api)
+- ✅ [pictures] v0.37: WebP versions for browsers, JPEG for emails, and converting older pictures (api)
 - ✅ [challenges] education challenges need something to read or watch (api)
 - ✅ [library] knowledge: Learn articles moved in, quizzes arrive as drafts, anonymous counts (api)
 - ✅ [visitors] v0.23: several featured events, favourites, one note per check-in, visitor log and suggestions (api)
@@ -139,7 +142,10 @@ Dec 11, 2026, 2:10 AM · commit e2e67de · suites: unit, api, e2e
 - ✅ [site] v0.35: no Seva tab; sos.org shown as text, not links; the 1-on-1 button; a letter-size flyer is shown whole on Home (e2e)
 - ✅ [site] v0.35: the 3-second page goes to sos.org; someone signed in stays; Copilot shows the release; the public page offers signed-in people the full page (e2e)
 - ✅ [admin] v0.33: a person opened from People goes back to People (not Journey) (e2e)
+- ✅ [site] v0.37: phone menu button, calendar fits a phone, the whole flyer at medium size, sign-in pages say what they are for (e2e)
+- ✅ [admin] v0.37: Settings → Pictures converts older pictures to WebP in the browser (e2e)
+- ✅ [copilot] v0.37: Today: counts and date in the header, thinner quote with "I read it" on top, the commitment card; stats on the Timer (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (49 files, kept on this computer).
+Screenshots: reports/artifacts/ (55 files, kept on this computer).
