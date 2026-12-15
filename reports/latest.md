@@ -1,12 +1,12 @@
-# Test report — v0.37-b1 — ✅ passed
+# Test report — v0.38-b1 — ✅ passed
 
-Dec 13, 2026, 7:06 PM · commit 523cd48 · suites: unit, api, e2e
+Dec 15, 2026, 1:03 AM · commit 8e145df · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 37 | 0 | 8 s |
-| api | 37 | 0 | 62 s |
-| e2e | 33 | 0 | 214 s |
+| unit | 37 | 0 | 6 s |
+| api | 38 | 0 | 94 s |
+| e2e | 34 | 0 | 498 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -14,7 +14,7 @@ Dec 13, 2026, 7:06 PM · commit 523cd48 · suites: unit, api, e2e
 | auction | 8 | 0 |
 | calendar | 1 | 0 |
 | challenges | 13 | 0 |
-| checkin | 2 | 0 |
+| checkin | 4 | 0 |
 | copilot | 3 | 0 |
 | events | 4 | 0 |
 | library | 14 | 0 |
@@ -88,6 +88,7 @@ Dec 13, 2026, 7:06 PM · commit 523cd48 · suites: unit, api, e2e
 - ✅ [library] v0.36: 87 approved talks with exact lengths; 23 short ones for Today; a new length in minutes replaces the seconds (api)
 - ✅ [library] v0.37: in quizzes the right answer is not usually the longest (or the shortest) one (api)
 - ✅ [pictures] v0.37: WebP versions for browsers, JPEG for emails, and converting older pictures (api)
+- ✅ [checkin] v0.38: people check themselves in without a code, from 1 hour before the start to the end of the day (api)
 - ✅ [challenges] education challenges need something to read or watch (api)
 - ✅ [library] knowledge: Learn articles moved in, quizzes arrive as drafts, anonymous counts (api)
 - ✅ [visitors] v0.23: several featured events, favourites, one note per check-in, visitor log and suggestions (api)
@@ -99,7 +100,7 @@ Dec 13, 2026, 7:06 PM · commit 523cd48 · suites: unit, api, e2e
 - ✅ [people] v0.27: add people by email before they sign in; status, culture and seva carry over; merge two people; accept a seva role (api)
 - ✅ [people] v0.29: the People list sorts (newest first by default) and comes in pages; newsletter center text updated (api)
 - ✅ [session] v0.29: the center team stays signed in while active (4 hours without use, 7 days at most); others get 30 days (api)
-- ✅ [checkin] v0.28: walk-ins checked in by the center team with an email, without an RSVP; admins any time after, hosts up to 14 days (api)
+- ✅ [checkin] v0.28: walk-ins checked in by the center team with an email, without an RSVP; admins any time after, v0.38: Host Admins up to 7 days (api)
 - ✅ [public] v0.28: public event pages — public programs only, RSVP and check-in with an email, nothing shown back (api)
 - ✅ [seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helper only, initiate-only teams); coordinators; roles; trainings; task templates (api)
 - ✅ [test-as] v0.27: local and test only; each role is a real test account with that role (api)
@@ -145,7 +146,8 @@ Dec 13, 2026, 7:06 PM · commit 523cd48 · suites: unit, api, e2e
 - ✅ [site] v0.37: phone menu button, calendar fits a phone, the whole flyer at medium size, sign-in pages say what they are for (e2e)
 - ✅ [admin] v0.37: Settings → Pictures converts older pictures to WebP in the browser (e2e)
 - ✅ [copilot] v0.37: Today: counts and date in the header, thinner quote with "I read it" on top, the commitment card; stats on the Timer (e2e)
+- ✅ [checkin] v0.38: on sosmn.org and in Copilot, people check in with one tap: no code (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (55 files, kept on this computer).
+Screenshots: reports/artifacts/ (56 files, kept on this computer).
