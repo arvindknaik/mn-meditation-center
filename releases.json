@@ -1,6 +1,52 @@
 {
   "releases": [
     {
+      "version": "0.38.0",
+      "date": "2026-12-15",
+      "summary": "",
+      "highlights": [
+        "Check in with one tap: no code needed, from 1 hour before the start until the end of the day.",
+        "Copilot: your last sitting is on the Timer, with your streak and this week."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Check-in no longer needs the code at the door. On sosmn.org and in Copilot, tap \"I'm here, check me in\" from 1 hour before the start until the end of that day. For an event that is both in person and online, choose where you are. The door QR still works.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Host Admins can check people in until 7 days after the event (was 14). Admins and the Super Admin can check people in any time after the event starts.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "in the attendee list, people who checked themselves in show as \"self\" (was \"code\").",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: the Prototype tag and the date share one line in the header, and the counts read \"Active today: 7  now: 1\" (on the Timer: \"Meditating today: … now: …\").",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: the short-talks line is shorter: \"Listen to a short video to settle in before you sit.\"",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: the Center events link comes after Upcoming events.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: Last sitting moved from Today to the Timer, under Streak, This week and Sessions.",
+          "audience": "all"
+        }
+      ]
+    },
+    {
       "version": "0.37.0",
       "date": "2026-12-13",
       "summary": "",
