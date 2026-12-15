@@ -566,3 +566,6 @@ html:not(.mc-desktop) .hdr-end { min-width: 0; }
 /* Signed-out pages (Seva, SMiLE, Auction): what the page is for, before Sign in */
 .why-sign { margin: 0 0 10px; }
 .why-sign + .small { margin: 0 0 14px; }
+/* v0.38: check-in on a hybrid event: at the center or online */
+.ck-where { border: 0; padding: 0; margin: 10px 0 4px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.ck-where legend { margin-bottom: 4px; }

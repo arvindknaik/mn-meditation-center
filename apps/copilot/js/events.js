@@ -309,7 +309,8 @@
   }
   function homeEventsHTML() {
     var top = MC.topEvents();
-    return centerLinkHTML(true) + (top.upcoming.length ? '<div class="card home-evs"><div class="section-title">Upcoming events</div>' + top.upcoming.map(function (e) { return homeRow(e); }).join('') + '</div>' : '') +
+    // v0.38: the "Center events" link comes after Upcoming events
+    return (top.upcoming.length ? '<div class="card home-evs"><div class="section-title">Upcoming events</div>' + top.upcoming.map(function (e) { return homeRow(e); }).join('') + '</div>' : '') + centerLinkHTML(true) +
       (top.recent.length ? '<div class="card home-evs"><div class="section-title">Recent events</div>' + top.recent.map(function (e) { return homeRow(e, true); }).join('') + '</div>' : '');
   }
   MC.renderHomeEvents = function () {
@@ -362,10 +363,9 @@
     // Signed in but no events session yet: get one quietly (Microsoft renews silently; Google if still valid)
     if (!valid() && signedInMode()) ensureSession().then(go, go); else go();
   }
-  function windowOpen(e, online) {
-    var t = Date.now();
-    return online ? (t >= e.startsAt - 15 * 60000 && t <= e.endsAt) : (t >= e.startsAt - 30 * 60000 && t <= e.endsAt + 30 * 60000);
-  }
+  // v0.38: the same window as the server: from 1 hour before the start until the end of that day (or the end, if later)
+  function ckClose(e) { var d = new Date(e.startsAt); d.setHours(24, 0, 0, 0); return Math.max(e.endsAt, d.getTime()); }
+  function windowOpen(e) { var t = Date.now(); return t >= e.startsAt - 3600000 && t <= ckClose(e); }
   function render() {
     var e = current, view = $('v-event'), html = '';
     var ended = Date.now() > e.endsAt + 30 * 60000, cancelled = e.status === 'cancelled';
@@ -386,20 +386,19 @@
       if (e.myCheckin) {
         html += '<div class="card ck-done">✓ You\u2019re checked in <span class="small">(' + MC.esc(MC.fmtTime(e.myCheckin)) + ')</span>' +
           (e.format !== 'in_person' && e.onlineUrl && windowOpen(e, true) ? '<a class="btn btn-soft btn-sm btn-block" style="margin-top:10px" href="' + MC.esc(e.onlineUrl) + '" target="_blank" rel="noopener">Open the online session ↗</a>' : '') + '</div>';
-      } else if (!ended) {
-        var inPersonOpen = e.format !== 'online' && windowOpen(e, false), onlineOpen = e.format !== 'in_person' && windowOpen(e, true);
+      } else if (Date.now() <= ckClose(e)) {
+        var inPersonOpen = e.format !== 'online' && windowOpen(e), onlineOpen = e.format !== 'in_person' && windowOpen(e);
         html += '<div class="card"><div class="section-title">Check in</div>';
         if (e.format !== 'online') {
+          // v0.38: no code needed: one tap checks you in
           html += inPersonOpen || codeFromQr
-            ? '<p class="small" style="margin:-6px 0 10px">At the venue? Enter the 4-digit code shown by the host' + (codeFromQr ? ' (filled in from the QR code)' : '') + '.</p>' +
-              '<div class="ck-row"><input type="text" id="ckCode" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000" value="' + MC.esc(codeFromQr || '') + '" aria-label="Check-in code">' +
-              '<button class="btn btn-gold" id="ckGo">Check in · +50</button></div>'
-            : '<p class="small muted" style="margin:-6px 0 0">In-person check-in opens 30 minutes before the start.</p>';
+            ? '<p class="small" style="margin:-6px 0 10px">At the center? Tap to check in.</p><button class="btn btn-gold btn-block" id="ckGo">\u2713 I\u2019m here, check in · +50</button>'
+            : '<p class="small muted" style="margin:-6px 0 0">Check-in opens 1 hour before the start.</p>';
         }
         if (e.format !== 'in_person') {
           html += onlineOpen
-            ? '<button class="btn btn-primary btn-block" id="ckOnline" style="margin-top:10px">💻 Join & check in · +25</button>'
-            : '<p class="small muted" style="margin:8px 0 0">Online check-in opens 15 minutes before the start.</p>';
+            ? '<button class="btn btn-primary btn-block" id="ckOnline" style="margin-top:10px">💻 Join online & check in · +25</button>'
+            : (e.format === 'online' ? '<p class="small muted" style="margin:8px 0 0">Check-in opens 1 hour before the start.</p>' : '');
         }
         html += '</div>';
       }
@@ -424,7 +423,7 @@
     bind();
     if (MC.events.isAdmin()) { renderAdmin(); adminTimer = setInterval(function () { if (MC.current === 'event') loadAttendees(); }, 20000); }
     // Arrived by scanning the QR code: offer one-tap check-in
-    if (param('c') && !e.myCheckin && !cancelled && $('ckCode')) $('ckCode').focus();
+    if (param('c') && !e.myCheckin && !cancelled && $('ckGo')) $('ckGo').focus();
   }
 
   function bind() {
@@ -441,11 +440,9 @@
       });
     });
     if ($('ckGo')) $('ckGo').addEventListener('click', function () {
-      var code = ($('ckCode').value || '').trim();
-      if (!/^\d{4}$/.test(code)) { MC.toast('Please enter the 4-digit code.'); return; }
       withSession(function () {
-        return api('POST', '/api/events/' + encodeURIComponent(e.id) + '/checkin', { method: param('c') ? 'qr' : 'code', code: code }).then(function (r) {
-          MC.track('event_checkin', { format: e.format, method: 'code' });
+        return api('POST', '/api/events/' + encodeURIComponent(e.id) + '/checkin', param('c') ? { method: 'qr', code: param('c') } : { method: 'direct' }).then(function (r) {
+          MC.track('event_checkin', { format: e.format, method: param('c') ? 'qr' : 'direct' });
           MC.toast(r.already ? 'You were already checked in. 🙏' : 'Checked in. Welcome! 🙏', 4000);
           if (param('c')) history.replaceState(null, '', location.pathname + '#event?e=' + encodeURIComponent(e.id));
           refreshMe(); showEvent();
@@ -678,7 +675,7 @@
       (list.length ? list.map(function (x) {
         return '<div class="ad-row"><span class="ag-main"><b>' + MC.esc(x.name || '') + '</b> <span class="badge">' + MC.esc(CATEGORY[x.category] || 'Seeker') + '</span><small>' +
           (x.rsvp ? { going: 'Going', maybe: 'Maybe', no: 'Can\u2019t go' }[x.rsvp] + (x.rsvpAt ? ' · RSVP\u2019d ' + MC.esc(whenShort(x.rsvpAt)) : '') : 'No RSVP') +
-          (x.checkedInAt ? ' · ✓ in at ' + MC.esc(MC.fmtTime(x.checkedInAt)) + ' (' + ({ qr: 'QR', code: 'code', host: 'by host', online: 'online' }[x.method] || x.method) + ')' : '') +
+          (x.checkedInAt ? ' · ✓ in at ' + MC.esc(MC.fmtTime(x.checkedInAt)) + ' (' + ({ qr: 'QR', code: 'self', host: 'by host', online: 'online' }[x.method] || x.method) + ')' : '') +
           (x.email ? '<br>' + MC.esc(x.email) + (x.phone ? ' · ' + MC.esc(fmtPhone(x.phone)) : '') : '') + '</small></span>' +
           (x.checkedInAt ? '<button class="btn btn-ghost btn-sm" data-unck="' + MC.esc(x.userId) + '">Undo</button>'
             : '<button class="btn btn-soft btn-sm" data-ck="' + MC.esc(x.userId) + '">Check in</button>') + '</div>';

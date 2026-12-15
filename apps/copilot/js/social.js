@@ -53,8 +53,8 @@
       var c = enabled() && fresh() ? counts : null, v = MC.current;
       var today = c ? Math.max(c.activeToday || 0, c.active || 0) : 0;
       top.innerHTML = !c || (v !== 'home' && v !== 'timer') ? ''
-        : v === 'home' ? '<span title="People using Meditation Copilot today / right now">Active today/now <b>(' + today + '/' + (c.active || 0) + ')</b></span>'
-        : '<span title="People who meditated today / are meditating right now">🧘 Meditating today/now <b>(' + Math.max(c.meditatedToday || 0, c.meditating || 0) + '/' + (c.meditating || 0) + ')</b></span>';
+        : v === 'home' ? '<span title="People using Meditation Copilot today, and right now">Active today: <b>' + today + '</b>&nbsp; now: <b>' + (c.active || 0) + '</b></span>'
+        : '<span title="People who meditated today, and who are meditating right now">🧘 Meditating today: <b>' + Math.max(c.meditatedToday || 0, c.meditating || 0) + '</b>&nbsp; now: <b>' + (c.meditating || 0) + '</b></span>';
     }
     var t = $('timerPresence');
     if (t) {

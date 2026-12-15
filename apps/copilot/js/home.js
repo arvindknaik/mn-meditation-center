@@ -87,15 +87,6 @@
       jc.innerHTML = MC.challengeHomeCard() + (MC.isInitiated() && !MC.profile.journey ? '<p class="small" style="margin:10px 0 0">🪷 <a href="#roadmap">The 10,000-hour journey</a> is open to you as an initiate (optional).</p>' : '');
     }
 
-    // Last sitting
-    var last = MC.sessions.all()[0];
-    $('lastCard').hidden = !last;
-    if (last) {
-      $('lastSession').innerHTML = '<div><b>' + MC.fmtDur(last.minutes) + '</b> <span class="muted small">· ' + MC.esc(MC.relDay(last.start)) + ', ' + MC.esc(MC.fmtTime(last.start)) + '</span>' +
-        (last.note ? '<div class="small muted">' + MC.esc(last.note) + '</div>' : '') + '</div>' +
-        '<span class="small" style="color:var(--gold-ink);font-weight:600;white-space:nowrap">' + Math.round(last.quality) + '% ' + MC.qualityLabel(last.quality) + '</span>';
-    }
-
     // Quote of the day (MC.thoughtFor), with "✓ I read it" for the Daily Quote challenge (js/library.js)
     var q = MC.thoughtFor(t), who = q.author || 'Unknown';
     $('thought').innerHTML = '<span class="qd-head"><span>Quote of the day</span>' + (MC.library ? MC.library.quoteButton(MC.toISO(t)) : '') + '</span>' +   // v0.37: "I read it" beside the label
@@ -137,7 +128,7 @@
     var list = MC.shortTalks();
     if (!list.length) { el.innerHTML = ''; return; }
     el.innerHTML = '<div class="section-title" style="margin-bottom:4px"><span>Start with a short talk</span><a class="link small" href="#learn?list=video" style="padding:0">All talks ›</a></div>' +
-      '<p class="small muted" style="margin:0 0 10px">A few minutes of listening is a lovely way to settle in before you sit.</p>' +
+      '<p class="small muted" style="margin:0 0 10px">Listen to a short video to settle in before you sit.</p>' +
       '<div class="talks" role="list">' + list.map(function (x) {
         var seen = MC.library.has('video', x.id);
         return '<button type="button" class="talk" role="listitem" data-talk="' + MC.esc(x.id) + '" aria-label="' + MC.esc(x.title + ', ' + mmss(secsOf(x)) + (seen ? ', watched' : '')) + '">' +
@@ -160,8 +151,17 @@
     $('hStreak').innerHTML = st.current + ' <small>' + (st.current === 1 ? 'day' : 'days') + '</small>';
     $('hWeek').textContent = MC.fmtDur(week.minutes);
     $('hWeekCount').textContent = week.count;
+    // v0.38: the last sitting is on the Timer, under the stats
+    var last = MC.sessions.all()[0];
+    $('lastCard').hidden = !last;
+    if (last) {
+      $('lastSession').innerHTML = '<div><b>' + MC.fmtDur(last.minutes) + '</b> <span class="muted small">· ' + MC.esc(MC.relDay(last.start)) + ', ' + MC.esc(MC.fmtTime(last.start)) + '</span>' +
+        (last.note ? '<div class="small muted">' + MC.esc(last.note) + '</div>' : '') + '</div>' +
+        '<span class="small" style="color:var(--gold-ink);font-weight:600;white-space:nowrap">' + Math.round(last.quality) + '% ' + MC.qualityLabel(last.quality) + '</span>';
+    }
   }
   MC.on('view', function (n) { if (n === 'timer') renderStats(); if (MC.renderPresence) MC.renderPresence(); });
+  MC.on('data', function () { if (MC.current === 'timer') renderStats(); });
 
   /* Daily target sheet */
   var dlg = $('targetDlg');

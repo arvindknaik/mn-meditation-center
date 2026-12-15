@@ -1153,7 +1153,7 @@ async function handle(request, env) {
     }
     if ((m = /^\/api\/public\/events\/([\w-]+)$/.exec(path)) && request.method === 'GET') {
       const e = await pubEvent(m[1]), [a, z] = windowFor(e);
-      return J({ event: pubOut(e), checkin: { opensAt: a, closesAt: z, needsCode: e.format !== 'online' } });
+      return J({ event: pubOut(e), checkin: { opensAt: a, closesAt: z, needsCode: false } });   // v0.38: no code needed to check in
     }
     if ((m = /^\/api\/public\/events\/([\w-]+)\/rsvp$/.exec(path)) && request.method === 'POST') {
       const b = await body(request);
@@ -1179,11 +1179,10 @@ async function handle(request, env) {
       if (e.status === 'cancelled') throw bad('This event was cancelled.');
       if (t < a) throw bad('Check-in opens 1 hour before the start.');
       if (t > z) throw bad('Check-in for this event closed at the end of the day.');
-      const code = String(b.code || '').trim();
-      // At the venue: the door code shown there. Online: no code; they get the link after checking in.
-      const method = code ? 'code' : 'online';
-      if (method === 'online' && e.format === 'in_person') throw bad('Please enter the check-in code shown at the venue.');
-      if (method === 'code' && code !== e.checkin_code) throw bad('That check-in code is not correct.');
+      // v0.38: no code needed. In person: checked in at the center ('code' in the records). Online: they get the link.
+      // A hybrid event asks where they are (where: 'center' | 'online'); an old page that sends a code means the center.
+      const online = e.format === 'online' || (e.format === 'hybrid' && b.where !== 'center' && !String(b.code || '').trim());
+      const method = online ? 'online' : 'code';
       const u = await pubPerson(b);
       let already = false;
       if (!u.blocked_at) {
@@ -1302,7 +1301,7 @@ async function handle(request, env) {
     const { s, u, admin } = await requireMember(request, env, db);
     const b = await body(request);
     const method = b.method;
-    if (!['code', 'qr', 'online'].includes(method)) throw bad('Unknown check-in method');
+    if (!['code', 'qr', 'online', 'direct'].includes(method)) throw bad('Unknown check-in method');
     const e = await db.prepare('SELECT * FROM events WHERE id = ?1').bind(m[1]).first();
     if (!e || !canAttend(e, u, admin)) throw new HttpError(404, 'Event not found');
     if (e.status === 'cancelled') throw bad('This event was cancelled');
@@ -1311,9 +1310,10 @@ async function handle(request, env) {
     const [a, z] = windowFor(e), t = now();
     if (t < a) throw bad('Check-in opens 1 hour before the start.');
     if (t > z) throw bad('Check-in for this event closed at the end of the day.');
-    if (method !== 'online' && String(b.code || '').trim() !== e.checkin_code) throw bad('That check-in code is not correct.');
+    // v0.38: no code needed within the window: 'direct' = "I'm here". The door code and QR still work (an old page, the poster).
+    if ((method === 'code' || method === 'qr') && String(b.code || '').trim() && String(b.code || '').trim() !== e.checkin_code) throw bad('That check-in code is not correct.');
     await requireContact(db, s.uid);
-    const existing = await checkInUser(db, e, s.uid, method, t, b.guests);
+    const existing = await checkInUser(db, e, s.uid, method === 'direct' ? 'code' : method, t, b.guests);   // stored as 'code' = checked themselves in at the center
     return J({ ok: true, checkedInAt: existing ? existing.checked_in_at : t, already: !!existing, format: e.format, onlineUrl: method === 'online' ? e.online_url : undefined });
   }
 
@@ -1483,10 +1483,10 @@ async function handle(request, env) {
       await db.prepare('DELETE FROM checkins WHERE event_id = ?1 AND user_id = ?2').bind(m[1], userId).run();
     } else {
       let hb = {}; try { hb = await request.json(); } catch {}
-      // From the start of the event day. Hosts: until 14 days after the event day; admins: any time after (to record attendance late)
-      const [a] = hostWindowFor(ev), t = now(), z = s.role === 'host' ? centerDayStart(ev.ends_at) + 15 * 86400000 : Infinity;
+      // From the start of the event day. v0.38: Host Admins until 7 days after the event day; Admins and the Super Admin any time after
+      const [a] = hostWindowFor(ev), t = now(), z = s.role === 'host' ? centerDayStart(ev.ends_at) + 8 * 86400000 : Infinity;
       if (t < a) throw bad('People can be checked in from the start of the event day.');
-      if (t > z) throw bad('Hosts can check people in until 14 days after the event. Please ask an admin.');
+      if (t > z) throw bad('Host Admins can check people in until 7 days after the event. Please ask an admin.');
       if (!userId && hb.email) userId = await personByEmail(db, hb.email, hb.name, hb.phone);
       const u = await db.prepare('SELECT id FROM users WHERE id = ?1').bind(userId).first();
       if (!u) throw new HttpError(404, 'Person not found');

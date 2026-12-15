@@ -133,6 +133,24 @@ test('[pictures] v0.37: WebP versions for browsers, JPEG for emails, and convert
   assert.equal((await c.call('PUT', '/api/admin/flyers/' + old + '/versions', owner, { versions: v })).status, 200);
   st = await c.call('GET', '/api/admin/flyers/status', owner); assert.ok(!st.pending.includes(old));
 });
+test('[checkin] v0.38: people check themselves in without a code, from 1 hour before the start to the end of the day', async () => {
+  const H = 3600000, mk = async (title, startIn, format) => (await c.call('POST', '/api/admin/events', owner, { title, format: format || 'in_person', access: 'public', kind: 'satsang', startsAt: Date.now() + startIn, endsAt: Date.now() + startIn + H, timezone: 'America/Chicago' })).event;
+  const soon = await mk('Satsang in 30 minutes (test)', 30 * 60000), later = await mk('Satsang in 3 hours (test)', 3 * H), hyb = await mk('Hybrid in 10 minutes (test)', 10 * 60000, 'hybrid');
+  const kim = await c.login('kim@example.com', 'Kim');
+  await c.call('PUT', '/api/me/contact', kim, { phone: '6125550100', zip: '55421' });
+  const r = await c.call('POST', '/api/events/' + soon.id + '/checkin', kim, { method: 'direct' });
+  assert.equal(r.ok, true, 'one tap, no code: ' + JSON.stringify(r));
+  assert.match((await c.call('POST', '/api/events/' + later.id + '/checkin', kim, { method: 'direct' })).error, /1 hour before/);
+  assert.match((await c.call('POST', '/api/events/' + hyb.id + '/checkin', kim, { method: 'code', code: '0000' })).error, /not correct/, 'a wrong door code is still refused');
+  assert.equal((await c.call('POST', '/api/events/' + hyb.id + '/checkin', kim, { method: 'direct' })).ok, true);
+  const people = (await c.call('GET', '/api/admin/events/' + soon.id + '/attendees', owner)).attendees;
+  assert.equal(people.find((x) => x.email === 'kim@example.com').checkinMethod || 'code', 'code', 'recorded as checked in at the center');
+  // Public page: hybrid, joining online gets the link; at the center does not
+  const on = await c.call('POST', '/api/public/events/' + hyb.id + '/checkin', null, { name: 'Lee', email: 'lee.public@example.com', where: 'online' });
+  assert.equal(on.ok, true); assert.ok('onlineUrl' in on);
+  const at = await c.call('POST', '/api/public/events/' + hyb.id + '/checkin', null, { name: 'Max', email: 'max.public@example.com', where: 'center' });
+  assert.equal(at.ok, true); assert.equal(at.onlineUrl, undefined);
+});
 test('[challenges] education challenges need something to read or watch', async () => {
   assert.equal((await c.call('POST', '/api/admin/challenges', owner, { title: 'Read', kind: 'education', days: 28, target: 4 })).status, 400);
   const r = await c.call('POST', '/api/admin/challenges', owner, { title: 'Read', kind: 'education', days: 28, target: 4, material: 'article', cadence: 'week', perPeriod: 1, itemPoints: 10 });
@@ -466,16 +484,16 @@ test('[session] v0.29: the center team stays signed in while active (4 hours wit
   assert.equal((await c.call('POST', '/api/session/renew', null)).status, 401);
 });
 
-test('[checkin] v0.28: walk-ins checked in by the center team with an email, without an RSVP; admins any time after, hosts up to 14 days', async () => {
+test('[checkin] v0.28: walk-ins checked in by the center team with an email, without an RSVP; admins any time after, v0.38: Host Admins up to 7 days', async () => {
   const host = await c.login('host@example.com', 'Host Test'), D = 86400000, H = 3600000;
   const mk = async (title, ago) => (await c.call('POST', '/api/admin/events', owner, { title, format: 'in_person', access: 'public', kind: 'satsang', startsAt: Date.now() - ago, endsAt: Date.now() - ago + H, timezone: 'America/Chicago' })).event;
-  const old = await mk('Satsang 20 days ago (test)', 20 * D), recent = await mk('Satsang 3 days ago (test)', 3 * D);
+  const old = await mk('Satsang 9 days ago (test)', 9 * D), recent = await mk('Satsang 6 days ago (test)', 6 * D);
   assert.ok(old && recent, 'past events can be entered');
   // A walk-in with no RSVP, by email: added as "Never signed in", checked in, no RSVP made up
   assert.equal((await c.call('POST', '/api/admin/events/' + old.id + '/checkin', owner, { email: 'walkin.one@example.com', name: 'Walk In' })).ok, true, 'admins: any time after');
   const a = (await c.call('GET', '/api/admin/events/' + old.id + '/attendees', owner)).attendees.find((x) => x.email === 'walkin.one@example.com');
   assert.ok(a.checkedInAt); assert.equal(a.provider, 'manual');
-  assert.match((await c.call('POST', '/api/admin/events/' + old.id + '/checkin', host, { email: 'walkin.two@example.com', name: 'Walk Two' })).error, /14 days/, 'hosts: up to 14 days');
+  assert.match((await c.call('POST', '/api/admin/events/' + old.id + '/checkin', host, { email: 'walkin.two@example.com', name: 'Walk Two' })).error, /7 days/, 'Host Admins: up to 7 days after');
   assert.equal((await c.call('POST', '/api/admin/events/' + recent.id + '/checkin', host, { email: 'walkin.two@example.com', name: 'Walk Two' })).ok, true);
   // Someone already known, found by search, with no RSVP
   assert.equal((await c.call('POST', '/api/admin/events/' + recent.id + '/checkin?user=' + encodeURIComponent('dev:kim@example.com'), owner, {})).ok, true);
@@ -495,7 +513,7 @@ test('[public] v0.28: public event pages — public programs only, RSVP and chec
   assert.equal(one.going, undefined); assert.equal(one.checkinCode, undefined, 'no counts, no code');
   assert.equal((await c.call('GET', '/api/public/events/' + priv.id)).status, 404);
   const ev = await c.call('GET', '/api/public/events/' + pub.id);
-  assert.equal(ev.event.title, 'Public Intro (test)'); assert.equal(ev.checkin.needsCode, true);
+  assert.equal(ev.event.title, 'Public Intro (test)'); assert.equal(ev.checkin.needsCode, false, 'v0.38: no code needed');
   // RSVP with an email: a new person is added as "Never signed in"
   const r1 = await c.call('POST', '/api/public/events/' + pub.id + '/rsvp', null, { privacyAgree: true, name: 'Pat Public', email: 'Pat.Public@example.com', phone: '612-555-0199', zip: '55421', status: 'going', guests: 2 });
   assert.equal(r1.ok, true); assert.equal(r1.guests, 2);
@@ -517,10 +535,8 @@ test('[public] v0.28: public event pages — public programs only, RSVP and chec
   assert.equal((await c.call('POST', '/api/public/events/' + pub.id + '/rsvp', null, { name: 'Bot', email: 'bot@example.com', status: 'going', website: 'http://spam' })).ok, true);
   assert.equal((await c.call('GET', '/api/admin/users/' + encodeURIComponent('manual:bot@example.com'), owner)).status, 404, 'the hidden field catches robots');
   assert.equal((await c.call('POST', '/api/public/events/' + priv.id + '/rsvp', null, { name: 'x', email: 'x@example.com', status: 'going' })).status, 404);
-  // Check-in: needs the code at the venue
-  assert.match((await c.call('POST', '/api/public/events/' + pub.id + '/checkin', null, { name: 'Pat', email: 'pat.public@example.com' })).error, /check-in code/);
-  assert.match((await c.call('POST', '/api/public/events/' + pub.id + '/checkin', null, { name: 'Pat', email: 'pat.public@example.com', code: '0000' })).error, /not correct/);
-  const ck = await c.call('POST', '/api/public/events/' + pub.id + '/checkin', null, { name: 'Pat', email: 'pat.public@example.com', code: pub.checkinCode });
+  // Check-in: v0.38: no code needed, just name and email, within the window
+  const ck = await c.call('POST', '/api/public/events/' + pub.id + '/checkin', null, { name: 'Pat', email: 'pat.public@example.com', where: 'center' });
   assert.equal(ck.ok, true);
   people = (await c.call('GET', '/api/admin/events/' + pub.id + '/attendees', owner)).attendees;
   const pc = people.find((x) => x.email === 'pat.public@example.com'); assert.ok(pc.checkedInAt); assert.equal(pc.checkinSource, 'public'); assert.equal(pc.rsvp, 'going');

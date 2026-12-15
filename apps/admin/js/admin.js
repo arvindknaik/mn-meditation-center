@@ -243,7 +243,7 @@
     var e = cur, link = eventLink(e, '&code=' + (e.checkinCode || ''));
     sheet('<h2 class="sheet-title">Door code &amp; QR</h2><p class="small muted">' + esc(e.title) + ' · ' + esc(whenText(e)) + '</p>' +
       '<div class="door"><div class="door-code">' + esc(e.checkinCode || '----') + '</div><div class="door-qr">' + qrSvg(link) + '</div>' +
-      '<p class="small">Show this at the door. People scan it, or open the event on sosmn.org and type the code. Self check-in works from 1 hour before the start until the end of the day.</p></div>' +
+      '<p class="small">Show this at the door. People scan it to open the event, then tap I’m here. No code is needed: anyone can check themselves in from 1 hour before the start until the end of the day.</p></div>' +
       '<div class="actions"><button class="btn btn-ghost" id="dNew" type="button">New code</button><button class="btn btn-ghost" id="dPrint" type="button">🖨 Print</button><button class="btn btn-primary" data-close type="button">Done</button></div>');
     $('dNew').onclick = function () { S.api('POST', '/api/admin/events/' + encodeURIComponent(e.id) + '/new-code').then(function () { closeSheet(); toast('New code made.'); drawEvent(e.id); }).catch(function (x) { toast(x.message); }); };
     $('dPrint').onclick = function () { printPage('Check in: ' + e.title, '<h1>' + esc(e.title) + '</h1><p>' + esc(whenText(e)) + '</p><div class="qr">' + qrSvg(link) + '</div><p class="code">Code: <b>' + esc(e.checkinCode) + '</b></p><p class="small">' + esc(SITE.replace('https://', '')) + '/event</p>'); };
@@ -284,7 +284,7 @@
       return filter === 'all' || (filter === 'in' ? x.checkedInAt : !x.checkedInAt);
     });
     $('subBody').innerHTML = '<div class="card">' +
-      (open ? '' : '<p class="notice">' + (Date.now() < d0 ? 'Check-in opens on ' + esc(day(d0)) + '.' : 'Hosts can check people in until 14 days after the event. Please ask an admin.') + '</p>') +
+      (open ? '' : '<p class="notice">' + (Date.now() < d0 ? 'Check-in opens on ' + esc(day(d0)) + '.' : 'Host Admins can check people in until 7 days after the event. Please ask an admin.') + '</p>') +
       // Walk-ins: anyone, with or without an RSVP, found by name / email / phone, or added by email
       (open ? '<details class="how ck-walkin" id="ckWalk"><summary><b>+ Check in someone who isn’t listed</b> (no RSVP, walk-in)</summary>' +
         '<input type="search" class="input" id="wkFind" placeholder="Search name, email or phone" autocomplete="off" style="margin-top:8px"><div id="wkFound"></div>' +
@@ -297,7 +297,7 @@
         var g = x.checkedInAt ? x.checkedInGuests : x.guests;
         return '<div class="ad-row" data-name="' + esc((x.name || '') + ' ' + (x.email || '')).toLowerCase() + '">' +
           personLine(x, (x.rsvp ? { going: 'Going', maybe: 'Maybe', no: 'Can’t go' }[x.rsvp] : 'No RSVP') + (x.checkedInAt ? (x.checkedInAt > late ? ' · ✓ checked in later, on ' + esc(day(x.checkedInAt)) : ' · ✓ in at ' + esc(fmt(x.checkedInAt, { hour: 'numeric', minute: '2-digit' }))) +
-            ' (' + esc({ qr: 'QR', code: 'code', host: 'by admin', online: 'online' }[x.method] || x.method) + (x.checkinSource === 'public' ? ', public page' : '') + ')' : '')) +
+            ' (' + esc({ qr: 'QR', code: 'self', host: 'by admin', online: 'online' }[x.method] || x.method) + (x.checkinSource === 'public' ? ', public page' : '') + ')' : '')) +
           '<span class="ck-act"><span class="stepper sm" aria-label="Guests"><button type="button" class="step" data-gs="-1" data-u="' + esc(x.userId) + '">−</button><b data-gv="' + esc(x.userId) + '">' + (g || 0) + '</b><button type="button" class="step" data-gs="1" data-u="' + esc(x.userId) + '">+</button></span>' +
           (x.checkedInAt ? '<button class="btn btn-ghost btn-sm" data-undo="' + esc(x.userId) + '" type="button">Undo</button>' : '<button class="btn btn-primary btn-sm" data-ck="' + esc(x.userId) + '" type="button"' + (open ? '' : ' disabled') + '>Check in</button>') + '</span></div>';
       }).join('') : '<p class="muted">Nobody in this list.</p>') + '</div>' +
@@ -338,11 +338,11 @@
       b.onclick = function () { S.api('DELETE', '/api/admin/events/' + encodeURIComponent(cur.id) + '/checkin?user=' + encodeURIComponent(b.dataset.undo)).then(function () { toast('Check-in undone.'); drawEvent(cur.id); }).catch(function (x) { toast(x.message); }); };
     });
   }
-  // Check-in by the center team: from the start of the event day; hosts until 14 days after, admins any time after
+  // Check-in by the center team: from the start of the event day; v0.38: Host Admins until 7 days after, Admins and the Super Admin any time after
   function dayStart(ms) { var p = parts(ms).date.split('-').map(Number); return centerTime(p[0], p[1] - 1, p[2], 0, 0); }
   function canHostCheckin(e) {
     var t = Date.now();
-    return t >= dayStart(e.startsAt) && (isAdmin() || t < dayStart(e.endsAt) + 15 * 86400000);
+    return t >= dayStart(e.startsAt) && (isAdmin() || t < dayStart(e.endsAt) + 8 * 86400000);
   }
   function hostCheckin(uid, guests, quiet) {
     S.api('POST', '/api/admin/events/' + encodeURIComponent(cur.id) + '/checkin?user=' + encodeURIComponent(uid), { guests: guests }).then(function () {

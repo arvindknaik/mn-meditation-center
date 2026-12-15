@@ -82,8 +82,9 @@
         '<p class="small muted">🔒 We use your details only for center programs. They are kept confidential by the center’s volunteers and never shared. <a href="/privacy/" target="_blank" rel="noopener">Privacy notice</a></p></form></section>';
       // Check-in
       if (!cx && !(past && t > ck.closesAt)) html += '<section class="card" aria-labelledby="ckH"><h2 id="ckH">Check in</h2>' +
-        (open ? '<form id="pCk" novalidate><p class="small">' + (ck.needsCode ? 'At the center? Enter your email and the check-in code shown at the venue.' : 'Joining online? Enter your email to check in and get the link.') + '</p>' + who.replace(/pName/g, 'cName').replace(/pEmail/g, 'cEmail') +
-          (ck.needsCode ? '<label class="field" for="cCode">Check-in code' + (e.format === 'hybrid' ? ' <span class="muted">(leave empty if you’re joining online)</span>' : '') + '</label><input class="input" id="cCode" inputmode="numeric" autocomplete="off" maxlength="12" style="max-width:200px">' : '') +
+        (open ? '<form id="pCk" novalidate><p class="small">' + (e.format === 'online' ? 'Joining online? Enter your name and email to check in and get the link.' : e.format === 'hybrid' ? 'Enter your name and email to check in, at the center or online.' : 'At the center? Enter your name and email to check in.') + '</p>' + who.replace(/pName/g, 'cName').replace(/pEmail/g, 'cEmail') +
+          // v0.38: no check-in code needed; a hybrid event asks where you are
+          (e.format === 'hybrid' ? '<fieldset class="ck-where"><legend class="small">Where are you?</legend><label><input type="radio" name="cWhere" value="center" checked> At the center</label> <label><input type="radio" name="cWhere" value="online"> Joining online</label></fieldset>' : '') +
           '<input class="pub-hp" id="cWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">' +
           '<p class="error" id="cErr"></p><button class="btn btn-primary" type="submit">Check in</button></form><div id="cDone"></div>'
           : '<p class="small muted">Check-in opens 1 hour before the start, ' + esc(fmt(ck.opensAt, { weekday: 'short', hour: 'numeric', minute: '2-digit' })) + '.</p>') + '</section>';
@@ -121,9 +122,8 @@
       ev.preventDefault();
       var v = details('c'); $('cErr').textContent = '';
       if (typeof v === 'string') { $('cErr').textContent = v; return; }
-      var code = $('cCode') ? $('cCode').value.trim() : '';
-      if (e.format === 'in_person' && !code) { $('cErr').textContent = 'Please enter the check-in code shown at the venue.'; return; }
-      call('POST', '/api/public/events/' + encodeURIComponent(e.id) + '/checkin', { name: v.name, email: v.email, code: code, website: $('cWeb').value }).then(function (j) {
+      var w = document.querySelector('input[name="cWhere"]:checked'), where = e.format === 'online' ? 'online' : e.format === 'hybrid' && w ? w.value : 'center';
+      call('POST', '/api/public/events/' + encodeURIComponent(e.id) + '/checkin', { name: v.name, email: v.email, where: where, website: $('cWeb').value }).then(function (j) {
         var m = get(); m.name = v.name; m.email = v.email; put(m);
         $('pCk').hidden = true;
         $('cDone').innerHTML = '<p class="notice ok"><b>✓ You’re checked in.</b> Welcome! 🙏</p>' +

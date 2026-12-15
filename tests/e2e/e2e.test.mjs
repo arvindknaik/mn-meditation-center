@@ -969,7 +969,7 @@ test('[copilot] v0.37: Today: counts and date in the header, thinner quote with 
   try {
     await signInCopilot(p, 'today37@example.com');
     assert.match(await p.textContent('#topDate'), /\w{3}, \w{3} \d+/, 'the date is in the header');
-    await p.waitForFunction(() => /Active today\/now \(\d+\/\d+\)/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
+    await p.waitForFunction(() => /Active today: \d+\s+now: \d+/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
     assert.equal(await p.$('#presence .pr-row'), null, 'no counts card on Today');
     assert.equal(await p.$('#greetSub'), null, 'no streak line under the greeting');
     assert.ok(await p.$('#thought .qd-head [data-quote]'), '"I read it" sits beside "Quote of the day"');
@@ -979,11 +979,31 @@ test('[copilot] v0.37: Today: counts and date in the header, thinner quote with 
     await p.click('#cmStart');
     await p.waitForFunction(() => location.hash.startsWith('#timer'));
     await p.waitForSelector('#v-timer #hStreak', { state: 'visible' });
-    await p.waitForFunction(() => /Meditating today\/now \(\d+\/\d+\)/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
+    await p.waitForFunction(() => /Meditating today: \d+\s+now: \d+/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
     await shot(p, 'v037-copilot-timer-phone');
     // log a sitting: the flag moves to In progress
     await p.goto(SITE + '/copilot/#home'); await p.evaluate(() => { MC.sessions.add({ id: 's-e2e', start: Date.now() - 600000, end: Date.now(), minutes: 5, quality: 80 }); MC.emit('data'); });
     await p.waitForFunction(() => /In progress/.test(document.getElementById('cmFlag')?.textContent || ''));
+    await p.goto(SITE + '/copilot/#timer'); await p.waitForSelector('#lastCard:not([hidden]) #lastSession b'); assert.equal(await p.$('#v-home #lastCard'), null, 'v0.38: the last sitting is on the Timer');
+    assert.match(await p.textContent('.brand-sub'), /Prototype\s*\w{3}, \w{3} \d+/, 'v0.38: Prototype, then the date, on one line');
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-v037-copilot').catch(() => {}); throw e; } finally { await ctx.close(); }
+});
+
+test('[checkin] v0.38: on sosmn.org and in Copilot, people check in with one tap: no code', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const owner = (await api('POST', '/api/session', null, { provider: 'dev', email: 'owner@example.com', name: 'Arvind Owner' })).token;
+  const t = Date.now(), mk = async (title) => (await api('POST', '/api/admin/events', owner, { title, format: 'in_person', kind: 'satsang', access: 'public', startsAt: t + 20 * 60000, endsAt: t + 80 * 60000, timezone: 'America/Chicago' })).event;
+  const a = await mk('One-tap check-in, site (e2e)'), b = await mk('One-tap check-in, Copilot (e2e)');
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await p.goto(SITE + '/event/?id=' + a.id, { waitUntil: 'networkidle' });
+    await p.click('#ckSign'); await p.waitForSelector('#tEmail'); await p.fill('#tEmail', 'priya@example.com'); await p.click('#tBtn');
+    await p.waitForSelector('#ckGo', { timeout: 15000 }); assert.equal(await p.$('#ckCode'), null, 'no code box');
+    await p.click('#ckGo'); await p.waitForFunction(() => /You checked in/.test(document.body.textContent), null, { timeout: 15000 });
+    await shot(p, 'v038-site-checkin-phone');
+    await p.goto(SITE + '/copilot/#event?e=' + encodeURIComponent(b.id)); await p.waitForSelector('#ckGo', { timeout: 15000 });
+    await p.click('#ckGo'); await p.waitForFunction(() => /checked in/i.test((document.querySelector('.ck-done, .notice.ok') || {}).textContent || ''), null, { timeout: 15000 });   // Copilot opens events on sosmn.org
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v038-checkin').catch(() => {}); throw e; } finally { await ctx.close(); }
 });

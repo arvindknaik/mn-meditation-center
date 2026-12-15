@@ -420,10 +420,9 @@
       else if (!open) html += '<p class="small muted">' + (Date.now() < e.startsAt ? 'Check-in opens 1 hour before the start, ' + esc(fmt(e.startsAt - 3600000, { weekday: 'short', hour: 'numeric', minute: '2-digit' })) + '.' : 'Check-in for this event has closed.') + '</p>';
       else if (!S.valid()) html += '<p class="small">Sign in to check in.</p><button class="btn btn-primary" id="ckSign" type="button">Sign in</button>';
       else {
-        var code = new URLSearchParams(location.search).get('code') || '';
-        if (e.format !== 'online') html += '<p class="small">At the center? Enter the 4-digit code shown at the door, or scan the QR code there.</p>' +
-          '<div class="ck-row"><input class="input code" id="ckCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Code" aria-label="Check-in code" value="' + esc(code) + '">' +
-          '<button class="btn btn-primary" id="ckGo" type="button">I\u2019m here</button></div>';
+        // v0.38: no code needed: one tap checks you in, from 1 hour before the start until the end of the day
+        if (e.format !== 'online') html += '<p class="small">' + (e.format === 'hybrid' ? 'At the center?' : 'At the center? Tap to check in.') + '</p>' +
+          '<button class="btn btn-primary" id="ckGo" type="button">\u2713 I\u2019m here, check me in</button>';
         if (e.format !== 'in_person') html += '<p class="small" style="margin-top:12px">Joining online?</p><button class="btn btn-soft" id="ckOnline" type="button">💻 Join online &amp; check in</button>';
         html += '<p class="small muted" id="ckGuestsNote">Checking in ' + (guests ? 'with ' + guests + (guests === 1 ? ' guest' : ' guests') + ' (change above)' : 'just yourself') + '.</p><p class="error" id="ckErr" role="alert"></p>';
       }
@@ -488,7 +487,7 @@
         clearTimeout(savingT); savingT = setTimeout(function () { if (ev.myRsvp && ev.myRsvp !== 'no') saveRsvp(ev.myRsvp, true); }, 600);
       };
     });
-    if ($('ckGo')) $('ckGo').onclick = function () { checkIn(new URLSearchParams(location.search).get('code') ? 'qr' : 'code'); };
+    if ($('ckGo')) $('ckGo').onclick = function () { checkIn(new URLSearchParams(location.search).get('code') ? 'qr' : 'direct'); };
     if ($('ckOnline')) $('ckOnline').onclick = function () { checkIn('online'); };
     bindCal(e);
     if ($('shareBtn')) $('shareBtn').onclick = function () {
@@ -512,8 +511,7 @@
   function checkIn(method) {
     ensureContact().then(function () {
       var body = { method: method, guests: guests };
-      if (method !== 'online') body.code = ($('ckCode').value || '').trim();
-      if (method !== 'online' && !/^\d{4}$/.test(body.code)) throw new Error('Please enter the 4-digit code shown at the center.');
+      if (method === 'qr') body.code = new URLSearchParams(location.search).get('code') || '';   // the door QR still carries its code
       return S.api('POST', '/api/events/' + encodeURIComponent(ev.id) + '/checkin', body);
     }).then(function (j) {
       toast(j.already ? 'You were already checked in.' : 'Checked in. Welcome! 🙏', 4000);

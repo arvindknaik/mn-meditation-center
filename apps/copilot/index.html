@@ -69,7 +69,7 @@
 
 <div class="wrap">
   <header class="top">
-    <div class="brand"><span class="brand-text"><span class="brand-name">Meditation Copilot</span><span class="top-date" id="topDate"></span><span class="proto-pill" title="Prototype only. Not an approved Science of Spirituality app.">Prototype</span></span></div>
+    <div class="brand"><span class="brand-text"><span class="brand-name">Meditation Copilot</span><span class="brand-sub"><span class="proto-pill" title="Prototype only. Not an approved Science of Spirituality app.">Prototype</span><span class="top-date" id="topDate"></span></span></span></div>
     <div class="top-right">
     <div class="top-actions">
       <a class="points-pill" id="pointsPill" href="#insights?rewards" aria-label="Reward points"><span aria-hidden="true">🏆</span> <b id="pointsVal">0</b><span class="pp-lvl" id="pointsLvl"></span></a>
@@ -123,11 +123,6 @@
 
       <div class="card" id="journeyCard"></div>
 
-      <div class="card" id="lastCard" hidden>
-        <div class="section-title">Last sitting <a class="link" href="#insights" style="padding:0">See all</a></div>
-        <div class="last-session" id="lastSession"></div>
-      </div>
-
       <a class="card nl-home" id="nlCard" href="/newsletter/"><span aria-hidden="true">📰</span><span><b>This week’s newsletter</b><small>Events, a quote, a talk, a challenge and tips from the center</small></span></a>
     </section>
 
@@ -165,6 +160,10 @@
           <div class="stat"><div class="k">Streak</div><div class="v" id="hStreak">0</div></div>
           <div class="stat"><div class="k">This week</div><div class="v" id="hWeek">0m</div></div>
           <div class="stat"><div class="k">Sessions</div><div class="v" id="hWeekCount">0</div></div>
+        </div>
+        <div class="last-wrap" id="lastCard" hidden>
+          <div class="section-title">Last sitting <a class="link" href="#insights" style="padding:0">See all</a></div>
+          <div class="last-session" id="lastSession"></div>
         </div>
       </div>
 
