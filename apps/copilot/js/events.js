@@ -256,7 +256,7 @@
   function siteHref(path) { return MC.siteUrl(path); }
   function centerLinkHTML(compact) {
     return '<a class="card center-link" href="' + MC.esc(siteHref('/')) + '">' +
-      '<span class="cl-ic" aria-hidden="true">📅</span><span class="cl-body"><b>Center events</b>' +
+      '<span class="cl-ic" aria-hidden="true">📅</span><span class="cl-body"><b>All center events</b>' +
       '<small>' + (compact ? 'RSVP, calendar and check-in on sosmn.org' : 'Group meditations and programs at the Minneapolis Meditation Center. RSVP, calendar and check-in are on sosmn.org.') + '</small></span>' +
       '<span class="cl-go">sosmn.org ›</span></a>';
   }
@@ -276,13 +276,14 @@
   function renderCard() {
     var el = $('calEvents'); if (!el) return;
     el.classList.remove('card');
-    el.innerHTML = centerLinkHTML(false) + favHTML();
+    el.innerHTML = planEventsHTML();
+    loadHomeList();
     if (!signedInMode() || Date.now() - favAt < 5 * 60000) return;
     favAt = Date.now();
     withQuietSession(function () { return api('GET', '/api/me/favorites'); }).then(function (j) {
       if (!j) return;
       favs = { events: j.events || [], series: j.series || [], at: Date.now() }; MC.store.set('meditation-copilot:favorites', favs);
-      if ($('calEvents')) $('calEvents').innerHTML = centerLinkHTML(false) + favHTML();
+      if ($('calEvents')) $('calEvents').innerHTML = planEventsHTML();
     }).catch(function () { favAt = 0; });
   }
   function withQuietSession(fn) { return (valid() ? Promise.resolve() : ensureSession()).then(fn); }
@@ -307,9 +308,14 @@
       (e.flyerId ? '<img class="ev-thumb" src="' + MC.esc(flyerUrl(e.flyerId, true)) + '" alt="" loading="lazy">' : '') +
       '<span class="ag-main"><b>' + (e.hero ? '★ ' : '') + MC.esc(e.title) + '</b> ' + badge(e) + '<small>' + MC.esc(fmtWhen(e).split(' · ')[1]) + ' · ' + MC.esc(FORMAT[e.format] || '') + '</small></span>' + tag + '</a>';
   }
+  // v0.39: My Plan shows events the same way as Today: Upcoming events, then All center events, then ★ favorites
+  function planEventsHTML() {
+    var top = MC.topEvents();
+    return (top.upcoming.length ? '<div class="card home-evs"><div class="section-title">Upcoming events</div>' + top.upcoming.map(function (e) { return homeRow(e); }).join('') + '</div>' : '') + centerLinkHTML(true) + favHTML();
+  }
   function homeEventsHTML() {
     var top = MC.topEvents();
-    // v0.38: the "Center events" link comes after Upcoming events
+    // v0.38: the "All center events" link comes after Upcoming events
     return (top.upcoming.length ? '<div class="card home-evs"><div class="section-title">Upcoming events</div>' + top.upcoming.map(function (e) { return homeRow(e); }).join('') + '</div>' : '') + centerLinkHTML(true) +
       (top.recent.length ? '<div class="card home-evs"><div class="section-title">Recent events</div>' + top.recent.map(function (e) { return homeRow(e, true); }).join('') + '</div>' : '');
   }
@@ -318,6 +324,11 @@
     if (!MC.events.enabled()) { el.innerHTML = ''; return; }
     el.innerHTML = homeEventsHTML();
     syncMe();
+    loadHomeList();
+  };
+  // The center's events for Today and My Plan, fetched at most every 5 minutes
+  function loadHomeList() {
+    if (!MC.events.enabled()) return;
     if (signedInMode() && !homeList.signed) homeAt = 0;   // a list fetched while signed out: fetch again now
     if (Date.now() - homeAt < 5 * 60000) return;
     homeAt = Date.now();
@@ -326,8 +337,9 @@
       if (signedInMode() && !j.signed) homeAt = 0;   // couldn't sign in just now: try again next time
       homeList = { events: j.events || [], at: Date.now(), signed: j.signed }; MC.store.set('meditation-copilot:home-events', homeList);
       if (MC.current === 'home' && $('homeEvents')) $('homeEvents').innerHTML = homeEventsHTML();
+      if (MC.current === 'calendar' && $('calEvents')) $('calEvents').innerHTML = planEventsHTML();
     }).catch(function () { homeAt = 0; });
-  };
+  }
 
   /* ---------- Today screen: hero article (chosen by an admin in Admin → Today screen) ---------- */
   var DEFAULT_ARTICLE = {
@@ -385,7 +397,7 @@
       var codeFromQr = param('c');
       if (e.myCheckin) {
         html += '<div class="card ck-done">✓ You\u2019re checked in <span class="small">(' + MC.esc(MC.fmtTime(e.myCheckin)) + ')</span>' +
-          (e.format !== 'in_person' && e.onlineUrl && windowOpen(e, true) ? '<a class="btn btn-soft btn-sm btn-block" style="margin-top:10px" href="' + MC.esc(e.onlineUrl) + '" target="_blank" rel="noopener">Open the online session ↗</a>' : '') + '</div>';
+          (e.format !== 'in_person' && e.onlineUrl && windowOpen(e, true) ? '<a class="btn btn-soft btn-sm btn-block" style="margin-top:10px" href="' + MC.esc(e.onlineUrl) + '" target="_blank" rel="noopener">💻 Join the online session ↗</a>' : '') + '</div>';
       } else if (Date.now() <= ckClose(e)) {
         var inPersonOpen = e.format !== 'online' && windowOpen(e), onlineOpen = e.format !== 'in_person' && windowOpen(e);
         html += '<div class="card"><div class="section-title">Check in</div>';

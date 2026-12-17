@@ -39,8 +39,9 @@
     var target = selectedPreset();
     if ($('customMin').value) MC.saveSettings({ preset: target });
     MC.audioUnlock();                       // must happen on a tap so the bells can play later (iOS)
-    prep = { until: Date.now() + SETTLE_SEC * 1000, target: target };
-    enterRun();
+    var go = function () { MC.audioUnlock(); prep = { until: Date.now() + SETTLE_SEC * 1000, target: target }; enterRun(); };
+    // v0.39: the meditation instructions first, read aloud or as slides, when chosen (js/instructions.js)
+    if (MC.instructions && MC.instructions.mode() !== 'off') MC.instructions.play(MC.instructions.mode(), go); else go();
   });
 
   /* ---------- Running ---------- */

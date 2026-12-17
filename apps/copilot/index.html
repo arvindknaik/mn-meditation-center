@@ -122,8 +122,6 @@
       <div id="heroArticle"></div>
 
       <div class="card" id="journeyCard"></div>
-
-      <a class="card nl-home" id="nlCard" href="/newsletter/"><span aria-hidden="true">📰</span><span><b>This week’s newsletter</b><small>Events, a quote, a talk, a challenge and tips from the center</small></span></a>
     </section>
 
     <!-- ================= TIMER ================= -->
@@ -150,6 +148,14 @@
             <label class="bell-cell" title="After a 10-second settling moment"><b>Start bell</b><small>after 10 s</small><span class="switch"><input type="checkbox" id="startBellToggle" aria-label="Ring bell at start"><span></span></span></label>
             <label class="bell-cell" title="When your chosen time is complete"><b>End bell</b><small>at the end</small><span class="switch"><input type="checkbox" id="endBellToggle" aria-label="Ring bell at end"><span></span></span></label>
           </div>
+          <!-- v0.39: meditation instructions before the timer: off, read aloud, or as slides -->
+          <div class="instr-row">
+            <div class="instr-label"><b>Meditation instructions</b><small>by Sant Rajinder Singh Ji Maharaj</small></div>
+            <div class="seg" id="instrSeg" role="group" aria-label="Instructions before the timer">
+              <button type="button" data-instr="off">Off</button><button type="button" data-instr="audio">🔊 Audio</button><button type="button" data-instr="slides">🖼 Slides</button>
+            </div>
+          </div>
+          <p class="small muted" style="margin:6px 2px 0"><span id="instrHint"></span> <button class="link small" id="instrPreview" type="button" style="padding:0">Preview</button></p>
           <div class="stack">
             <button class="btn btn-primary btn-xl" id="startBtn">Begin sitting</button>
             <button class="btn btn-soft btn-sm" id="manualBtn">+ Log a sitting I already did</button>
@@ -197,6 +203,7 @@
     <section class="view" id="v-calendar" aria-label="My plan">
       <div class="card" id="calMonth"></div>
       <div class="card" id="calAgenda" hidden></div>
+      <div class="card" id="calSchedule"></div>
       <div class="card" id="calEvents"></div>
     </section>
 
@@ -210,8 +217,6 @@
 
     <!-- ================= INSIGHTS ================= -->
     <section class="view" id="v-insights" aria-label="Insights">
-      <div class="card" id="calSchedule"></div>
-      <div class="card" id="rewardsCard"></div>
       <div class="stats" style="margin-bottom:16px" id="sumTiles"></div>
 
       <div class="card">
@@ -231,6 +236,9 @@
         <div class="section-title">Your patterns <span class="small muted">last 30 days</span></div>
         <div class="stats" id="patternTiles"></div>
       </div>
+
+      <!-- v0.39: Rewards sits just above the Session log; the 🏆 points button in the header scrolls here -->
+      <div class="card" id="rewardsCard"></div>
 
       <div class="card">
         <div class="section-title">Session log <button class="btn btn-soft btn-sm" id="addSessionBtn" style="flex:0 0 auto">+ Add</button></div>
@@ -728,6 +736,7 @@
 <script src="js/roadmap.js?v=26"></script>
 <script src="js/sessions-ui.js?v=26"></script>
 <script src="js/timer.js?v=26"></script>
+<script src="js/instructions.js?v=26"></script>
 <script src="js/insights.js?v=26"></script>
 <script src="js/home.js?v=26"></script>
 <script src="js/knowledge.js?v=26"></script>

@@ -18,6 +18,7 @@ const ASSETS = [
   './js/roadmap.js',
   './js/sessions-ui.js',
   './js/timer.js',
+  './js/instructions.js',
   './js/insights.js',
   './js/home.js',
   './js/knowledge.js',

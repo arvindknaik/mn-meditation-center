@@ -199,10 +199,13 @@
           '<span class="ag-main"><b>' + MC.esc(it.title || 'Meditation') + '</b><small>' + it.minutes + ' min · ' + MC.esc(daysLabel(it.days)) +
           (it.remind >= 0 ? ' · 🔔 ' + (it.remind ? it.remind + ' min before' : 'at start') : '') + (it.enabled === false ? ' · paused' : '') + '</small></span><span class="muted">›</span></button>';
       }).join('');
-      html += '<div class="tool-row two" style="margin-top:10px"><button class="btn btn-ghost btn-sm" id="schIcs">📅 Add to phone calendar</button>' +
-        (('Notification' in window) && Notification.permission !== 'granted'
-          ? '<button class="btn btn-ghost btn-sm" id="schNotify">🔔 Allow reminders</button>' : '<span></span>') + '</div>' +
-        '<p class="small muted" style="margin:8px 0 0">For reminders even when the app is closed, add your times to your phone\u2019s calendar. In-app reminders appear while Meditation Copilot is open.</p>';
+      // v0.39: Google Calendar (one link per sitting time: Google adds one repeating event per link) and Apple / .ics (all of them)
+      var on = active();
+      html += '<div class="log-day" style="margin-top:12px">Add to your calendar</div><div class="cal-add">' +
+        on.map(function (it) { return '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="' + MC.esc(googleUrl(it)) + '">Google Calendar' + (on.length > 1 ? ': ' + MC.esc(it.title || fmtClockTime(it.time)) : '') + ' ↗</a>'; }).join('') +
+        '<button class="btn btn-ghost btn-sm" id="schIcs" type="button">Apple / .ics' + (on.length > 1 ? ' (all ' + on.length + ')' : '') + '</button></div>' +
+        (('Notification' in window) && Notification.permission !== 'granted' ? '<button class="btn btn-ghost btn-sm" id="schNotify" style="margin-top:8px">🔔 Allow reminders</button>' : '') +
+        '<p class="small muted" style="margin:8px 0 0">For reminders even when the app is closed, add your times to your calendar. Apple / .ics also works for Outlook. In-app reminders appear while Meditation Copilot is open.</p>';
     }
     $('calSchedule').innerHTML = html;
   }
@@ -298,6 +301,18 @@
     MC.toast('Calendar file downloaded. Open it to add your sitting times.', 4500);
   }
   MC.scheduleIcs = exportIcs;
+  // A repeating Google Calendar event for one sitting time (opens Google Calendar's "add event" page, filled in)
+  function googleUrl(it) {
+    var BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'], d = MC.today(), hm = it.time.split(':').map(Number);
+    for (var i = 0; i < 7 && (it.days || []).indexOf(d.getDay()) < 0; i++) d = MC.addDays(d, 1);
+    var start = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hm[0], hm[1]), end = new Date(start.getTime() + it.minutes * 60000);
+    var local = function (x) { var p = function (n) { return (n < 10 ? '0' : '') + n; }; return x.getFullYear() + p(x.getMonth() + 1) + p(x.getDate()) + 'T' + p(x.getHours()) + p(x.getMinutes()) + '00'; };
+    var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('🪷 ' + (it.title || 'Meditation') + ' (' + it.minutes + ' min)') +
+      '&dates=' + local(start) + '/' + local(end) + (tz ? '&ctz=' + encodeURIComponent(tz) : '') +
+      '&recur=' + encodeURIComponent('RRULE:FREQ=WEEKLY;BYDAY=' + (it.days || []).map(function (x) { return BYDAY[x]; }).join(',')) +
+      '&details=' + encodeURIComponent('Open Meditation Copilot: ' + MC.APP_LINK + '#timer');
+  }
 
   /* ---------- In-app reminders (while the app is open) ---------- */
   var FIRED_KEY = 'meditation-copilot:reminded';

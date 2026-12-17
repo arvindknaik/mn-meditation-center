@@ -31,7 +31,6 @@
     var a = Math.max(s.start, base + AMRIT_FROM * 60000), b = Math.min(s.start + s.minutes * 60000, base + AMRIT_TO * 60000);
     return Math.max(0, (b - a) / 60000);
   }
-  function mondayOf(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); var wd = (x.getDay() + 6) % 7; return MC.addDays(x, -wd); }
 
   /* ---------- evaluation ---------- */
   function evaluate(c) {
@@ -96,12 +95,12 @@
     } else {
       out.total = c.weeks; out.allow = allowance(c.weeks);
       var cks = (MC.events && MC.events.hostedCheckins ? MC.events.hostedCheckins() : []).map(function (x) { return x.checkedInAt || x.checked_in_at; }).filter(Boolean);
-      var keptW = 0, missesW = 0, thisMon = mondayOf(today).getTime();
+      var keptW = 0, missesW = 0;
       for (var w = 0; w < c.weeks; w++) {
-        var ws = MC.addDays(start, 7 * w).getTime(), we = ws + 7 * 86400000;
+        var ws = MC.addDays(start, 7 * w).getTime(), we = MC.addDays(start, 7 * (w + 1)).getTime();
         if (ws > today.getTime()) break;
         var hit = cks.some(function (t) { return t >= ws && t < we; });
-        if (hit) keptW++; else if (ws !== thisMon) missesW++;   // the current week isn't a miss until Sunday is over
+        if (hit) keptW++; else if (today.getTime() >= we) missesW++;   // the current week isn't a miss until its 7th day is over
       }
       out.done = keptW; out.misses = missesW;
       if (missesW > out.allow) out.status = 'failed';
@@ -312,7 +311,8 @@
     var start = MC.parseDate($('gStart').value), c = { type: kind, startOn: MC.toISO(start), status: 'active' };
     if (kind === 'hours') { c.target = Math.round(Number($('gHours').value)); var end = MC.parseDate($('gEnd').value); c.endOn = MC.toISO(end); c.days = MC.daysBetween(start, end) + 1; }
     else if (kind === 'amrit') { c.days = Math.round(Number($('gDays').value)); c.endOn = MC.toISO(MC.addDays(start, c.days - 1)); }
-    else if (kind === 'weekly') { var mon = mondayOf(start); if (mon < MC.today()) mon = MC.addDays(mon, 7); c.startOn = MC.toISO(mon); c.weeks = Math.round(Number($('gWeeks').value)); c.endOn = MC.toISO(MC.addDays(mon, 7 * c.weeks - 1)); }
+    // v0.39: starts on the chosen date (it used to move to the next Monday); each week is 7 days from there
+    else if (kind === 'weekly') { c.weeks = Math.round(Number($('gWeeks').value)); c.endOn = MC.toISO(MC.addDays(start, 7 * c.weeks - 1)); }
     return c;
   }
   function validate(c) {
@@ -331,8 +331,8 @@
     var pts = pointsFor(c), allow = kind === 'amrit' ? allowance(c.days) : kind === 'weekly' ? allowance(c.weeks) : null;
     s.textContent = (kind === 'hours' ? c.target + ' hours between ' + fmtRange(c) + ' (' + c.days + ' days).' :
       kind === 'amrit' ? c.days + ' mornings, ' + fmtRange(c) + '. At least 15 minutes between 4:00 and 7:00 am each day.' :
-      c.weeks + ' weeks starting Monday ' + MC.fmtDate(MC.parseDate(c.startOn), { month: 'short', day: 'numeric' }) + '. At least one SOS event check-in each week.') +
-      ' Worth ' + pts + ' points.' + (allow !== null ? ' Up to ' + allow + ' miss' + (allow === 1 ? '' : 'es') + ' allowed.' : '') + ' Once started it can’t be changed.';
+      c.weeks + ' weeks, ' + fmtRange(c) + ' (each week starts on a ' + MC.fmtDate(MC.parseDate(c.startOn), { weekday: 'long' }) + '). At least one SOS event check-in each week.') +
+      ' Worth ' + pts + ' points.' + (allow !== null ? (allow ? ' Up to ' + allow + ' miss' + (allow === 1 ? '' : 'es') + ' allowed (1 for every 10).' : ' No misses allowed (1 for every 10).') : '') + ' Once started it can’t be changed.';
   }
   $('gTypes').addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (!b) return; kind = b.dataset.k; selectKind(); summarize(); });
   ['gStart', 'gEnd', 'gHours', 'gDays', 'gWeeks'].forEach(function (id) { $(id).addEventListener('input', summarize); $(id).addEventListener('change', summarize); });

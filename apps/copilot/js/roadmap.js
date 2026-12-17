@@ -202,7 +202,7 @@
       stat('Required Effective Avg', (r.done ? '0' : MC.fmtMin(r.required)) + ' <small>min/day</small>', 'hl') +
       stat('Hours Completed', MC.fmtHours(r.completed)) +
       stat('Hours Remaining', MC.fmtHours(r.remaining)) +
-      stat('Status', r.ahead ? '✅ Ahead of Schedule' : '🌟 Behind Schedule') +
+      stat('Status', r.ahead ? '✅ Ahead of Schedule' : '🌟 Behind Schedule', 'st-status') +   // v0.39: one line, smaller
       stat('Projected Completion', projText);
 
     $('motivation').innerHTML = MC.esc(pick(r.done ? MOTIVATION.done : r.ahead ? MOTIVATION.ahead : MOTIVATION.behind)) + '<cite>Meditation Copilot</cite>';

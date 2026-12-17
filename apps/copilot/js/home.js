@@ -76,13 +76,15 @@
       var r = MC.compute(), pct = r.completed / MC.GOAL_HOURS * 100;
       var next = MC.MILESTONES.filter(function (m) { return m > r.completed; })[0];
       jc.innerHTML = '<div class="section-title">10,000-hour journey <a class="link" href="#roadmap" style="padding:0">Roadmap</a></div>' +
-        '<div class="meter"><div style="width:' + Math.min(100, pct).toFixed(1) + '%"></div></div>' +
+        // v0.39: the next milestone is marked on the bar itself, with a small label under its tick
+        '<div class="meter-wrap"><div class="meter"><div style="width:' + Math.min(100, pct).toFixed(1) + '%"></div></div>' +
+        (next ? '<span class="ms-tick" style="left:' + (next / MC.GOAL_HOURS * 100).toFixed(1) + '%" aria-hidden="true"></span>' +
+          '<span class="ms-label' + (next / MC.GOAL_HOURS > 0.7 ? ' end' : next / MC.GOAL_HOURS < 0.3 ? ' start' : '') + '" style="left:' + (next / MC.GOAL_HOURS * 100).toFixed(1) + '%">Next milestone: ' + next.toLocaleString() + ' hrs</span>' : '') + '</div>' +
         '<div class="small" style="display:flex;justify-content:space-between;margin-top:8px"><b>' + MC.fmtHours(r.completed) + ' hrs</b><span class="muted">' +
         (pct < 10 ? pct.toFixed(1) : Math.round(pct)) + '% of 10,000</span></div>' +
         '<p class="small" style="margin:10px 0 0">' + (r.done ? '🎉 Goal achieved.' : r.ahead
           ? '✅ On track for your goal of ' + r.goalYear + '.'
-          : '🌟 About ' + MC.fmtDaily(MC.recommendedDaily(r)) + ' a day reaches your goal by ' + r.goalYear + '.') +
-        (next ? ' <span class="muted">Next milestone: ' + next.toLocaleString() + ' hrs.</span>' : '') + '</p>';
+          : '🌟 ' + MC.fmtDaily(MC.recommendedDaily(r)) + ' a day reaches your goal by ' + r.goalYear + '.') + '</p>';
     } else {
       jc.innerHTML = MC.challengeHomeCard() + (MC.isInitiated() && !MC.profile.journey ? '<p class="small" style="margin:10px 0 0">🪷 <a href="#roadmap">The 10,000-hour journey</a> is open to you as an initiate (optional).</p>' : '');
     }
@@ -91,8 +93,6 @@
     var q = MC.thoughtFor(t), who = q.author || 'Unknown';
     $('thought').innerHTML = '<span class="qd-head"><span>Quote of the day</span>' + (MC.library ? MC.library.quoteButton(MC.toISO(t)) : '') + '</span>' +   // v0.37: "I read it" beside the label
       '\u201C' + MC.esc(q.text) + '\u201D<cite>\u2014 ' + MC.esc(who) + (q.source ? ', <i>' + MC.esc(q.source) + '</i>' : '') + '</cite>';
-    // v0.24: the weekly newsletter on sosmn.org (initiates open their own edition; the server checks)
-    var nl = $('nlCard'); if (nl) nl.href = MC.siteUrl('/newsletter/' + (MC.isInitiated && MC.isInitiated() ? '?v=initiate' : ''));
   }
 
   // Approved quotes (js/quotes.js) mixed with the app's own reflections (author unknown), one per day.

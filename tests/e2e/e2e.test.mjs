@@ -1007,3 +1007,95 @@ test('[checkin] v0.38: on sosmn.org and in Copilot, people check in with one tap
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-v038-checkin').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
+
+test('[challenges] v0.39: the Weekly Attendance Challenge starts on the chosen date, not the next Monday', async () => {
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await signInCopilot(p, 'weekly39@example.com');
+    await p.goto(SITE + '/copilot/#roadmap'); await p.waitForSelector('[data-own="weekly"]');
+    await p.click('[data-own="weekly"]'); await p.waitForSelector('#goalDlg[open]');
+    const today = await p.evaluate(() => MC.toISO(MC.today())), label = await p.evaluate(() => MC.fmtDate(MC.today(), { month: 'short', day: 'numeric' }));
+    await p.fill('#gWeeks', '8'); await p.fill('#gStart', today); await p.dispatchEvent('#gStart', 'change');
+    const sum = await p.textContent('#gSum');
+    assert.ok(sum.includes('8 weeks, ' + label), 'starts today: ' + sum); assert.doesNotMatch(sum, /Monday|Up to 0/);
+    await p.click('#gForm [type="submit"]'); await p.waitForTimeout(500);
+    const c = await p.evaluate(() => MC.collection('challenges').all().find((x) => x.type === 'weekly'));
+    assert.equal(c.startOn, today); assert.equal(c.endOn, await p.evaluate(() => MC.toISO(MC.addDays(MC.today(), 55))));
+    assert.match(await p.textContent('#goalsCard'), /Weekly Attendance Challenge/); assert.doesNotMatch(await p.textContent('#goalsCard'), /Starts /, 'already running');
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-weekly39').catch(() => {}); throw e; } finally { await ctx.close(); }
+});
+
+test('[timer] v0.39: meditation instructions before the timer, as slides or read aloud', async () => {
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await signInCopilot(p, 'instr39@example.com');
+    await p.goto(SITE + '/copilot/#timer'); await p.waitForSelector('#instrSeg [data-instr="slides"]');
+    assert.equal(await p.getAttribute('#instrSeg [data-instr="off"]', 'aria-pressed'), 'true', 'off by default');
+    await p.click('#instrSeg [data-instr="slides"]'); assert.match(await p.textContent('#instrHint'), /slides/);
+    await shot(p, 'v039-timer-instructions-choice');
+    await p.click('#startBtn'); await p.waitForSelector('#instrView:not([hidden])');
+    assert.match(await p.textContent('#instrText'), /^Meditation is a process/); assert.equal(await p.isVisible('#timerRun'), false, 'the timer waits');
+    await shot(p, 'v039-instructions-slide-1');
+    for (let i = 0; i < 6; i++) await p.click('#instrNext');
+    assert.match(await p.textContent('#instrText'), /We hope you enjoy this meditation sitting/); assert.match(await p.textContent('#instrNext'), /Begin sitting/);
+    await p.click('#instrNext'); await p.waitForSelector('#timerRun:not([hidden])'); assert.equal(await p.isVisible('#instrView'), false);
+    await p.evaluate(() => { localStorage.removeItem(MC.KEYS.active); }); await p.reload(); await p.waitForSelector('#instrSeg');
+    // Audio: read aloud by the device's voice (stubbed here: each paragraph "ends" right away), then the timer
+    await p.evaluate(() => { window.__said = []; window.speechSynthesis.speak = function (u) { window.__said.push(u.text); setTimeout(function () { u.onend && u.onend(); }, 20); }; window.speechSynthesis.cancel = function () {}; });
+    await p.click('#instrSeg [data-instr="audio"]'); await p.click('#startBtn');
+    await p.waitForSelector('#timerRun:not([hidden])', { timeout: 20000 });
+    const said = await p.evaluate(() => window.__said);
+    assert.equal(said.length, 7); assert.match(said.at(0), /^Meditation is a process/); assert.match(said.at(-1), /enjoy this meditation sitting/);
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v039-instructions').catch(() => {}); throw e; } finally { await ctx.close(); }
+});
+
+test('[copilot] v0.39: journey bar marks the next milestone; All center events; My Plan has sitting times with Google and Apple; Insights order', async () => {
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await signInCopilot(p, 'plan39@example.com');
+    await p.evaluate(() => { Object.assign(MC.profile, { userType: 'initiated', journey: true, start: '2005-01-01', minutes: 60, quality: 70, goalYear: 2031 }); MC.saveProfile(); MC.emit('profile'); });
+    await p.goto(SITE + '/copilot/#home'); await p.waitForSelector('#journeyCard .ms-label');
+    assert.match(await p.textContent('#journeyCard .ms-label'), /^Next milestone: [\d,]+ hrs$/);
+    assert.doesNotMatch(await p.textContent('#journeyCard'), /About /); assert.match(await p.textContent('#journeyCard'), /a day reaches your goal by 2031|On track|Goal achieved/);
+    assert.equal(await p.$('#nlCard'), null, 'no newsletter card');
+    await p.waitForSelector('.center-link'); assert.match(await p.textContent('.center-link'), /All center events/);
+    await shot(p, 'v039-today-journey');
+    // My Plan: sitting times with Google Calendar and Apple / .ics, then events like Today
+    await p.goto(SITE + '/copilot/#calendar'); await p.waitForSelector('#calSchedule #schAdd');
+    await p.click('#schAdd'); await p.waitForSelector('#schedDlg[open]'); await p.fill('#scName', 'Early morning'); await p.fill('#scTime', '06:00'); await p.fill('#scMin', '90');
+    await p.click('#schedDlg [type="submit"]'); await p.waitForSelector('#calSchedule .cal-add a');
+    const g = await p.getAttribute('#calSchedule .cal-add a', 'href');
+    assert.match(g, /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE/); assert.match(decodeURIComponent(g), /RRULE:FREQ=WEEKLY;BYDAY=/); assert.match(decodeURIComponent(g), /Early morning \(90 min\)/);
+    assert.match(await p.textContent('#schIcs'), /Apple \/ \.ics/);
+    assert.match(await p.textContent('#calEvents'), /All center events/);
+    const order = await p.$$eval('#v-calendar > [id]', (cs) => cs.filter((c) => !c.hidden).map((c) => c.id));
+    assert.ok(order.indexOf('calSchedule') < order.indexOf('calEvents'));
+    await shot(p, 'v039-myplan');
+    // Insights: tiles, chart and patterns first; Rewards just above the Session log; the 🏆 button scrolls to Rewards
+    await p.goto(SITE + '/copilot/#insights'); await p.waitForSelector('#sumTiles .stat');
+    assert.equal(await p.$('#v-insights #calSchedule'), null, 'My sitting times moved to My Plan');
+    const ids = await p.$$eval('#v-insights > *', (cs) => cs.map((c) => c.id || (c.querySelector('#logList') ? 'log' : c.querySelector('#patternTiles') ? 'patterns' : c.querySelector('#chartWrap') ? 'chart' : '')).filter(Boolean));
+    assert.deepEqual(ids.slice(0, 5), ['sumTiles', 'chart', 'patterns', 'rewardsCard', 'log']);
+    await p.click('#pointsPill'); await p.waitForFunction(() => Math.abs(document.getElementById('rewardsCard').getBoundingClientRect().top) < 200, null, { timeout: 5000 });
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v039-plan').catch(() => {}); throw e; } finally { await ctx.close(); }
+});
+
+test('[checkin] v0.39: after checking in online, the join link stays to rejoin or switch devices', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const owner = (await api('POST', '/api/session', null, { provider: 'dev', email: 'owner@example.com', name: 'Arvind Owner' })).token;
+  const t = Date.now(), ev = (await api('POST', '/api/admin/events', owner, { title: 'Online rejoin (e2e)', format: 'online', kind: 'satsang', access: 'public', onlineUrl: 'https://zoom.example.com/j/123', startsAt: t + 10 * 60000, endsAt: t + 70 * 60000, timezone: 'America/Chicago' })).event;
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await p.goto(SITE + '/event/?id=' + ev.id, { waitUntil: 'networkidle' });
+    await p.click('#ckSign'); await p.waitForSelector('#tEmail'); await p.fill('#tEmail', 'priya@example.com'); await p.click('#tBtn');
+    await p.waitForSelector('#ckOnline', { timeout: 15000 });
+    const [pop] = await Promise.all([ctx.waitForEvent('page'), p.click('#ckOnline')]); await pop.close().catch(() => {});
+    await p.waitForSelector('#ckRejoin', { timeout: 15000 });
+    assert.equal(await p.getAttribute('#ckRejoin', 'href'), 'https://zoom.example.com/j/123');
+    await p.reload({ waitUntil: 'networkidle' }); await p.waitForSelector('#ckRejoin', { timeout: 15000 });
+    assert.deepEqual(errors.filter((x) => !/zoom\.example/.test(x)), []);
+  } catch (e) { await shot(p, 'FAILED-v039-rejoin').catch(() => {}); throw e; } finally { await ctx.close(); }
+});

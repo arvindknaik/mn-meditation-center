@@ -416,7 +416,9 @@
     if (!cx && (e.format !== 'online' || e.onlineUrl || !S.valid())) {
       var open = inWindow(e);
       html += '<section class="card" aria-labelledby="ckH"><h2 id="ckH">Check in</h2>';
-      if (e.myCheckin) html += '<p class="notice ok">✓ You checked in at ' + esc(fmt(e.myCheckin, { hour: 'numeric', minute: '2-digit' })) + '. Thank you for coming!</p>';
+      if (e.myCheckin) html += '<p class="notice ok">✓ You checked in at ' + esc(fmt(e.myCheckin, { hour: 'numeric', minute: '2-digit' })) + '. Thank you for coming!</p>' +
+        // v0.39: the online link stays after checking in (to rejoin or switch devices), until the end of the event day
+        (e.format !== 'in_person' && e.onlineUrl && open ? '<a class="btn btn-soft" id="ckRejoin" href="' + esc(e.onlineUrl) + '" target="_blank" rel="noopener">💻 Join the online session</a><p class="small muted" style="margin-top:6px">Use it again any time today to rejoin or switch devices.</p>' : '');
       else if (!open) html += '<p class="small muted">' + (Date.now() < e.startsAt ? 'Check-in opens 1 hour before the start, ' + esc(fmt(e.startsAt - 3600000, { weekday: 'short', hour: 'numeric', minute: '2-digit' })) + '.' : 'Check-in for this event has closed.') + '</p>';
       else if (!S.valid()) html += '<p class="small">Sign in to check in.</p><button class="btn btn-primary" id="ckSign" type="button">Sign in</button>';
       else {
