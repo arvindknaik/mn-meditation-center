@@ -205,7 +205,7 @@
           ? '<b>✓ Today’s ' + c.todayTarget + ' minutes are complete.</b><span>Day ' + dayNum + ' will count at midnight.</span>'
           : '<b>Today: ' + MC.fmtMin(c.todayMinutes) + ' of ' + c.todayTarget + ' min</b><span>' + MC.fmtMin(Math.max(0, c.todayTarget - c.todayMinutes)) + ' more minutes to complete day ' + dayNum + '.</span>') +
         '<div class="meter" style="margin-top:8px"><div style="width:' + (pct * 100).toFixed(0) + '%"></div></div></div>' +
-        (c.metToday ? '' : '<a class="btn btn-primary btn-block" href="#timer" style="margin-top:14px">🪷 Start Meditation</a>') +
+        (c.metToday ? '' : '<a class="btn btn-primary btn-block" href="#timer" style="margin-top:14px">Start meditation</a>') +
         (c.phase === 2 ? '<p class="small muted" style="margin:12px 0 0">Missed days in phase 2: <b>' + c.p2Misses + ' of 7</b> allowed</p>' : '') +
         '</div>' +
         '<div class="card">' + lastDays(c) + RULES_HTML +
@@ -365,7 +365,7 @@
         (c.metToday ? '<b>✓ Today’s ' + c.todayTarget + ' minutes are complete.</b><span>Day ' + c.dayNum + ' will count at midnight.</span>'
           : '<b>Today: ' + MC.fmtMin(c.todayMinutes) + ' of ' + c.todayTarget + ' min</b><span>' + MC.fmtMin(Math.max(0, c.todayTarget - c.todayMinutes)) + ' more minutes to complete day ' + c.dayNum + '.</span>') +
         '<div class="meter" style="margin-top:8px"><div style="width:' + (pct * 100).toFixed(0) + '%"></div></div></div>' +
-        (c.metToday ? '' : '<a class="btn btn-primary btn-block" href="#timer" style="margin-top:14px">🪷 Start Meditation</a>') +
+        (c.metToday ? '' : '<a class="btn btn-primary btn-block" href="#timer" style="margin-top:14px">Start meditation</a>') +
         '<p class="small muted" style="margin:12px 0 0">Missed days: <b>' + c.misses + ' of ' + c.allow + '</b> allowed · ends ' + MC.esc(MC.fmtDate(MC.parseDate(c.endOn), { month: 'short', day: 'numeric' })) + (last ? ' (today is the last day)' : '') + '</p></div>' +
         (c.nearEnd ? '<div class="card"><div class="section-title">Almost there: what’s next?</div><p class="small muted" style="margin:-4px 0 10px">After day ' + c.total + ' you can keep going at the same time, or grow toward 30 minutes.</p>' +
           '<p class="small" style="margin:0">Your choices will appear here when this challenge is complete. 🌱</p></div>' : '') +

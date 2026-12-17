@@ -21,8 +21,8 @@
   var PENDING_KEY = 'meditation-copilot:pending-checkin';
   var CENTER = 'mpls';
   var REPEAT = { weekly: 'Repeats weekly', biweekly: 'Repeats every other week', monthly: 'Repeats monthly' };
-  var FORMAT = { in_person: '📍 In person', online: '💻 Online', hybrid: '📍💻 In person & online' };
-  var ACCESS = { public: '🌍 Public', satsang: '🪷 Satsang', initiates: '🔒 Initiates' };
+  var FORMAT = { in_person: 'In person', online: 'Online', hybrid: 'In person & online' };   // v0.41: words (line icons are added where shown)
+  var ACCESS = { public: 'Public', satsang: 'Satsang', initiates: 'Initiates' };
   var CATEGORY = { seeker: 'Seeker', friend: 'Satsangi', initiate: 'Initiate' };
   var MSG_KEY = 'meditation-copilot:event-messages';      // events I've left a note on for the center (for the +5 reward; was: public reflections)
   var SETTINGS_KEY = 'meditation-copilot:center-settings';
@@ -256,7 +256,7 @@
   function siteHref(path) { return MC.siteUrl(path); }
   function centerLinkHTML(compact) {
     return '<a class="card center-link" href="' + MC.esc(siteHref('/')) + '">' +
-      '<span class="cl-ic" aria-hidden="true">📅</span><span class="cl-body"><b>All center events</b>' +
+      '<span class="cl-ic" aria-hidden="true">' + MC.ui('calendar', 22) + '</span><span class="cl-body"><b>All center events</b>' +
       '<small>' + (compact ? 'RSVP, calendar and check-in on sosmn.org' : 'Group meditations and programs at the Minneapolis Meditation Center. RSVP, calendar and check-in are on sosmn.org.') + '</small></span>' +
       '<span class="cl-go">sosmn.org ›</span></a>';
   }
@@ -385,10 +385,10 @@
     html += '<div class="card">' + (e.flyerId ? '<a href="' + MC.esc(flyerUrl(e.flyerId)) + '" target="_blank" rel="noopener"><img class="flyer" src="' + MC.esc(flyerUrl(e.flyerId, 'medium')) + '" alt="Event flyer"></a>' : '') +
       '<span class="ev-format">' + MC.esc(FORMAT[e.format] || '') + '</span> ' + badge(e) +
       '<h1 class="ev-title">' + MC.esc(e.title) + '</h1>' +
-      '<p class="ev-when">🗓 ' + MC.esc(fmtWhen(e)) + (e.repeats ? '<br><span class="small muted">↻ ' + MC.esc(REPEAT[e.repeats] || '') + '</span>' : '') + '</p>' +
+      '<p class="ev-when">' + MC.ui('calendar', 16) + ' ' + MC.esc(fmtWhen(e)) + (e.repeats ? '<br><span class="small muted">↻ ' + MC.esc(REPEAT[e.repeats] || '') + '</span>' : '') + '</p>' +
       (cancelled ? '<div class="status behind" style="margin:10px 0">This event has been cancelled.</div>' : '') +
-      (e.venue || e.address ? '<p class="small" style="margin:6px 0">📍 <b>' + MC.esc(e.venue || '') + '</b>' + (e.address ? '<br><a href="https://maps.google.com/?q=' + encodeURIComponent(e.address) + '" target="_blank" rel="noopener">' + MC.esc(e.address) + ' ↗</a>' : '') + '</p>' : '') +
-      (e.format !== 'in_person' ? '<p class="small muted" style="margin:6px 0">💻 ' + (e.onlineUrl === undefined ? 'Sign in to get the online link.' : e.onlineUrl ? 'Online link opens when you check in.' : 'The online link will be added soon.') + '</p>' : '') +
+      (e.venue || e.address ? '<p class="small" style="margin:6px 0">' + MC.ui('pin', 15) + ' <b>' + MC.esc(e.venue || '') + '</b>' + (e.address ? '<br><a href="https://maps.google.com/?q=' + encodeURIComponent(e.address) + '" target="_blank" rel="noopener">' + MC.esc(e.address) + ' ↗</a>' : '') + '</p>' : '') +
+      (e.format !== 'in_person' ? '<p class="small muted" style="margin:6px 0">' + MC.ui('monitor', 15) + ' ' + (e.onlineUrl === undefined ? 'Sign in to get the online link.' : e.onlineUrl ? 'Online link opens when you check in.' : 'The online link will be added soon.') + '</p>' : '') +
       (e.description ? '<p style="white-space:pre-wrap;margin:12px 0 0">' + MC.esc(e.description) + '</p>' : '') +
       '<p class="small muted" style="margin:12px 0 0">' + (e.going || 0) + ' going' + (e.checkedIn ? ' · ' + e.checkedIn + ' checked in' : '') + '</p></div>';
 
@@ -397,7 +397,7 @@
       var codeFromQr = param('c');
       if (e.myCheckin) {
         html += '<div class="card ck-done">✓ You\u2019re checked in <span class="small">(' + MC.esc(MC.fmtTime(e.myCheckin)) + ')</span>' +
-          (e.format !== 'in_person' && e.onlineUrl && windowOpen(e, true) ? '<a class="btn btn-soft btn-sm btn-block" style="margin-top:10px" href="' + MC.esc(e.onlineUrl) + '" target="_blank" rel="noopener">💻 Join the online session ↗</a>' : '') + '</div>';
+          (e.format !== 'in_person' && e.onlineUrl && windowOpen(e, true) ? '<a class="btn btn-soft btn-sm btn-block" style="margin-top:10px" href="' + MC.esc(e.onlineUrl) + '" target="_blank" rel="noopener">' + MC.ui('monitor', 16) + ' Join the online session ↗</a>' : '') + '</div>';
       } else if (Date.now() <= ckClose(e)) {
         var inPersonOpen = e.format !== 'online' && windowOpen(e), onlineOpen = e.format !== 'in_person' && windowOpen(e);
         html += '<div class="card"><div class="section-title">Check in</div>';
@@ -409,7 +409,7 @@
         }
         if (e.format !== 'in_person') {
           html += onlineOpen
-            ? '<button class="btn btn-primary btn-block" id="ckOnline" style="margin-top:10px">💻 Join online & check in · +25</button>'
+            ? '<button class="btn btn-primary btn-block" id="ckOnline" style="margin-top:10px">' + MC.ui('monitor', 16) + ' Join online & check in · +25</button>'
             : (e.format === 'online' ? '<p class="small muted" style="margin:8px 0 0">Check-in opens 1 hour before the start.</p>' : '');
         }
         html += '</div>';
@@ -424,7 +424,7 @@
         }).join('') + '</div>' +
         (signedInMode() ? '' : '<p class="small muted" style="margin:10px 0 0">Sign in with Google or Microsoft to RSVP. Adults bringing friends: each person registers in the app, before the event or at the door.</p>') + '</div>';
     }
-    html += '<div class="tool-row two"><button class="btn btn-ghost btn-sm" id="evIcs">📅 Add to calendar</button><button class="btn btn-ghost btn-sm" id="evShare">↗ Share</button></div>';
+    html += '<div class="tool-row two"><button class="btn btn-ghost btn-sm" id="evIcs">' + MC.ui('calendar', 16) + ' Add to calendar</button><button class="btn btn-ghost btn-sm" id="evShare">↗ Share</button></div>';
 
     // v0.23: public reflections are retired; after checking in, people leave a private note for the center on sosmn.org
     if (e.myCheckin) html += '<p class="small" style="margin-top:12px"><a href="' + MC.esc(siteHref('/event/?id=' + encodeURIComponent(e.id))) + '">Leave a note for the center ›</a></p>';
@@ -520,7 +520,7 @@
       var v = list.length ? list[Math.floor((MC.today().getTime() / 86400000)) % list.length] : null;   // a different one each day
       var tag = v && !v.videoId && MC.noSos(v.url) ? 'div' : 'a';   // v0.35: sos.org pages are shown, not linked, for now
       el.innerHTML = v ? '<div class="section-title" style="margin-bottom:8px">Featured today</div><' + tag + ' class="card featured"' + (tag === 'a' ? ' href="' + MC.esc(v.url) + '" target="_blank" rel="noopener"' : '') + ' id="featuredLink"><span class="ft-img">' +
-        (v.videoId ? '<img src="https://i.ytimg.com/vi/' + MC.esc(v.videoId) + '/hqdefault.jpg" alt=""><span class="ft-play">▶</span>' : '<span class="ft-site">🪷</span>') + '</span>' +
+        (v.videoId ? '<img src="https://i.ytimg.com/vi/' + MC.esc(v.videoId) + '/hqdefault.jpg" alt=""><span class="ft-play">▶</span>' : '<span class="ft-site">' + MC.ui('lotus', 34) + '</span>') + '</span>' +
         '<span><b>' + MC.esc(v.title) + '</b>' + (v.caption ? '<small>' + MC.esc(v.caption) + '</small>' : '') + '<small>' + (v.videoId ? 'Watch on YouTube ↗' : tag === 'div' ? 'On sos.org: ' + MC.esc(MC.bareUrl(v.url)) : 'Open on sos.org ↗') + '</small></span></' + tag + '>' : '';
       if ($('featuredLink')) $('featuredLink').addEventListener('click', function () { MC.track('featured_video'); });
     };

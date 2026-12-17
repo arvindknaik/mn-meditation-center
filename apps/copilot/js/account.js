@@ -75,7 +75,7 @@
     var label = first ? first.slice(0, 14) : acct.mode === 'google' ? 'Google' : acct.mode === 'microsoft' ? 'Microsoft' : acct.mode === 'test' ? 'Test' : 'Account';
     var icon = signedIn() ? (ICON[st] || '') : '';
     var dot = needsBackup() || (signedIn() && (st === 'needs-auth' || st === 'error'));
-    b.innerHTML = '<span aria-hidden="true">👤</span> ' + label +
+    b.innerHTML = MC.ui('user', 16) + ' ' + label +
       (icon ? ' <span class="sync-ic sync-' + st + '" aria-hidden="true">' + icon + '</span>' : '') +
       (dot ? '<span class="dot" aria-hidden="true"></span>' : '');
     b.setAttribute('aria-label', 'Account: ' + label + (first ? ' (' + (acct.mode === 'google' ? 'Google' : acct.mode === 'microsoft' ? 'Microsoft' : acct.mode) + ')' : '') + (signedIn() ? ', sync ' + st : ''));
@@ -172,7 +172,7 @@
     html += '<div class="section-title" style="margin-top:20px">Privacy &amp; support</div>' +
       '<div class="toggle" style="border-top:0;margin-top:0;padding-top:0"><div><b>Share anonymous usage statistics</b><div class="small muted">Counts like "sitting saved". No personal data. Helps improve the app.</div></div>' +
       '<label class="switch"><input type="checkbox" id="acStats"' + (MC.settings.analyticsOptOut ? '' : ' checked') + ' aria-label="Share anonymous usage statistics"><span></span></label></div>' +
-      (MC.openFeedback ? '<button class="btn btn-soft btn-sm btn-block" id="acSuggest" style="margin:0 0 10px">💡 Send a suggestion to the center</button><div class="tool-row two" style="margin:0 0 10px"><button class="btn btn-ghost btn-sm" id="acTour" type="button">🧭 Take the tour</button><button class="btn btn-ghost btn-sm" id="acStart" type="button">✓ Getting started</button></div>' : '') +
+      (MC.openFeedback ? '<button class="btn btn-soft btn-sm btn-block" id="acSuggest" style="margin:0 0 10px">' + MC.ui('bulb', 16) + ' Send a suggestion to the center</button><div class="tool-row two" style="margin:0 0 10px"><button class="btn btn-ghost btn-sm" id="acTour" type="button">🧭 Take the tour</button><button class="btn btn-ghost btn-sm" id="acStart" type="button">✓ Getting started</button></div>' : '') +
       '<button class="btn btn-soft btn-sm btn-block" id="acDiag">🩺 Send diagnostics to support</button>' +
       '<p class="small muted" style="margin:8px 0 0">Shares a technical log (' + MC.diag.all().length + ' events, no reflections or personal details) only when you tap this.</p>' +
       '<p class="small" style="margin:14px 0 0"><a href="' + MC.esc(CFG.privacyPolicyUrl || 'privacy.html') + '" target="_blank" rel="noopener">Privacy notice</a> · ' +

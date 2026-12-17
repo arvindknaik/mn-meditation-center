@@ -35,8 +35,8 @@
 </script>
 <title>Meditation Copilot</title>
 <meta name="description" content="Small moments. Daily practice. Inner transformation. Time your sittings, see your progress, and plan your path to 10,000 effective meditation hours.">
-<meta name="theme-color" content="#043a5b" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#07192a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#faf7f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1020" media="(prefers-color-scheme: dark)">
 
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -53,8 +53,10 @@
 <meta property="og:url" content="https://sosmn.org/copilot/">
 <meta property="og:type" content="website">
 
-<link rel="stylesheet" href="css/styles.css?v=26">
-<link rel="stylesheet" href="css/desktop.css?v=26">
+<link rel="preload" href="../fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/styles.css?v=27">
+<link rel="stylesheet" href="css/desktop.css?v=27">
 </head>
 <body>
 <!-- Shared gradient for progress rings -->
@@ -74,7 +76,7 @@
     <div class="top-actions">
       <a class="points-pill" id="pointsPill" href="#insights?rewards" aria-label="Reward points"><span aria-hidden="true">🏆</span> <b id="pointsVal">0</b><span class="pp-lvl" id="pointsLvl"></span></a>
       <button class="icon-btn view-btn" id="viewBtn" type="button" aria-label="Switch layout"></button>
-      <button class="account-btn" id="accountBtn" aria-label="Account, data and settings">👤 Account</button>
+      <button class="account-btn" id="accountBtn" aria-label="Account, data and settings"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg> Account</button>
     </div>
     <div class="top-live" id="topLive" aria-live="polite"></div>
     </div>
@@ -114,7 +116,7 @@
         </div>
         <div class="cm-goals" id="cmGoals"></div>
         <div class="stack" style="margin-top:12px">
-          <button class="btn btn-primary btn-xl btn-block" id="cmStart" type="button">🪷 Start meditation</button>
+          <button class="btn btn-primary btn-xl btn-block" id="cmStart" type="button">Start meditation</button>
         </div>
       </div>
 
@@ -144,7 +146,7 @@
           <p class="small muted" id="presetHint" style="margin:10px 2px 0"></p>
 
           <div class="bell-row" role="group" aria-label="Bells">
-            <button class="bell-cell bell-preview" id="previewBellBtn" type="button"><span aria-hidden="true">🔔</span><b>Preview</b><small>bell sound</small></button>
+            <button class="bell-cell bell-preview" id="previewBellBtn" type="button"><span aria-hidden="true"><svg class="ui-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4"/></svg></span><b>Preview</b><small>bell sound</small></button>
             <label class="bell-cell" title="After a 10-second settling moment"><b>Start bell</b><small>after 10 s</small><span class="switch"><input type="checkbox" id="startBellToggle" aria-label="Ring bell at start"><span></span></span></label>
             <label class="bell-cell" title="When your chosen time is complete"><b>End bell</b><small>at the end</small><span class="switch"><input type="checkbox" id="endBellToggle" aria-label="Ring bell at end"><span></span></span></label>
           </div>
@@ -258,7 +260,7 @@
       <section class="screen" id="s-challenge"></section>
       <section class="screen" id="s-welcome">
         <div class="card hero">
-          <div class="lotus" aria-hidden="true">🪷</div>
+          <div class="lotus" aria-hidden="true"><svg class="ui-ico" viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19.5c-3.2-1.6-4.6-4.6-4.6-8.2 0-2.3.9-4.3 2.3-5.8.9 1 1.6 2.2 2.3 3.6.7-1.4 1.4-2.6 2.3-3.6 1.4 1.5 2.3 3.5 2.3 5.8 0 3.6-1.4 6.6-4.6 8.2z"/><path d="M7.4 11.6c-1.9-.4-3.6-.1-4.9.7.6 3.6 3.4 6.4 9.5 7.2M16.6 11.6c1.9-.4 3.6-.1 4.9.7-.6 3.6-3.4 6.4-9.5 7.2"/></svg></div>
           <h1>The 10,000-hour journey</h1>
           <p class="tagline">Small moments. Daily practice. Inner transformation.</p>
           <div class="goal-badge"><b>10,000</b><span>effective meditation hours</span></div>
@@ -339,14 +341,14 @@
           </div>
           <div class="chips" id="yearChips"></div>
           <div class="error" id="e5" role="alert"></div>
-          <div class="actions"><button class="btn btn-ghost" data-back>Back</button><button class="btn btn-gold" data-next>Reveal my journey 🪷</button></div>
+          <div class="actions"><button class="btn btn-ghost" data-back>Back</button><button class="btn btn-gold" data-next>Reveal my journey</button></div>
         </div>
       </section>
 
       <section class="screen" id="s-results">
         <div class="card">
           <div class="center" style="margin-bottom:12px">
-            <div aria-hidden="true" style="font-size:2rem">🪷</div>
+            <div class="lotus" aria-hidden="true"><svg class="ui-ico" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19.5c-3.2-1.6-4.6-4.6-4.6-8.2 0-2.3.9-4.3 2.3-5.8.9 1 1.6 2.2 2.3 3.6.7-1.4 1.4-2.6 2.3-3.6 1.4 1.5 2.3 3.5 2.3 5.8 0 3.6-1.4 6.6-4.6 8.2z"/><path d="M7.4 11.6c-1.9-.4-3.6-.1-4.9.7.6 3.6 3.4 6.4 9.5 7.2M16.6 11.6c1.9-.4 3.6-.1 4.9.7-.6 3.6-3.4 6.4-9.5 7.2"/></svg></div>
             <h2 style="font-family:var(--serif);font-size:1.7rem;margin:6px 0 2px;color:var(--purple)">Your 10,000-hour journey</h2>
             <p class="muted small" id="asOf" style="margin:0"></p>
           </div>
@@ -406,7 +408,7 @@
           <a class="btn btn-soft btn-sm" href="mailto:MinneapolisCenter@sos.org">✉️ Email us</a>
         </div>
         <p class="small muted center" style="margin:8px 0 0">MinneapolisCenter@sos.org</p>
-        <button class="btn btn-ghost btn-sm btn-block" id="fbSuggest" style="margin-top:12px">💡 Send a suggestion</button>
+        <button class="btn btn-ghost btn-sm btn-block" id="fbSuggest" style="margin-top:12px"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></svg> Send a suggestion</button>
       </div>
     </section>
   </main>
@@ -491,7 +493,7 @@
 <!-- Welcome: choose how to use the app -->
 <div class="welcome" id="welcome" hidden role="dialog" aria-modal="true" aria-labelledby="wTitle">
   <div class="welcome-inner">
-    <div class="lotus" aria-hidden="true">🪷</div>
+    <div class="lotus" aria-hidden="true"><svg class="ui-ico" viewBox="0 0 24 24" width="60" height="60" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19.5c-3.2-1.6-4.6-4.6-4.6-8.2 0-2.3.9-4.3 2.3-5.8.9 1 1.6 2.2 2.3 3.6.7-1.4 1.4-2.6 2.3-3.6 1.4 1.5 2.3 3.5 2.3 5.8 0 3.6-1.4 6.6-4.6 8.2z"/><path d="M7.4 11.6c-1.9-.4-3.6-.1-4.9.7.6 3.6 3.4 6.4 9.5 7.2M16.6 11.6c1.9-.4 3.6-.1 4.9.7-.6 3.6-3.4 6.4-9.5 7.2"/></svg></div>
     <h1 id="wTitle">Meditation Copilot</h1>
     <p class="tagline">Small moments. Daily practice. Inner transformation.</p>
     <p class="muted" id="welcomeLead" style="margin:0 0 22px">Sign in to start.</p>
@@ -550,7 +552,7 @@
     <label class="field" for="efDesc">Description</label>
     <textarea id="efDesc" maxlength="4000" rows="4"></textarea>
     <label class="field" for="efAccess">Who can attend</label>
-    <select id="efAccess"><option value="public">🌍 Public — everyone</option><option value="satsang">🪷 Satsang — initiates and seeker friends</option><option value="initiates">🔒 Initiates only</option></select>
+    <select id="efAccess"><option value="public">Public — everyone</option><option value="satsang">Satsang — initiates and seeker friends</option><option value="initiates">Initiates only</option></select>
     <p class="small muted" style="margin:6px 2px 0">People only see events they can attend.</p>
     <label class="field" for="efFlyer">Flyer image <span class="muted">(optional, JPG or PNG)</span></label>
     <input type="file" id="efFlyer" accept="image/jpeg,image/png,image/*">
@@ -726,34 +728,34 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/config.js?v=26"></script>
+<script src="js/config.js?v=27"></script>
 <script src="/js/testas.js" defer></script>
-<script src="js/quotes.js?v=26"></script>
-<script src="js/core.js?v=26"></script>
-<script src="js/diag.js?v=26"></script>
-<script src="js/challenge.js?v=26"></script>
-<script src="js/rewards.js?v=26"></script>
-<script src="js/roadmap.js?v=26"></script>
-<script src="js/sessions-ui.js?v=26"></script>
-<script src="js/timer.js?v=26"></script>
-<script src="js/instructions.js?v=26"></script>
-<script src="js/insights.js?v=26"></script>
-<script src="js/home.js?v=26"></script>
-<script src="js/knowledge.js?v=26"></script>
-<script src="js/learn.js?v=26"></script>
-<script src="js/quiz.js?v=26"></script>
-<script src="js/calendar.js?v=26"></script>
-<script src="js/vendor/qrcode.js?v=26"></script>
-<script src="js/events.js?v=26"></script>
-<script src="js/library.js?v=26"></script>
-<script src="js/share.js?v=26"></script>
-<script src="js/social.js?v=26"></script>
-<script src="js/goals.js?v=26"></script>
-<script src="js/sync.js?v=26"></script>
-<script src="js/account.js?v=26"></script>
-<script src="js/profile.js?v=26"></script>
-<script src="js/start.js?v=26"></script>
-<script src="js/app.js?v=26"></script>
-<script src="js/layout.js?v=26" defer></script>
+<script src="js/quotes.js?v=27"></script>
+<script src="js/core.js?v=27"></script>
+<script src="js/diag.js?v=27"></script>
+<script src="js/challenge.js?v=27"></script>
+<script src="js/rewards.js?v=27"></script>
+<script src="js/roadmap.js?v=27"></script>
+<script src="js/sessions-ui.js?v=27"></script>
+<script src="js/timer.js?v=27"></script>
+<script src="js/instructions.js?v=27"></script>
+<script src="js/insights.js?v=27"></script>
+<script src="js/home.js?v=27"></script>
+<script src="js/knowledge.js?v=27"></script>
+<script src="js/learn.js?v=27"></script>
+<script src="js/quiz.js?v=27"></script>
+<script src="js/calendar.js?v=27"></script>
+<script src="js/vendor/qrcode.js?v=27"></script>
+<script src="js/events.js?v=27"></script>
+<script src="js/library.js?v=27"></script>
+<script src="js/share.js?v=27"></script>
+<script src="js/social.js?v=27"></script>
+<script src="js/goals.js?v=27"></script>
+<script src="js/sync.js?v=27"></script>
+<script src="js/account.js?v=27"></script>
+<script src="js/profile.js?v=27"></script>
+<script src="js/start.js?v=27"></script>
+<script src="js/app.js?v=27"></script>
+<script src="js/layout.js?v=27" defer></script>
 </body>
 </html>

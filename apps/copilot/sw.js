@@ -1,6 +1,6 @@
 /* Meditation Copilot service worker
  * Release checklist: bump CACHE_VERSION here AND the ?v= number on the css/js links in index.html. */
-const CACHE_VERSION = 'v26';
+const CACHE_VERSION = 'v27';
 const CACHE = 'meditation-copilot-' + CACHE_VERSION;
 const ASSETS = [
   './',
@@ -41,7 +41,9 @@ const ASSETS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',
-  './icons/apple-touch-icon.png'
+  './icons/apple-touch-icon.png',
+  '../fonts/inter.woff2',      // v0.41: the site's fonts, kept for offline use
+  '../fonts/fraunces.woff2'
 ];
 
 self.addEventListener('install', (event) => {

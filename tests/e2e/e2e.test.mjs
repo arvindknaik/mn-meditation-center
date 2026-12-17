@@ -1137,3 +1137,24 @@ test('[site] v0.40: Dawn look: hall photo hero, own fonts, one accent colour, da
     } catch (e) { await shot(p, 'FAILED-v040-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
   }
 });
+
+test('[copilot] v0.41: Copilot has the Dawn look: site fonts, saffron main button, line icons instead of emoji', async () => {
+  for (const [dev, name] of [[PHONE, 'phone'], [DESKTOP, 'desktop']]) {
+    const { p, ctx, errors } = await page(dev);
+    try {
+      await openReady(p, SITE + '/copilot/', '#welcome:not([hidden]) [data-test-email]');
+      assert.ok(await p.$('#welcome .lotus svg.ui-ico'), 'line-drawn lotus on the welcome screen');
+      await shot(p, 'v041-welcome-' + name);
+      await p.fill('[data-test-email]', 'priya@example.com'); await p.click('[data-provider="test"]');
+      await p.waitForSelector('#cmStart', { state: 'visible', timeout: 15000 });
+      assert.ok(await p.evaluate(async () => { await document.fonts.ready; return document.fonts.check('600 20px Fraunces') && document.fonts.check('16px Inter'); }), 'Fraunces and Inter load from sosmn.org/fonts/');
+      assert.equal(await p.$eval('#cmStart', (b) => getComputedStyle(b).backgroundColor), 'rgb(227, 155, 45)', 'saffron Start button');
+      assert.doesNotMatch(await p.textContent('#cmStart'), /🪷/u);
+      assert.ok(await p.$('#accountBtn svg.ui-ico'), 'account icon is a line icon');
+      assert.equal(await p.$eval('body', (b) => getComputedStyle(b).backgroundColor), 'rgb(250, 247, 242)', 'warm white background');
+      await shot(p, 'v041-today-' + name);
+      await p.goto(SITE + '/copilot/#timer'); await p.waitForTimeout(600); await shot(p, 'v041-timer-' + name);
+      assert.deepEqual(errors, []);
+    } catch (e) { await shot(p, 'FAILED-v041-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
+  }
+});

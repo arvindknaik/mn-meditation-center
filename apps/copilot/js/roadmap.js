@@ -355,7 +355,7 @@
   function journeyBoxHTML() {
     if (MC.isInitiated()) {
       if (MC.profile.journey && MC.hasProfile()) return '';
-      return '<div class="card journey-invite"><div class="section-title">🪷 The 10,000-hour journey <span class="badge">Initiates</span></div>' +
+      return '<div class="card journey-invite"><div class="section-title">' + MC.ui('lotus', 20) + ' The 10,000-hour journey <span class="badge">Initiates</span></div>' +
         '<p class="small" style="margin:-4px 0 12px">An optional, lifelong journey: from your initiation to 10,000 hours of meditation. Choose a year, and Copilot recommends the daily time that gets you there and marks each milestone on the way.</p>' +
         '<button class="btn btn-gold btn-block" id="jStart">' + (MC.profile.journey ? 'Continue my journey' : 'Begin my 10,000-hour journey') + '</button>' +
         '<p class="small muted" style="margin:10px 0 0">Initiated ' + MC.esc(MC.profile.start ? MC.fmtDate(MC.parseDate(MC.profile.start)) : '') + (MC.profile.initiatedBy ? ' by ' + MC.esc(MC.profile.initiatedBy) : '') +

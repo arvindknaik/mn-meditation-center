@@ -6,7 +6,7 @@
 .view-btn { width: 40px; height: 40px; font-size: 1.05rem; flex: 0 0 auto; }
 @media (max-width: 359px) { html:not(.mc-desktop) .view-btn { display: none; } }
 .view-switch { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 0 0 12px; }
-.view-switch .vs-label { font-size: .76rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-right: 2px; }
+.view-switch .vs-label { font-size: .8125rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-right: 2px; }
 .view-switch button {
   font: inherit; font-size: .8rem; font-weight: 600; padding: 6px 12px; border-radius: 99px; cursor: pointer;
   border: 1px solid var(--line); background: var(--card); color: var(--text);
@@ -48,7 +48,7 @@ html.mc-desktop .tab-extra[data-ext="news"]::before {
 }
 html.mc-desktop .side-foot { display: block; margin-top: auto; padding: 14px 4px 0; border-top: 1px solid var(--line); }
 html.mc-desktop .side-foot .view-switch { justify-content: flex-start; margin: 0; }
-html.mc-desktop .side-note { margin: 10px 6px 0; font-size: .74rem; line-height: 1.4; color: var(--muted); }
+html.mc-desktop .side-note { margin: 10px 6px 0; font-size: .8125rem; line-height: 1.4; color: var(--muted); }
 
 /* Main column */
 html.mc-desktop .wrap { max-width: none; margin: 0 0 0 var(--side-w); padding: 22px 40px 40px; }

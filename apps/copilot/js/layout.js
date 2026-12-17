@@ -40,8 +40,8 @@
   function seg() {
     var p = pref(), m = mode();
     return '<span class="vs-label">View</span>' +
-      '<button type="button" data-view="mobile" aria-pressed="' + (m === 'mobile') + '">📱 Mobile</button>' +
-      '<button type="button" data-view="desktop" aria-pressed="' + (m === 'desktop') + '">🖥️ Desktop</button>' +
+      '<button type="button" data-view="mobile" aria-pressed="' + (m === 'mobile') + '">' + MC.ui('phone', 15) + ' Mobile</button>' +
+      '<button type="button" data-view="desktop" aria-pressed="' + (m === 'desktop') + '">' + MC.ui('desktop', 15) + ' Desktop</button>' +
       (p !== 'auto' ? '<button type="button" class="vs-auto" data-view="auto" title="Let the app choose for this device">Auto</button>' : '');
   }
 
@@ -50,7 +50,7 @@
     var hb = document.getElementById('viewBtn');
     if (hb) {
       var toDesk = mode() !== 'desktop';
-      hb.textContent = toDesk ? '🖥️' : '📱';
+      hb.innerHTML = MC.ui(toDesk ? 'desktop' : 'phone', 18);
       hb.setAttribute('aria-label', toDesk ? 'Switch to desktop view' : 'Switch to mobile view');
       hb.title = hb.getAttribute('aria-label');
     }

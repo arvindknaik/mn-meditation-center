@@ -30,6 +30,25 @@
     });
   };
 
+  /* ---------- v0.41: line icons (same set as sosmn.org) instead of emoji in buttons, labels and headings ---------- */
+  var UI = {
+    user: '<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
+    pin: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
+    monitor: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21h4"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>',
+    globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.3 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.3-3.5-8.5s1.1-6.1 3.5-8.5z"/>',
+    bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+    desktop: '<rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8 20.5h8M12 16.5v4"/>',
+    lotus: '<path d="M12 19.5c-3.2-1.6-4.6-4.6-4.6-8.2 0-2.3.9-4.3 2.3-5.8.9 1 1.6 2.2 2.3 3.6.7-1.4 1.4-2.6 2.3-3.6 1.4 1.5 2.3 3.5 2.3 5.8 0 3.6-1.4 6.6-4.6 8.2z"/><path d="M7.4 11.6c-1.9-.4-3.6-.1-4.9.7.6 3.6 3.4 6.4 9.5 7.2M16.6 11.6c1.9-.4 3.6-.1 4.9.7-.6 3.6-3.4 6.4-9.5 7.2"/>'
+  };
+  MC.ui = function (name, size, cls) {
+    var s = size || 16;
+    return '<svg class="ui-ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (UI[name] || '') + '</svg>';
+  };
+
   /* ---------- v0.35: links to sos.org are shown as plain text for now (made clickable again in a later release: set SOS_LINKS = true) ---------- */
   MC.SOS_LINKS = false;
   MC.isSos = function (u) { return /^(https?:)?\/\/([\w-]+\.)*sos\.org(\/|$|[?#])/i.test(String(u || '').trim()); };

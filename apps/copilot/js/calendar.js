@@ -197,14 +197,14 @@
       html += list.map(function (it) {
         return '<button class="sch-row' + (it.enabled === false ? ' off' : '') + '" data-edit="' + MC.esc(it.id) + '"><span class="ag-time">' + MC.esc(fmtClockTime(it.time)) + '</span>' +
           '<span class="ag-main"><b>' + MC.esc(it.title || 'Meditation') + '</b><small>' + it.minutes + ' min · ' + MC.esc(daysLabel(it.days)) +
-          (it.remind >= 0 ? ' · 🔔 ' + (it.remind ? it.remind + ' min before' : 'at start') : '') + (it.enabled === false ? ' · paused' : '') + '</small></span><span class="muted">›</span></button>';
+          (it.remind >= 0 ? ' · ' + MC.ui('bell', 13) + ' ' + (it.remind ? it.remind + ' min before' : 'at start') : '') + (it.enabled === false ? ' · paused' : '') + '</small></span><span class="muted">›</span></button>';
       }).join('');
       // v0.39: Google Calendar (one link per sitting time: Google adds one repeating event per link) and Apple / .ics (all of them)
       var on = active();
       html += '<div class="log-day" style="margin-top:12px">Add to your calendar</div><div class="cal-add">' +
         on.map(function (it) { return '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="' + MC.esc(googleUrl(it)) + '">Google Calendar' + (on.length > 1 ? ': ' + MC.esc(it.title || fmtClockTime(it.time)) : '') + ' ↗</a>'; }).join('') +
         '<button class="btn btn-ghost btn-sm" id="schIcs" type="button">Apple / .ics' + (on.length > 1 ? ' (all ' + on.length + ')' : '') + '</button></div>' +
-        (('Notification' in window) && Notification.permission !== 'granted' ? '<button class="btn btn-ghost btn-sm" id="schNotify" style="margin-top:8px">🔔 Allow reminders</button>' : '') +
+        (('Notification' in window) && Notification.permission !== 'granted' ? '<button class="btn btn-ghost btn-sm" id="schNotify" style="margin-top:8px">' + MC.ui('bell', 16) + ' Allow reminders</button>' : '') +
         '<p class="small muted" style="margin:8px 0 0">For reminders even when the app is closed, add your times to your calendar. Apple / .ics also works for Outlook. In-app reminders appear while Meditation Copilot is open.</p>';
     }
     $('calSchedule').innerHTML = html;

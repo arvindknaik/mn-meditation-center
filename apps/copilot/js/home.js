@@ -58,7 +58,7 @@
             '<span class="cm-st ' + f[1] + '">' + f[0] + '</span></div>';
         }).join('')
       : '<button class="next-sit muted" type="button" data-add-sit>⏰ Set your daily sitting times ›</button>';
-    $('cmStart').textContent = nextSit && nextSit.status === 'now' ? '🪷 Start ' + (nextSit.item.title || 'meditation') + ' · ' + nextSit.item.minutes + ' min' : '🪷 Start meditation';
+    $('cmStart').textContent = nextSit && nextSit.status === 'now' ? 'Start ' + (nextSit.item.title || 'meditation') + ' · ' + nextSit.item.minutes + ' min' : 'Start meditation';
     $('cmStart').onclick = function () { if (nextSit && nextSit.status === 'now' && MC.startPreset) MC.startPreset(nextSit.item.minutes); else MC.go('timer'); };
     renderStats(st, week);
 
@@ -86,7 +86,7 @@
           ? '✅ On track for your goal of ' + r.goalYear + '.'
           : '🌟 ' + MC.fmtDaily(MC.recommendedDaily(r)) + ' a day reaches your goal by ' + r.goalYear + '.') + '</p>';
     } else {
-      jc.innerHTML = MC.challengeHomeCard() + (MC.isInitiated() && !MC.profile.journey ? '<p class="small" style="margin:10px 0 0">🪷 <a href="#roadmap">The 10,000-hour journey</a> is open to you as an initiate (optional).</p>' : '');
+      jc.innerHTML = MC.challengeHomeCard() + (MC.isInitiated() && !MC.profile.journey ? '<p class="small" style="margin:10px 0 0">' + MC.ui('lotus', 16) + ' <a href="#roadmap">The 10,000-hour journey</a> is open to you as an initiate (optional).</p>' : '');
     }
 
     // Quote of the day (MC.thoughtFor), with "✓ I read it" for the Daily Quote challenge (js/library.js)
