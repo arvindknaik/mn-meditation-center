@@ -1,21 +1,21 @@
-# Test report — v0.38-b1 — ✅ passed
+# Test report — v0.39-b1 — ✅ passed
 
-Dec 15, 2026, 1:03 AM · commit 8e145df · suites: unit, api, e2e
+Dec 17, 2026, 12:53 AM · commit 52eea99 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 37 | 0 | 6 s |
-| api | 38 | 0 | 94 s |
-| e2e | 34 | 0 | 498 s |
+| unit | 37 | 0 | 7 s |
+| api | 38 | 0 | 120 s |
+| e2e | 38 | 0 | 550 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
 | admin | 6 | 0 |
 | auction | 8 | 0 |
 | calendar | 1 | 0 |
-| challenges | 13 | 0 |
-| checkin | 4 | 0 |
-| copilot | 3 | 0 |
+| challenges | 14 | 0 |
+| checkin | 5 | 0 |
+| copilot | 4 | 0 |
 | events | 4 | 0 |
 | library | 14 | 0 |
 | newsletter | 3 | 0 |
@@ -32,6 +32,7 @@ Dec 15, 2026, 1:03 AM · commit 8e145df · suites: unit, api, e2e
 | srm | 7 | 0 |
 | start | 1 | 0 |
 | test-as | 1 | 0 |
+| timer | 1 | 0 |
 | visitors | 2 | 0 |
 
 
@@ -147,7 +148,11 @@ Dec 15, 2026, 1:03 AM · commit 8e145df · suites: unit, api, e2e
 - ✅ [admin] v0.37: Settings → Pictures converts older pictures to WebP in the browser (e2e)
 - ✅ [copilot] v0.37: Today: counts and date in the header, thinner quote with "I read it" on top, the commitment card; stats on the Timer (e2e)
 - ✅ [checkin] v0.38: on sosmn.org and in Copilot, people check in with one tap: no code (e2e)
+- ✅ [challenges] v0.39: the Weekly Attendance Challenge starts on the chosen date, not the next Monday (e2e)
+- ✅ [timer] v0.39: meditation instructions before the timer, as slides or read aloud (e2e)
+- ✅ [copilot] v0.39: journey bar marks the next milestone; All center events; My Plan has sitting times with Google and Apple; Insights order (e2e)
+- ✅ [checkin] v0.39: after checking in online, the join link stays to rejoin or switch devices (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (56 files, kept on this computer).
+Screenshots: reports/artifacts/ (60 files, kept on this computer).
