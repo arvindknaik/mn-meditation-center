@@ -1,12 +1,12 @@
-# Test report — v0.40-b1 — ✅ passed
+# Test report — v0.41-b1 — ✅ passed
 
-Dec 17, 2026, 2:36 AM · commit 741ac46 · suites: unit, api, e2e
+Dec 17, 2026, 3:17 AM · commit b4b11a0 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 37 | 0 | 7 s |
-| api | 38 | 0 | 114 s |
-| e2e | 39 | 0 | 551 s |
+| unit | 37 | 0 | 4 s |
+| api | 38 | 0 | 45 s |
+| e2e | 40 | 0 | 238 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -15,7 +15,7 @@ Dec 17, 2026, 2:36 AM · commit 741ac46 · suites: unit, api, e2e
 | calendar | 1 | 0 |
 | challenges | 14 | 0 |
 | checkin | 5 | 0 |
-| copilot | 4 | 0 |
+| copilot | 5 | 0 |
 | events | 4 | 0 |
 | library | 14 | 0 |
 | newsletter | 3 | 0 |
@@ -153,7 +153,8 @@ Dec 17, 2026, 2:36 AM · commit 741ac46 · suites: unit, api, e2e
 - ✅ [copilot] v0.39: journey bar marks the next milestone; All center events; My Plan has sitting times with Google and Apple; Insights order (e2e)
 - ✅ [checkin] v0.39: after checking in online, the join link stays to rejoin or switch devices (e2e)
 - ✅ [site] v0.40: Dawn look: hall photo hero, own fonts, one accent colour, date-led cards, calendar in two columns, About sections (e2e)
+- ✅ [copilot] v0.41: Copilot has the Dawn look: site fonts, saffron main button, line icons instead of emoji (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (66 files, kept on this computer).
+Screenshots: reports/artifacts/ (72 files, kept on this computer).
