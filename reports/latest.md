@@ -1,12 +1,12 @@
-# Test report — v0.39-b1 — ✅ passed
+# Test report — v0.40-b1 — ✅ passed
 
-Dec 17, 2026, 12:53 AM · commit 52eea99 · suites: unit, api, e2e
+Dec 17, 2026, 2:36 AM · commit 741ac46 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
 | unit | 37 | 0 | 7 s |
-| api | 38 | 0 | 120 s |
-| e2e | 38 | 0 | 550 s |
+| api | 38 | 0 | 114 s |
+| e2e | 39 | 0 | 551 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -27,7 +27,7 @@ Dec 17, 2026, 12:53 AM · commit 52eea99 · suites: unit, api, e2e
 | release | 6 | 0 |
 | session | 2 | 0 |
 | seva | 2 | 0 |
-| site | 12 | 0 |
+| site | 13 | 0 |
 | smile | 10 | 0 |
 | srm | 7 | 0 |
 | start | 1 | 0 |
@@ -152,7 +152,8 @@ Dec 17, 2026, 12:53 AM · commit 52eea99 · suites: unit, api, e2e
 - ✅ [timer] v0.39: meditation instructions before the timer, as slides or read aloud (e2e)
 - ✅ [copilot] v0.39: journey bar marks the next milestone; All center events; My Plan has sitting times with Google and Apple; Insights order (e2e)
 - ✅ [checkin] v0.39: after checking in online, the join link stays to rejoin or switch devices (e2e)
+- ✅ [site] v0.40: Dawn look: hall photo hero, own fonts, one accent colour, date-led cards, calendar in two columns, About sections (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (60 files, kept on this computer).
+Screenshots: reports/artifacts/ (66 files, kept on this computer).
