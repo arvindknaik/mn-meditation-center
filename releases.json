@@ -1,6 +1,67 @@
 {
   "releases": [
     {
+      "version": "0.39.0",
+      "date": "2026-12-17",
+      "summary": "",
+      "highlights": [
+        "Timer: meditation instructions by Sant Rajinder Singh Ji Maharaj before you sit, read aloud or as slides.",
+        "Weekly Attendance Challenge: starts on the date you choose."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "Copilot Timer: choose \"Meditation instructions\" (Off, Audio or Slides) before Begin sitting. Audio reads the SOS meditation instructions by Sant Rajinder Singh Ji Maharaj aloud with your device's voice, with the words on screen. Slides show them one paragraph at a time and move on by themselves; tap Next or Back, Pause, or Skip to the timer. After the last part, the timer starts with its 10 seconds to settle in. Your choice is remembered; Preview plays them any time.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "After checking in to an online or hybrid event, \"Join the online session\" stays on the event page until the end of the day, to rejoin or switch devices.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot Today: the 10,000-hour journey reads \"🌟 2 h 36 min a day reaches your goal by 2031.\", and the next milestone is marked on the bar itself.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: \"Center events\" is now \"All center events\". My Plan shows Upcoming events, then All center events, then your favorites, like Today.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot Today: the newsletter card is gone; the newsletter is on sosmn.org.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot My Plan: My sitting times moved here from Insights. \"Add to phone calendar\" is now two buttons: Google Calendar (one per sitting time) and Apple / .ics (all of them; also works for Outlook).",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot Insights: your totals, the chart and Your patterns come first; Rewards sits just above the Session log. The 🏆 points button opens Rewards.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot Roadmap: \"Behind Schedule\" and \"Ahead of Schedule\" fit on one line.",
+          "audience": "all"
+        },
+        {
+          "type": "fixed",
+          "text": "Copilot: the Weekly Attendance Challenge started on the next Monday instead of the date you chose. It now starts on that date, and each week runs 7 days from it (a challenge started on a Tuesday has Tuesday-to-Monday weeks). Challenges already running keep their dates.",
+          "audience": "all"
+        },
+        {
+          "type": "fixed",
+          "text": "Copilot: the challenge summary says \"No misses allowed\" instead of \"Up to 0 misses allowed\" for challenges under 10 weeks.",
+          "audience": "all"
+        }
+      ]
+    },
+    {
       "version": "0.38.0",
       "date": "2026-12-15",
       "summary": "",
