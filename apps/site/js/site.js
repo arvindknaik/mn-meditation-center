@@ -6,7 +6,7 @@
   var S = window.SOS, esc = S.esc, TZ = 'America/Chicago';
   var $ = function (id) { return document.getElementById(id); };
   var page = document.body.getAttribute('data-page');
-  var FORMAT = { in_person: '📍 In person', online: '💻 Online', hybrid: '📍💻 In person & online' };
+  var FORMAT = { in_person: 'In person', online: 'Online', hybrid: 'In person & online' };   // v0.40: words; the line icon comes from fmtIcon()
 
   /* ---------- small helpers ---------- */
   function fmt(ms, o) { return new Date(ms).toLocaleString('en-US', Object.assign({ timeZone: TZ }, o)); }
@@ -53,14 +53,18 @@
   function badge(e) { return e.status === 'cancelled' ? '<span class="tag cx">Cancelled</span>' : ''; }
   var T = window.SOS_TYPES;
   var FREE = '<span class="tag free">FREE</span>';
-  function kicker(e) { return esc([T.label(e.kind), FORMAT[e.format] || '', e.access !== 'public' ? T.AUDIENCE[e.access] : ''].filter(Boolean).join(' · ')); }
+  function fmtIcon(e) { return T.ui(e.format === 'online' ? 'monitor' : 'pin', 14); }
+  function kicker(e) { return fmtIcon(e) + ' ' + esc([T.label(e.kind), FORMAT[e.format] || '', e.access !== 'public' ? T.AUDIENCE[e.access] : ''].filter(Boolean).join(' · ')); }
+  // v0.40: cards lead with the day and time, then the title, then what kind of event and where
+  function whenLead(e, timeOnly) { return '<span class="ev-lead">' + esc(timeOnly ? fmt(e.startsAt, { hour: 'numeric', minute: '2-digit' }) + '–' + fmt(e.endsAt, { hour: 'numeric', minute: '2-digit' }) : whenText(e)) + '</span>'; }
+  function metaLine(e) { return '<span class="ev-meta-line">' + (e.hero ? T.ui('star', 14, 'star') + ' Featured · ' : '') + kicker(e) + '</span>'; }
 
   /* ---------- account: sign-in, contact details ---------- */
   function paintAccount() {
     var box = $('acct'), u = S.user();
     if (!u) { box.innerHTML = '<button class="btn btn-ghost btn-sm" id="signInBtn" type="button">Sign in</button>'; $('signInBtn').onclick = function () { signIn(); }; return; }
     var first = (u.name || u.email || '').split(' ')[0];
-    box.innerHTML = '<button class="btn btn-ghost btn-sm acct-btn" id="acctBtn" type="button" aria-label="Your account">👤 ' + esc(first) + '</button>';
+    box.innerHTML = '<button class="btn btn-ghost btn-sm acct-btn" id="acctBtn" type="button" aria-label="Your account">' + T.ui('user', 16) + ' ' + esc(first) + '</button>';
     $('acctBtn').onclick = accountSheet;
   }
   // Sign in, then make sure contact details are confirmed (needed to RSVP and check in). Resolves with the session.
@@ -103,7 +107,7 @@
         '<label class="field" for="cPhone">Mobile phone <span class="muted">(optional)</span></label><input class="input" id="cPhone" type="tel" autocomplete="tel" value="' + esc(c.phone || '') + '" placeholder="612-555-0100">' +
         '<label class="check" id="cSmsRow"' + (c.phone ? '' : ' hidden') + '><input type="checkbox" id="cSms"' + (c.smsOk || !c.phone ? ' checked' : '') + '> OK to send me event reminders by text or WhatsApp <span class="muted">(uncheck if you’d rather not)</span></label>' +
         '<label class="check"><input type="checkbox" id="cNoMsg"' + (c.noMessages ? ' checked' : '') + '> Please don’t send me any messages from the center</label>' +
-        '<p class="privacy-note small">🔒 <b>Your privacy:</b> we use your details only to share center programs and reminders, and to know roughly where our visitors come from (ZIP code). They are kept confidential by the Minneapolis Center volunteers, never sold or shared, and you can ask us to delete them at any time. <a href="/privacy/">Privacy notice</a></p>' +
+        '<p class="privacy-note small">' + T.ui('lock', 14) + ' <b>Your privacy:</b> we use your details only to share center programs and reminders, and to know roughly where our visitors come from (ZIP code). They are kept confidential by the Minneapolis Center volunteers, never sold or shared, and you can ask us to delete them at any time. <a href="/privacy/">Privacy notice</a></p>' +
         (needPriv ? '<label class="check priv-agree"><input type="checkbox" id="cPriv"> <span>I have read the <a href="/privacy/" target="_blank" rel="noopener">privacy notice</a>, including <a href="/privacy/#photos" target="_blank" rel="noopener">photos and video at center programs</a>.</span></label>' :
           '<p class="small muted">✓ You confirmed reading the privacy notice' + (c.privacyAgreedAt ? ' on ' + esc(new Date(c.privacyAgreedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : '') + '.</p>') +
         '<p class="error" id="cErr" role="alert"></p>' +
@@ -158,17 +162,16 @@
     var img = flyer(e, 'medium');
     return '<a class="card ev-hero" href="/event/?id=' + encodeURIComponent(e.id) + '">' +
       '<span class="ev-img' + (img ? ' has-img' : '') + '">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '<span class="ph" style="--tc:' + T.color(e.kind) + '">' + T.icon(e.kind, 96) + '</span>') + '</span>' +
-      '<span class="ev-body"><span class="kicker">' + (e.hero ? '★ Featured · ' : '') + kicker(e) + ' ' + FREE + '</span>' +
-      '<b class="ev-title">' + esc(e.title) + '</b><span class="ev-when">' + esc(whenText(e)) + '</span>' +
+      '<span class="ev-body">' + whenLead(e) + '<b class="ev-title">' + esc(e.title) + '</b>' + metaLine(e) +
       (e.venue && e.format !== 'online' ? '<span class="ev-meta">' + esc(e.venue) + '</span>' : '') +
       (e.description ? '<span class="ev-desc">' + esc(e.description.slice(0, 220)) + (e.description.length > 220 ? '…' : '') + '</span>' : '') +
       '<span class="ev-foot">' + (myTag(e) || '<span class="btn btn-primary btn-sm">Details &amp; RSVP</span>') + '<span class="muted small">' + esc(headcount(e)) + '</span>' + badge(e) + '</span></span></a>';
   }
-  function smallCard(e, past) {
+  function smallCard(e, past, timeOnly) {   // timeOnly: under a day heading (calendar), the card shows just the time
     return '<a class="card ev-card' + (past ? ' ev-past' : '') + '" href="/event/?id=' + encodeURIComponent(e.id) + '">' +
       T.thumb(e, flyer(e, true), 52) +
-      '<span class="ev-body"><span class="kicker">' + (e.hero ? '★ Featured · ' : '') + kicker(e) + (past ? '' : ' ' + FREE) + (e.myFav ? ' <span class="fav-mark" title="In your favorites">★</span>' : '') + '</span><b class="ev-title">' + esc(e.title) + '</b>' +
-      '<span class="ev-when">' + esc(whenText(e)) + '</span><span class="ev-foot">' + myTag(e) + '<span class="muted small">' + esc(headcount(e)) + '</span>' + badge(e) + '</span></span></a>';
+      '<span class="ev-body">' + whenLead(e, timeOnly) + '<b class="ev-title">' + esc(e.title) + (e.myFav ? ' <span class="fav-mark" title="In your favorites">★</span>' : '') + '</b>' + metaLine(e) +
+      '<span class="ev-foot">' + myTag(e) + '<span class="muted small">' + esc(headcount(e)) + '</span>' + badge(e) + '</span></span></a>';
   }
 
   /* ---------- home: 4 upcoming events (★ featured first, then by date; the soonest featured is large) and 2 recent ones ---------- */
@@ -316,14 +319,15 @@
       }).catch(fail);
     }
   }
+  // v0.40: one block per day (heading + its events). On a computer the day sits on the left and its events in two columns.
   function dayGroups(list, today, past) {
     var html = '', cur = null;
     list.forEach(function (e) {
       var k = isoDay(e.startsAt);
-      if (k !== cur) { cur = k; html += '<h3 class="cal-dayh">' + esc(dayHead(e.startsAt, today)) + '</h3>'; }
-      html += smallCard(e, past || e.endsAt <= Date.now());
+      if (k !== cur) { html += (cur ? '</div></section>' : '') + '<section class="cal-dg"><h3 class="cal-dayh">' + esc(dayHead(e.startsAt, today)) + '</h3><div class="cal-dg-cards">'; cur = k; }
+      html += smallCard(e, past || e.endsAt <= Date.now(), true);
     });
-    return html;
+    return html + (cur ? '</div></section>' : '');
   }
   function paintMonth() {
     var el = $('calMonth'); el.hidden = calView !== 'month';
@@ -387,13 +391,13 @@
       '<div class="ev-page-body"><div class="ev-type">' + T.icon(e.kind, 40) + '<p class="kicker">' + kicker(e) + (e.repeats ? ' · repeats ' + esc(e.repeats) : '') + '</p></div>' +
       '<h1>' + esc(e.title) + '</h1>' + (cx ? '<p class="notice warn"><b>This event was cancelled.</b></p>' : '') +
       '<p class="free-line">' + FREE + ' <span>This program is free of charge, like all our programs. No registration fee, no donations expected.</span></p>' +
-      '<p class="ev-when big">🗓 ' + esc(fmt(e.startsAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })) + '<br>🕒 ' +
+      '<p class="ev-when big">' + T.ui('calendar', 18) + ' ' + esc(fmt(e.startsAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })) + '<br>' + T.ui('clock', 18) + ' ' +
         esc(fmt(e.startsAt, { hour: 'numeric', minute: '2-digit' }) + ' – ' + fmt(e.endsAt, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })) + '</p>' +
-      (e.format !== 'online' ? '<p class="ev-where">📍 <b>' + esc(e.venue || 'Minneapolis Meditation Center') + '</b>' + (e.address ? '<br>' + esc(e.address) : '') +
+      (e.format !== 'online' ? '<p class="ev-where">' + T.ui('pin', 18) + ' <b>' + esc(e.venue || 'Minneapolis Meditation Center') + '</b>' + (e.address ? '<br>' + esc(e.address) : '') +
         ' · <a href="https://www.google.com/maps/search/?api=1&query=' + mapQ + '" target="_blank" rel="noopener">Map ↗</a></p>' : '') +
       (e.description ? '<div class="ev-desc-full">' + esc(e.description).replace(/\n/g, '<br>') + '</div>' : '') +
-      (e.format !== 'online' ? '<p class="ev-kids">' + (e.children ? '👧 <b>Children’s program available.</b> Children are welcome in their own program during this event.'
-        : '👪 No separate children’s program at this event. Parents, please keep children with you.') + '</p>' : '') +
+      (e.format !== 'online' ? '<p class="ev-kids">' + (e.children ? T.ui('kids', 18) + ' <b>Children’s program available.</b> Children are welcome in their own program during this event.'
+        : T.ui('kids', 18) + ' No separate children’s program at this event. Parents, please keep children with you.') + '</p>' : '') +
       (e.format !== 'online' ? '<p class="small muted">Please read our <a href="/guidelines/">visitor guidelines</a>: the center is monitored by video for safety and security, and photos and video may be taken at programs (<a href="/privacy/#photos">privacy notice</a>).</p>' : '') +
       '<p class="muted small">' + esc(headcount(e)) + (e.checkedIn ? ' · ' + (e.checkedIn + (e.checkedInGuests || 0)) + ' checked in' : '') + '</p>' +
       '<div class="fav-row">' + favButtons(e) + '</div></div></article>';
@@ -418,14 +422,14 @@
       html += '<section class="card" aria-labelledby="ckH"><h2 id="ckH">Check in</h2>';
       if (e.myCheckin) html += '<p class="notice ok">✓ You checked in at ' + esc(fmt(e.myCheckin, { hour: 'numeric', minute: '2-digit' })) + '. Thank you for coming!</p>' +
         // v0.39: the online link stays after checking in (to rejoin or switch devices), until the end of the event day
-        (e.format !== 'in_person' && e.onlineUrl && open ? '<a class="btn btn-soft" id="ckRejoin" href="' + esc(e.onlineUrl) + '" target="_blank" rel="noopener">💻 Join the online session</a><p class="small muted" style="margin-top:6px">Use it again any time today to rejoin or switch devices.</p>' : '');
+        (e.format !== 'in_person' && e.onlineUrl && open ? '<a class="btn btn-soft" id="ckRejoin" href="' + esc(e.onlineUrl) + '" target="_blank" rel="noopener">' + T.ui('monitor', 16) + ' Join the online session</a><p class="small muted" style="margin-top:6px">Use it again any time today to rejoin or switch devices.</p>' : '');
       else if (!open) html += '<p class="small muted">' + (Date.now() < e.startsAt ? 'Check-in opens 1 hour before the start, ' + esc(fmt(e.startsAt - 3600000, { weekday: 'short', hour: 'numeric', minute: '2-digit' })) + '.' : 'Check-in for this event has closed.') + '</p>';
       else if (!S.valid()) html += '<p class="small">Sign in to check in.</p><button class="btn btn-primary" id="ckSign" type="button">Sign in</button>';
       else {
         // v0.38: no code needed: one tap checks you in, from 1 hour before the start until the end of the day
         if (e.format !== 'online') html += '<p class="small">' + (e.format === 'hybrid' ? 'At the center?' : 'At the center? Tap to check in.') + '</p>' +
           '<button class="btn btn-primary" id="ckGo" type="button">\u2713 I\u2019m here, check me in</button>';
-        if (e.format !== 'in_person') html += '<p class="small" style="margin-top:12px">Joining online?</p><button class="btn btn-soft" id="ckOnline" type="button">💻 Join online &amp; check in</button>';
+        if (e.format !== 'in_person') html += '<p class="small" style="margin-top:12px">Joining online?</p><button class="btn btn-soft" id="ckOnline" type="button">' + T.ui('monitor', 16) + ' Join online &amp; check in</button>';
         html += '<p class="small muted" id="ckGuestsNote">Checking in ' + (guests ? 'with ' + guests + (guests === 1 ? ' guest' : ' guests') + ' (change above)' : 'just yourself') + '.</p><p class="error" id="ckErr" role="alert"></p>';
       }
       html += '</section>';
@@ -650,13 +654,13 @@
     function pref() { try { return localStorage.getItem(KEY) || 'auto'; } catch (e) { return 'auto'; } }
     if (!btn) return;
     var m = root.getAttribute('data-layout') || 'mobile';
-    btn.firstElementChild.textContent = m === 'desktop' ? '🖥️' : '📱';
+    btn.innerHTML = T.ui(m === 'desktop' ? 'desktop' : 'phone', 18);
     btn.title = 'Layout: ' + (pref() === 'auto' ? 'Auto (' + (m === 'desktop' ? 'computer' : 'phone') + ')' : m === 'desktop' ? 'Computer' : 'Phone');
     btn.onclick = function () {
       var p = pref(), opt = function (v, label, hint) {
         return '<button type="button" class="btn btn-block ' + (p === v ? 'btn-primary' : 'btn-ghost') + '" data-view="' + v + '" style="margin-top:8px">' + label + (hint ? ' <span class="small" style="font-weight:400">' + hint + '</span>' : '') + '</button>'; };
       sheet('<h2 class="sheet-title">Layout</h2><p class="small muted">Choose how this site looks on this device.</p>' +
-        opt('auto', 'Auto', '(recommended)') + opt('mobile', '📱 Phone') + opt('desktop', '🖥️ Computer') +
+        opt('auto', 'Auto', '(recommended)') + opt('mobile', T.ui('phone', 16) + ' Phone') + opt('desktop', T.ui('desktop', 16) + ' Computer') +
         '<div class="actions"><button class="btn btn-ghost" data-close type="button">Close</button></div>');
       $('sheetBody').querySelectorAll('[data-view]').forEach(function (b) {
         b.onclick = function () { var u = new URL(location.href); u.searchParams.set('view', b.dataset.view); location.replace(u.toString()); };
@@ -674,7 +678,7 @@
   function slideshow(el, photos) {
     var album = el.dataset.album, i = 0, timer = null, calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!photos.length) {
-      el.innerHTML = album ? '<a class="card learn" href="' + esc(album) + '" target="_blank" rel="noopener"><b>📷 Photos from the center</b><span>See our photo album ↗</span></a>' : '';
+      el.innerHTML = album ? '<a class="card learn" href="' + esc(album) + '" target="_blank" rel="noopener"><b>' + T.ui('camera', 18) + ' Photos from the center</b><span>See our photo album ↗</span></a>' : '';
       return;
     }
     el.innerHTML = '<div class="ss-frame" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Photos from the center">' + photos.map(function (p, k) {

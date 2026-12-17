@@ -293,6 +293,7 @@ fs.copyFileSync(path.join(SITE_SRC, 'js/types.js'), path.join(OUT_ADMIN, 'js/typ
 fs.copyFileSync(path.join(OUT, 'js/newsletter.js'), path.join(OUT_ADMIN, 'js/newsletter.js'));   // newsletter preview (with the center's contact details filled in)
 fs.copyFileSync(path.join(OUT, 'js/testas.js'), path.join(OUT_ADMIN, 'js/testas.js'));   // "Test as" bar (local and test only)
 copyDir(path.join(SITE_SRC, 'img'), path.join(OUT_ADMIN, 'img'));
+copyDir(path.join(SITE_SRC, 'fonts'), path.join(OUT_ADMIN, 'fonts'));   // v0.40: Inter and Fraunces (the shared site.css loads them)
 for (const f of ['index.html']) { const p = path.join(OUT_ADMIN, f); fs.writeFileSync(p, render(fs.readFileSync(p, 'utf8'))); }
 write(OUT_ADMIN, 'js/admin.js', applyEnv(fs.readFileSync(path.join(OUT_ADMIN, 'js/admin.js'), 'utf8')));
 write(OUT_ADMIN, 'whats-new.html', `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>What’s new · Admin</title><link rel="stylesheet" href="/css/site.css?v=${cacheKey}"><link rel="stylesheet" href="/css/admin.css?v=${cacheKey}"></head>

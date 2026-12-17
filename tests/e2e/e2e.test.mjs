@@ -65,7 +65,7 @@ test('[site] home page shows upcoming events on a phone', async () => {
   const text = await p.textContent('body');
   assert.match(text, /Weekly Meditation Workshop|Satsang|Introduction to Meditation/);
   assert.match(text, /v0\.\d+/, 'footer shows the version');
-  assert.match(text, /All our programs are free/); assert.ok(await p.$('#upcoming .type-ico'), 'events show their type icon');
+  assert.match(text, /Always free\. Everyone welcome\./); assert.ok(await p.$('#upcoming .type-ico'), 'events show their type icon');
   await shot(p, 'site-home-phone'); assert.deepEqual(errors, []); await ctx.close();
 });
 
@@ -1098,4 +1098,42 @@ test('[checkin] v0.39: after checking in online, the join link stays to rejoin o
     await p.reload({ waitUntil: 'networkidle' }); await p.waitForSelector('#ckRejoin', { timeout: 15000 });
     assert.deepEqual(errors.filter((x) => !/zoom\.example/.test(x)), []);
   } catch (e) { await shot(p, 'FAILED-v039-rejoin').catch(() => {}); throw e; } finally { await ctx.close(); }
+});
+
+test('[site] v0.40: Dawn look: hall photo hero, own fonts, one accent colour, date-led cards, calendar in two columns, About sections', async () => {
+  for (const [dev, name] of [[PHONE, 'phone'], [DESKTOP, 'desktop']]) {
+    const { p, ctx, errors } = await page(dev);
+    try {
+      await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#upcoming .ev-lead', { timeout: 15000 });
+      assert.match(await p.textContent('.hero'), /Always free\. Everyone welcome\./);
+      assert.equal(await p.getAttribute('.hero-cta a:nth-child(1)', 'href'), '/calendar/');
+      assert.equal(await p.getAttribute('.hero-cta a:nth-child(2)', 'href'), '/about/#first-visit');
+      assert.match(await p.getAttribute('.hero-img img', 'currentSrc') || await p.$eval('.hero-img img', (i) => i.currentSrc), /hall-\d+\.webp/);
+      assert.equal(await p.$('.free-banner'), null, 'no FREE banner');
+      assert.equal(await p.$('#upcoming .tag.free'), null, 'no FREE tag on each card');
+      assert.ok(await p.evaluate(async () => { await document.fonts.ready; return document.fonts.check('600 20px Fraunces') && document.fonts.check('16px Inter'); }), 'Fraunces and Inter load from /fonts/');
+      const bg = await p.$eval('.hero .btn-primary', (b) => getComputedStyle(b).backgroundColor);
+      assert.equal(bg, 'rgb(227, 155, 45)', 'saffron accent button');
+      const firstCard = await p.$eval('#upcoming .ev-body', (b) => [...b.children].map((c) => c.className));
+      assert.equal(firstCard[0], 'ev-lead', 'cards lead with the date and time');
+      const tiny = await p.$$eval('.kicker, .tag, .ev-meta-line, .eyebrow', (l) => l.filter((x) => x.offsetParent && parseFloat(getComputedStyle(x).fontSize) < 13).length);
+      assert.equal(tiny, 0, 'labels are 13 px or larger');
+      assert.equal(await p.$$eval('#upcoming', (l) => /[📍💻🗓🕒]/u.test(l[0].textContent)), false, 'line icons, not emoji');
+      await shot(p, 'v040-home-' + name);
+      await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForSelector('.cal-dg .ev-card', { timeout: 15000 });
+      if (name === 'desktop') {
+        const cols = await p.$eval('.cal-dg-cards', (g) => getComputedStyle(g).gridTemplateColumns.split(' ').length);
+        assert.equal(cols, 2, 'two columns of events on a computer');
+      }
+      await shot(p, 'v040-calendar-' + name);
+      await p.goto(SITE + '/about/', { waitUntil: 'networkidle' });
+      const jumps = await p.$$eval('.jump a', (l) => l.map((a) => a.getAttribute('href')));
+      assert.deepEqual(jumps, ['#master', '#center', '#directions', '#first-visit']);
+      for (const id of jumps) assert.ok(await p.$(id), id);
+      assert.match(await p.textContent('#first-visit'), /municipal ramp across the street/);
+      await p.goto(SITE + '/about/#first-visit', { waitUntil: 'networkidle' });
+      await shot(p, 'v040-about-' + name);
+      assert.deepEqual(errors, []);
+    } catch (e) { await shot(p, 'FAILED-v040-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
+  }
 });

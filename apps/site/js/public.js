@@ -1,6 +1,6 @@
 /* sosmn.org/public/calendar/ and /public/event/ — public programs only, for sharing outside sosmn.org (v0.28).
  * A thin header with no menu, no sign-in, no counts or favorites. People RSVP and check in with an email
- * (check-in needs the code shown at the venue). Links stay inside /public/. v0.35: these are the pages search engines list
+ * (v0.38: no code needed to check in). Links stay inside /public/. v0.35: these are the pages search engines list
  * (visitors without a pass are sent here from /calendar/ and /event/: see deploy/site/index.js).
  */
 (function () {
@@ -33,8 +33,9 @@
           var d = fmt(e.startsAt, { weekday: 'long', month: 'long', day: 'numeric' }), head = d !== last ? '<h2 class="pub-day">' + esc(d) + '</h2>' : '';
           last = d;
           return head + '<a class="card pub-ev" href="/public/event/?id=' + encodeURIComponent(e.id) + '">' + T.thumb(e, flyer(e, true), 52) +
-            '<span class="pub-ev-body"><span class="kicker">' + esc(T.label(e.kind)) + ' · ' + esc(where(e)) + (e.status === 'cancelled' ? '' : ' ' + FREE) + '</span>' +
-            '<b class="ev-title">' + esc(e.title) + '</b><span class="ev-when">' + esc(when(e)) + '</span>' +
+            // v0.40: day and time first, then the title, then what kind of event and where (one "free" line sits above the list)
+            '<span class="pub-ev-body"><span class="ev-lead">' + esc(when(e)) + '</span><b class="ev-title">' + esc(e.title) + '</b>' +
+            '<span class="ev-meta-line">' + T.ui(e.format === 'online' ? 'monitor' : 'pin', 14) + ' ' + esc(T.label(e.kind)) + ' · ' + esc(where(e)) + '</span>' +
             (e.status === 'cancelled' ? '<span class="tag cx">Cancelled</span>' : '<span class="pub-more">Details and RSVP ›</span>') + '</span></a>';
         }).join('') : '<div class="card empty"><p>No programs are scheduled right now. Please check back soon.</p></div>');
     }).catch(fail);
@@ -57,13 +58,13 @@
         '<div class="ev-page-body"><div class="ev-type">' + T.icon(e.kind, 40) + '<p class="kicker">' + esc(T.label(e.kind)) + ' · ' + esc(where(e)) + (e.repeats ? ' · repeats ' + esc(e.repeats) : '') + '</p></div>' +
         '<h1>' + esc(e.title) + '</h1>' + (cx ? '<p class="notice warn"><b>This program was cancelled.</b></p>' : '') +
         '<p class="free-line">' + FREE + ' <span>This program is free of charge, like all our programs. No registration fee, no donations expected.</span></p>' +
-        '<p class="ev-when big">🗓 ' + esc(fmt(e.startsAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })) + '<br>🕒 ' +
+        '<p class="ev-when big">' + T.ui('calendar', 18) + ' ' + esc(fmt(e.startsAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })) + '<br>' + T.ui('clock', 18) + ' ' +
           esc(fmt(e.startsAt, { hour: 'numeric', minute: '2-digit' }) + ' – ' + fmt(e.endsAt, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })) + '</p>' +
-        (e.format !== 'online' ? '<p class="ev-where">📍 <b>' + esc(e.venue || 'Minneapolis Meditation Center') + '</b>' + (e.address ? '<br>' + esc(e.address) : '') +
+        (e.format !== 'online' ? '<p class="ev-where">' + T.ui('pin', 18) + ' <b>' + esc(e.venue || 'Minneapolis Meditation Center') + '</b>' + (e.address ? '<br>' + esc(e.address) : '') +
           ' · <a href="https://www.google.com/maps/search/?api=1&query=' + mapQ + '" target="_blank" rel="noopener">Map ↗</a></p>' : '') +
         (e.description ? '<div class="ev-desc-full">' + esc(e.description).replace(/\n/g, '<br>') + '</div>' : '') +
-        (e.format !== 'online' ? '<p class="ev-kids">' + (e.children ? '👧 <b>Children’s program available.</b> Children are welcome in their own program during this event.'
-          : '👪 No separate children’s program at this event. Parents, please keep children with you.') + '</p>' +
+        (e.format !== 'online' ? '<p class="ev-kids">' + (e.children ? T.ui('kids', 18) + ' <b>Children’s program available.</b> Children are welcome in their own program during this event.'
+          : T.ui('kids', 18) + ' No separate children’s program at this event. Parents, please keep children with you.') + '</p>' +
           '<p class="small muted">The center is monitored by video for safety and security, and photos and video may be taken at programs (<a href="/privacy/#photos" target="_blank" rel="noopener">privacy notice</a>).</p>' : '') +
         '</div></article>';
       // RSVP
@@ -79,7 +80,7 @@
         '<label class="check small"><input type="checkbox" id="pNoMsg"> Please don’t send me any messages from the center</label>' +
         '<input class="pub-hp" id="pWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">' +
         '<p class="error" id="pErr"></p><p class="small muted" id="pNote">To change your answer later, come back to this page and choose again with the same email.</p>' +
-        '<p class="small muted">🔒 We use your details only for center programs. They are kept confidential by the center’s volunteers and never shared. <a href="/privacy/" target="_blank" rel="noopener">Privacy notice</a></p></form></section>';
+        '<p class="small muted">' + T.ui('lock', 14) + ' We use your details only for center programs. They are kept confidential by the center’s volunteers and never shared. <a href="/privacy/" target="_blank" rel="noopener">Privacy notice</a></p></form></section>';
       // Check-in
       if (!cx && !(past && t > ck.closesAt)) html += '<section class="card" aria-labelledby="ckH"><h2 id="ckH">Check in</h2>' +
         (open ? '<form id="pCk" novalidate><p class="small">' + (e.format === 'online' ? 'Joining online? Enter your name and email to check in and get the link.' : e.format === 'hybrid' ? 'Enter your name and email to check in, at the center or online.' : 'At the center? Enter your name and email to check in.') + '</p>' + who.replace(/pName/g, 'cName').replace(/pEmail/g, 'cEmail') +
