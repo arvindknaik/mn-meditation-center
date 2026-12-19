@@ -1,6 +1,6 @@
 /* Meditation Copilot service worker
  * Release checklist: bump CACHE_VERSION here AND the ?v= number on the css/js links in index.html. */
-const CACHE_VERSION = 'v27';
+const CACHE_VERSION = 'v28';
 const CACHE = 'meditation-copilot-' + CACHE_VERSION;
 const ASSETS = [
   './',
@@ -92,6 +92,10 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+
+  // v0.42: audio (the meditation instructions) goes straight to the network, so phones get the partial (range) replies
+  // they need to play it; the browser keeps its own copy. Offline, the player falls back to the device's voice.
+  if (/\.mp3$/.test(url.pathname)) return;
 
   // Everything else (icons, manifest): cache first.
   event.respondWith(

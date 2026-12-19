@@ -55,8 +55,8 @@
 
 <link rel="preload" href="../fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/styles.css?v=27">
-<link rel="stylesheet" href="css/desktop.css?v=27">
+<link rel="stylesheet" href="css/styles.css?v=28">
+<link rel="stylesheet" href="css/desktop.css?v=28">
 </head>
 <body>
 <!-- Shared gradient for progress rings -->
@@ -71,14 +71,12 @@
 
 <div class="wrap">
   <header class="top">
-    <div class="brand"><span class="brand-text"><span class="brand-name">Meditation Copilot</span><span class="brand-sub"><span class="proto-pill" title="Prototype only. Not an approved Science of Spirituality app.">Prototype</span><span class="top-date" id="topDate"></span></span></span></div>
+    <div class="brand"><span class="brand-text"><span class="brand-name">Meditation Copilot</span><span class="brand-sub"><span class="proto-pill" title="Prototype only. Not an approved Science of Spirituality app.">Prototype</span><span class="top-date" id="topDate"></span><span class="top-live" id="topLive" aria-live="polite"></span></span></span></div>
     <div class="top-right">
     <div class="top-actions">
       <a class="points-pill" id="pointsPill" href="#insights?rewards" aria-label="Reward points"><span aria-hidden="true">🏆</span> <b id="pointsVal">0</b><span class="pp-lvl" id="pointsLvl"></span></a>
-      <button class="icon-btn view-btn" id="viewBtn" type="button" aria-label="Switch layout"></button>
-      <button class="account-btn" id="accountBtn" aria-label="Account, data and settings"><svg class="ui-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg> Account</button>
+      <button class="account-btn" id="accountBtn" aria-label="Account, data and settings"><span class="acct-ic" aria-hidden="true"></span></button>
     </div>
-    <div class="top-live" id="topLive" aria-live="polite"></div>
     </div>
   </header>
 
@@ -139,9 +137,7 @@
             <button class="chip" data-p="45">45</button>
             <button class="chip" data-p="60">60</button>
             <button class="chip" data-p="90">90</button>
-            <button class="chip" data-p="120">120</button>
-            <button class="chip" data-p="0">Open ∞</button>
-            <label class="chip chip-input" for="customMin" title="Or set your own minutes"><input type="number" id="customMin" inputmode="numeric" min="1" max="600" placeholder="Set" aria-label="Or set minutes"><span>min</span></label>
+            <label class="chip chip-input" for="customMin" title="Or set your own minutes"><input type="number" id="customMin" inputmode="numeric" min="1" max="999" placeholder="Set" aria-label="Or set minutes"><span>min</span></label>
           </div>
           <p class="small muted" id="presetHint" style="margin:10px 2px 0"></p>
 
@@ -152,7 +148,7 @@
           </div>
           <!-- v0.39: meditation instructions before the timer: off, read aloud, or as slides -->
           <div class="instr-row">
-            <div class="instr-label"><b>Meditation instructions</b><small>by Sant Rajinder Singh Ji Maharaj</small></div>
+            <div class="instr-label"><b>Meditation instructions</b><small>Adapted from Sant Rajinder Singh Ji Maharaj</small></div>
             <div class="seg" id="instrSeg" role="group" aria-label="Instructions before the timer">
               <button type="button" data-instr="off">Off</button><button type="button" data-instr="audio">🔊 Audio</button><button type="button" data-instr="slides">🖼 Slides</button>
             </div>
@@ -728,34 +724,34 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/config.js?v=27"></script>
+<script src="js/config.js?v=28"></script>
 <script src="/js/testas.js" defer></script>
-<script src="js/quotes.js?v=27"></script>
-<script src="js/core.js?v=27"></script>
-<script src="js/diag.js?v=27"></script>
-<script src="js/challenge.js?v=27"></script>
-<script src="js/rewards.js?v=27"></script>
-<script src="js/roadmap.js?v=27"></script>
-<script src="js/sessions-ui.js?v=27"></script>
-<script src="js/timer.js?v=27"></script>
-<script src="js/instructions.js?v=27"></script>
-<script src="js/insights.js?v=27"></script>
-<script src="js/home.js?v=27"></script>
-<script src="js/knowledge.js?v=27"></script>
-<script src="js/learn.js?v=27"></script>
-<script src="js/quiz.js?v=27"></script>
-<script src="js/calendar.js?v=27"></script>
-<script src="js/vendor/qrcode.js?v=27"></script>
-<script src="js/events.js?v=27"></script>
-<script src="js/library.js?v=27"></script>
-<script src="js/share.js?v=27"></script>
-<script src="js/social.js?v=27"></script>
-<script src="js/goals.js?v=27"></script>
-<script src="js/sync.js?v=27"></script>
-<script src="js/account.js?v=27"></script>
-<script src="js/profile.js?v=27"></script>
-<script src="js/start.js?v=27"></script>
-<script src="js/app.js?v=27"></script>
-<script src="js/layout.js?v=27" defer></script>
+<script src="js/quotes.js?v=28"></script>
+<script src="js/core.js?v=28"></script>
+<script src="js/diag.js?v=28"></script>
+<script src="js/challenge.js?v=28"></script>
+<script src="js/rewards.js?v=28"></script>
+<script src="js/roadmap.js?v=28"></script>
+<script src="js/sessions-ui.js?v=28"></script>
+<script src="js/timer.js?v=28"></script>
+<script src="js/instructions.js?v=28"></script>
+<script src="js/insights.js?v=28"></script>
+<script src="js/home.js?v=28"></script>
+<script src="js/knowledge.js?v=28"></script>
+<script src="js/learn.js?v=28"></script>
+<script src="js/quiz.js?v=28"></script>
+<script src="js/calendar.js?v=28"></script>
+<script src="js/vendor/qrcode.js?v=28"></script>
+<script src="js/events.js?v=28"></script>
+<script src="js/library.js?v=28"></script>
+<script src="js/share.js?v=28"></script>
+<script src="js/social.js?v=28"></script>
+<script src="js/goals.js?v=28"></script>
+<script src="js/sync.js?v=28"></script>
+<script src="js/account.js?v=28"></script>
+<script src="js/profile.js?v=28"></script>
+<script src="js/start.js?v=28"></script>
+<script src="js/app.js?v=28"></script>
+<script src="js/layout.js?v=28" defer></script>
 </body>
 </html>

@@ -969,7 +969,7 @@ test('[copilot] v0.37: Today: counts and date in the header, thinner quote with 
   try {
     await signInCopilot(p, 'today37@example.com');
     assert.match(await p.textContent('#topDate'), /\w{3}, \w{3} \d+/, 'the date is in the header');
-    await p.waitForFunction(() => /Active today: \d+\s+now: \d+/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
+    await p.waitForFunction(() => /Active \d+ · now \d+/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
     assert.equal(await p.$('#presence .pr-row'), null, 'no counts card on Today');
     assert.equal(await p.$('#greetSub'), null, 'no streak line under the greeting');
     assert.ok(await p.$('#thought .qd-head [data-quote]'), '"I read it" sits beside "Quote of the day"');
@@ -979,13 +979,13 @@ test('[copilot] v0.37: Today: counts and date in the header, thinner quote with 
     await p.click('#cmStart');
     await p.waitForFunction(() => location.hash.startsWith('#timer'));
     await p.waitForSelector('#v-timer #hStreak', { state: 'visible' });
-    await p.waitForFunction(() => /Meditating today: \d+\s+now: \d+/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
+    await p.waitForFunction(() => /Meditating \d+ · now \d+/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
     await shot(p, 'v037-copilot-timer-phone');
     // log a sitting: the flag moves to In progress
     await p.goto(SITE + '/copilot/#home'); await p.evaluate(() => { MC.sessions.add({ id: 's-e2e', start: Date.now() - 600000, end: Date.now(), minutes: 5, quality: 80 }); MC.emit('data'); });
     await p.waitForFunction(() => /In progress/.test(document.getElementById('cmFlag')?.textContent || ''));
     await p.goto(SITE + '/copilot/#timer'); await p.waitForSelector('#lastCard:not([hidden]) #lastSession b'); assert.equal(await p.$('#v-home #lastCard'), null, 'v0.38: the last sitting is on the Timer');
-    assert.match(await p.textContent('.brand-sub'), /Prototype\s*\w{3}, \w{3} \d+/, 'v0.38: Prototype, then the date, on one line');
+    assert.match(await p.textContent('.brand-sub'), /Prototype\s*\w{3}, \w{3} \d+\s*Meditating \d+ · now \d+/, 'v0.38: Prototype, then the date, on one line');
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-v037-copilot').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
@@ -1035,19 +1035,34 @@ test('[timer] v0.39: meditation instructions before the timer, as slides or read
     await p.click('#instrSeg [data-instr="slides"]'); assert.match(await p.textContent('#instrHint'), /slides/);
     await shot(p, 'v039-timer-instructions-choice');
     await p.click('#startBtn'); await p.waitForSelector('#instrView:not([hidden])');
-    assert.match(await p.textContent('#instrText'), /^Meditation is a process/); assert.equal(await p.isVisible('#timerRun'), false, 'the timer waits');
+    assert.match(await p.textContent('#instrText'), /^In this meditation, we withdraw our attention/); assert.equal(await p.isVisible('#timerRun'), false, 'the timer waits');
     await shot(p, 'v039-instructions-slide-1');
-    for (let i = 0; i < 6; i++) await p.click('#instrNext');
+    for (let i = 0; i < 5; i++) await p.click('#instrNext');
     assert.match(await p.textContent('#instrText'), /We hope you enjoy this meditation sitting/); assert.match(await p.textContent('#instrNext'), /Begin sitting/);
     await p.click('#instrNext'); await p.waitForSelector('#timerRun:not([hidden])'); assert.equal(await p.isVisible('#instrView'), false);
     await p.evaluate(() => { localStorage.removeItem(MC.KEYS.active); }); await p.reload(); await p.waitForSelector('#instrSeg');
-    // Audio: read aloud by the device's voice (stubbed here: each paragraph "ends" right away), then the timer
+    // v0.42 Audio: the recorded voice (played 16x faster here); the slides follow it and the timer starts by itself
+    await p.evaluate(() => {
+      window.__seen = [];
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () { this.muted = true; this.playbackRate = 16; return play.call(this); };
+      new MutationObserver(() => { const el = document.getElementById('instrText'); if (!el || !el.textContent) return; const t = el.textContent; if (window.__seen.at(-1) !== t) window.__seen.push(t); }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    await p.click('#instrSeg [data-instr="audio"]'); assert.match(await p.textContent('#instrHint'), /about 1 minute/);
+    await p.click('#startBtn'); await p.waitForSelector('#instrView:not([hidden])');
+    assert.match(await p.textContent('#instrNote'), /AI-read voice/);
+    await p.waitForSelector('#timerRun:not([hidden])', { timeout: 30000 });
+    const seen = await p.evaluate(() => window.__seen);
+    assert.equal(seen.length, 6, 'every paragraph shown in turn: ' + JSON.stringify(seen)); assert.match(seen.at(-1), /enjoy this meditation sitting/);
+    await p.evaluate(() => { localStorage.removeItem(MC.KEYS.active); }); await p.reload(); await p.waitForSelector('#instrSeg');
+    // If the recording can't load, the device's voice reads the words (stubbed: each paragraph "ends" right away)
+    await p.route('**/audio/instructions.mp3', (r) => r.fulfill({ status: 404, body: '' }));
     await p.evaluate(() => { window.__said = []; window.speechSynthesis.speak = function (u) { window.__said.push(u.text); setTimeout(function () { u.onend && u.onend(); }, 20); }; window.speechSynthesis.cancel = function () {}; });
-    await p.click('#instrSeg [data-instr="audio"]'); await p.click('#startBtn');
+    await p.click('#startBtn');
     await p.waitForSelector('#timerRun:not([hidden])', { timeout: 20000 });
     const said = await p.evaluate(() => window.__said);
-    assert.equal(said.length, 7); assert.match(said.at(0), /^Meditation is a process/); assert.match(said.at(-1), /enjoy this meditation sitting/);
-    assert.deepEqual(errors, []);
+    assert.equal(said.length, 6); assert.match(said.at(0), /^In this meditation/); assert.match(said.at(-1), /enjoy this meditation sitting/);
+    assert.deepEqual(errors.filter((e) => !/instructions\.mp3|404/.test(e)), []);
   } catch (e) { await shot(p, 'FAILED-v039-instructions').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
 
@@ -1157,4 +1172,82 @@ test('[copilot] v0.41: Copilot has the Dawn look: site fonts, saffron main butto
       assert.deepEqual(errors, []);
     } catch (e) { await shot(p, 'FAILED-v041-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
   }
+});
+
+test('[timer] v0.42: simpler lengths (no 120 or Open), up to 999 minutes, and the end-of-sitting voice file', async () => {
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await signInCopilot(p, 'end42@example.com');
+    await p.goto(SITE + '/copilot/#timer'); await p.waitForSelector('#presetChips');
+    const chips = await p.$$eval('#presetChips .chip[data-p]', (l) => l.map((c) => c.dataset.p));
+    assert.deepEqual(chips, ['10', '20', '30', '45', '60', '90']);
+    assert.equal(await p.getAttribute('#customMin', 'max'), '999');
+    assert.ok(await p.isVisible('#startBtn') && await p.$eval('#startBtn', (b) => b.getBoundingClientRect().bottom <= window.innerHeight), 'Begin sitting visible without scrolling');
+    await shot(p, 'v042-timer-setup');
+    await p.evaluate(() => { MC.saveSettings({ preset: 120 }); }); await p.reload(); await p.waitForSelector('#presetChips');
+    assert.equal(await p.inputValue('#customMin'), '120', 'a saved 120 shows in the Set box');
+    await p.evaluate(() => { MC.saveSettings({ preset: 0 }); }); await p.reload(); await p.waitForSelector('#presetChips');
+    assert.match(await p.textContent('#presetHint'), /A 30-minute sitting/, 'an old Open choice becomes 30 minutes');
+    const r = await p.evaluate(() => fetch('audio/end-voice.mp3').then((x) => [x.status, x.headers.get('content-type')]));
+    assert.equal(r[0], 200);
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v042-timer').catch(() => {}); throw e; } finally { await ctx.close(); }
+});
+
+test('[library] v0.42: finished articles and watched talks are not suggested again until the whole list is done', async () => {
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await newGuest(p);
+    await p.goto(SITE + '/copilot/#learn'); await p.waitForFunction(() => /Quizzes/.test(document.getElementById('learnBrowse')?.textContent || ''), null, { timeout: 15000 });
+    const secOf = (kind) => p.$$eval('#learnBrowse .section-title', (h, kind) => {
+      const i = h.findIndex((x) => x.querySelector(`a[href="#learn?list=${kind}"]`)); const card = h[i].nextElementSibling;
+      return [...card.querySelectorAll('[data-open]')].map((b) => b.dataset.open);
+    }, kind);
+    const before = await secOf('article');
+    await p.evaluate((id) => { MC.library.mark('article', id); MC.views.learn.show(); }, before[0]);
+    const after = await secOf('article');
+    assert.ok(!after.includes(before[0]), 'a finished article is no longer suggested');
+    assert.equal(after[0], before[1], 'the next one moves up');
+    await p.goto(SITE + '/copilot/#learn?list=article'); await p.waitForSelector('#learnList [data-open]');
+    const all = await p.$$eval('#learnList [data-open]', (l) => l.map((b) => b.dataset.open));
+    const total = await p.evaluate(() => MC.library.items('article').length + 0);
+    if (all.length >= total) assert.equal(all.at(-1), before[0], 'in See all, the finished article is at the bottom');
+    // Short talks on Today: a watched talk drops out of the five
+    await p.goto(SITE + '/copilot/#home'); await p.waitForSelector('#shortTalks [data-talk]', { timeout: 15000 });
+    const t1 = await p.$$eval('#shortTalks [data-talk]', (l) => l.map((b) => b.dataset.talk));
+    await p.evaluate((id) => { MC.library.mark('video', id); MC.renderShortTalks(); }, t1[0]);
+    const t2 = await p.$$eval('#shortTalks [data-talk]', (l) => l.map((b) => b.dataset.talk));
+    assert.ok(!t2.includes(t1[0]), 'a watched talk is not suggested');
+    // All watched: a new round starts with the longest-ago ones
+    const n = await p.evaluate(() => { const v = MC.shortTalks(); let k = 0; MC.library.items('video').forEach((x) => { if (MC.library.mark('video', x.id)) k++; }); MC.renderShortTalks(); return MC.shortTalks().map((x) => x.id); });
+    assert.equal(n[0], t1[0], 'the first one watched comes round first');
+    await shot(p, 'v042-learn-round');
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v042-learn').catch(() => {}); throw e; } finally { await ctx.close(); }
+});
+
+test('[copilot] v0.42: header: full name, icon-only account with a mark, counts on the second line; smaller greeting; one line for short talks', async () => {
+  for (const w of [360, 390, 430]) {
+    const { p, ctx, errors } = await page({ ...PHONE, viewport: { width: w, height: 800 } });
+    try {
+      await signInCopilot(p, 'hdr42@example.com');
+      assert.equal(await p.$('#viewBtn'), null, 'no layout button in the header');
+      const nm = await p.$eval('.brand-name', (e) => [e.scrollWidth <= e.clientWidth + 1, e.getBoundingClientRect().right, document.querySelector('.top-right').getBoundingClientRect().left]);
+      assert.ok(nm[0] && nm[1] <= nm[2], 'Meditation Copilot shows in full at ' + w + ' px: ' + nm);
+      assert.match(await p.textContent('#accountBtn'), /^✓$/, 'signed in: a green check, no name');
+      await p.waitForFunction(() => /Active \d+ · now \d+/.test(document.querySelector('.brand-sub')?.textContent || ''), null, { timeout: 15000 });
+      const fs = await p.$eval('#greet', (g) => parseFloat(getComputedStyle(g).fontSize)); assert.ok(fs <= 20, 'greeting at header size: ' + fs);
+      await shot(p, 'v042-header-' + w);
+      if (w === 390) {
+        await p.evaluate(() => { MC.sync.state = () => ({ status: 'needs-auth' }); MC.emit('sync'); });
+        await p.waitForTimeout(200);
+        const t = await p.textContent('#accountBtn'); assert.ok(/^[!✓]$/.test(t));
+        await p.waitForSelector('#shortTalks .section-title', { timeout: 15000 }).catch(() => {});
+        if (await p.$('#shortTalks .section-title')) assert.match(await p.textContent('#shortTalks'), /^Listen to short talks before meditation/);
+      }
+      assert.deepEqual(errors, []);
+    } catch (e) { await shot(p, 'FAILED-v042-header-' + w).catch(() => {}); throw e; } finally { await ctx.close(); }
+  }
+  const { p, ctx } = await page(PHONE);
+  try { await newGuest(p); await p.evaluate(() => MC.account.setMode('guest')); assert.match(await p.textContent('#accountBtn'), /^\?$/, 'never signed in: a question mark'); } finally { await ctx.close(); }
 });

@@ -11,19 +11,19 @@
   /* ---------- Setup screen ---------- */
   function selectedPreset() {
     var custom = Number($('customMin').value);
-    if (custom > 0) return Math.min(600, Math.round(custom));
-    return Number(MC.settings.preset) || 0;
+    if (custom > 0) return Math.min(999, Math.round(custom));
+    return Number(MC.settings.preset) || 30;   // v0.42: no "Open" chip any more; an old open choice becomes 30 minutes
   }
   function syncSetup() {
-    var p = MC.settings.preset, custom = $('customMin').value;
+    var p = Number(MC.settings.preset) || 30, custom = $('customMin').value;
+    // v0.42: a saved length that has no chip (e.g. 120) shows in the "Set" box
+    if (!custom && document.activeElement !== $('customMin') && !document.querySelector('#presetChips .chip[data-p="' + p + '"]')) { $('customMin').value = p; custom = String(p); }
     document.querySelectorAll('#presetChips .chip[data-p]').forEach(function (c) { c.classList.toggle('on', !custom && Number(c.dataset.p) === Number(p)); });
     $('customMin').parentNode.classList.toggle('on', !!custom);
     $('startBellToggle').checked = MC.settings.startBell !== false;
     $('endBellToggle').checked = MC.settings.endBell !== false;
     var sel = selectedPreset();
-    $('presetHint').textContent = sel
-      ? 'A ' + sel + '-minute sitting. When the time is complete you can keep sitting as long as you like; tap End when ready.'
-      : 'Open sitting: no set end time. Tap End when you are ready.';
+    $('presetHint').textContent = 'A ' + sel + '-minute sitting. When the time is complete you can keep sitting as long as you like; tap End when ready.';
   }
   $('presetChips').addEventListener('click', function (e) {
     var c = e.target.closest('.chip[data-p]'); if (!c) return;   // v0.31: the "Set … min" box sits in the same row
@@ -39,6 +39,7 @@
     var target = selectedPreset();
     if ($('customMin').value) MC.saveSettings({ preset: target });
     MC.audioUnlock();                       // must happen on a tap so the bells can play later (iOS)
+    if (MC.instructions && MC.instructions.mode() === 'audio' && MC.settings.endBell !== false) MC.loadClip(END_VOICE);   // v0.42
     var go = function () { MC.audioUnlock(); prep = { until: Date.now() + SETTLE_SEC * 1000, target: target }; enterRun(); };
     // v0.39: the meditation instructions first, read aloud or as slides, when chosen (js/instructions.js)
     if (MC.instructions && MC.instructions.mode() !== 'off') MC.instructions.play(MC.instructions.mode(), go); else go();
@@ -65,6 +66,7 @@
   // End bell: keep trying until sound is available (it isn't while the screen is locked, the app is in
   // the background, or after a reload until the next tap). Give up quietly if the sitting ended long ago.
   var END_BELL_GRACE_SEC = 15 * 60, endTipShown = false;
+  var END_VOICE = 'audio/end-voice.mp3';   // "When ready, gently come out of meditation." (voice D)
   function ringEnd(overSec) {
     var wantBell = MC.settings.endBell !== false;
     if (!wantBell || overSec > END_BELL_GRACE_SEC) { active.endRung = true; save(); return; }
@@ -74,7 +76,9 @@
       return;
     }
     active.endRung = true; save();
-    try { if (navigator.vibrate) navigator.vibrate([200, 120, 200]); } catch (e) {}
+    // v0.42: after the one soft bell, the same voice as the audio instructions (for people who chose Audio)
+    if (MC.instructions && MC.instructions.mode() === 'audio') MC.playClip(END_VOICE, 3.2, 0.75);
+    try { if (navigator.vibrate) navigator.vibrate(200); } catch (e) {}   // one short buzz (none when the end bell is off)
   }
   // Any tap while the timer is open re-enables sound, so a waiting bell can ring
   document.addEventListener('pointerdown', function () { if (active || prep) MC.audioUnlock(); }, true);

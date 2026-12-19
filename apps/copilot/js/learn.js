@@ -70,12 +70,24 @@
     return s === 'done' ? '<span class="mk done" title="Done">✓</span>' : s === 'progress' ? '<span class="mk prog" title="In progress">◐</span>' : '';
   }
 
-  // Recommended order: pinned first, then the center's order, with things not yet done before finished ones
+  // Recommended order: things not yet done first (pinned, then the center's order); finished ones go to the bottom,
+  // the longest-ago first, so the list comes round as one complete reading (v0.42; pinned no longer keeps a finished item on top)
+  function doneAt(x) {
+    var L = MC.library; if (!L || !L.readAt) return 0;
+    return x.kind === 'book' ? L.readAt('book_done', x.id) : x.kind === 'article' || x.kind === 'video' ? L.readAt(x.kind, x.id) : 0;
+  }
   function recommended(list) {
     return list.slice().sort(function (a, b) {
       var da = status(a) === 'done' ? 1 : 0, db = status(b) === 'done' ? 1 : 0;
-      return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || da - db || (a.priority || 100) - (b.priority || 100) || a.title.localeCompare(b.title);
+      if (da !== db) return da - db;
+      if (da) return doneAt(a) - doneAt(b) || a.title.localeCompare(b.title);
+      return (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (a.priority || 100) - (b.priority || 100) || a.title.localeCompare(b.title);
     });
+  }
+  // What to suggest: only things not yet done. Once everything is done, the round starts again with the longest-ago ones.
+  function suggest(list, n) {
+    var r = recommended(list), fresh = r.filter(function (x) { return status(x) !== 'done'; });
+    return (fresh.length ? fresh : r).slice(0, n);
   }
 
   /* ---------- rows and cards ---------- */
@@ -114,7 +126,8 @@
       var done = list.filter(function (x) { return status(x) === 'done'; }).length;
       html += '<div class="section-title k-sec"><span>' + TYPES[k][0] + ' <small class="muted">' + (done ? done + ' of ' + list.length + ' done' : list.length) + '</small></span>' +
         '<a class="link small" href="#learn?list=' + k + '">See all ›</a></div>' +
-        '<div class="card k-list">' + list.slice(0, 5).map(rowHTML).join('') + '</div>';
+        '<div class="card k-list">' + suggest(list, 5).map(rowHTML).join('') +
+        (done === list.length ? '<p class="small muted k-round">✓ You’ve finished all of these. Starting a new round with the ones from longest ago.</p>' : '') + '</div>';
     });
     var ns = saved.all().length;
     html += '<div class="k-links"><a class="btn btn-soft btn-sm" href="#learn?list=saved">★ Saved' + (ns ? ' (' + ns + ')' : '') + '</a>' +

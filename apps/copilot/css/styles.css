@@ -266,7 +266,7 @@ input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border-radius
 .install-banner b { color: var(--text); }
 
 /* Home */
-.greet { font-family: var(--serif); font-size: 1.6rem; font-weight: 600; margin: 4px 2px 2px; }
+.greet { font-family: var(--serif); font-size: 1.2rem; font-weight: 600; margin: 4px 2px 2px; }
 .greet-sub { color: var(--muted); margin: 0 2px 16px; }
 .today-card { text-align: center; }
 .target-link { background: none; border: 0; color: var(--muted); font: inherit; font-size: .88rem; cursor: pointer; padding: 6px 10px; border-radius: 99px; }
@@ -984,8 +984,27 @@ h1, h2, h3, .greet, .q-title, .sheet-title, .section-title { letter-spacing: -.0
 header.top .brand { min-width: 0; flex: 1 1 auto; }
 .brand-text { min-width: 0; max-width: 100%; }
 .brand-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 420px) { html:not(.mc-desktop) .brand { font-size: 1rem; } }
 header.top .top-right { flex: 0 0 auto; }
-/* On phones the layout switch lives in the footer (View: Mobile · Desktop), so the header has room for the name and date */
-@media (max-width: 420px) { html:not(.mc-desktop) header.top .view-btn { display: none; } }
 .brand-sub { max-width: 100%; overflow: hidden; }
+.k-round { margin: 8px 12px 10px; }
+
+/* ---------- v0.42: header ----------
+   Line 1: "Meditation Copilot" in full, then points and the account icon. Line 2 (full width): Prototype · date · Active 7 · now 1 */
+html:not(.mc-desktop) header.top { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; row-gap: 6px; align-items: center; }
+html:not(.mc-desktop) header.top .brand, html:not(.mc-desktop) header.top .brand-text { display: contents; }
+html:not(.mc-desktop) header.top .brand-name { grid-column: 1; grid-row: 1; font-family: var(--serif); font-weight: 600; font-size: 1.2rem; white-space: nowrap; overflow: visible; max-width: none; }
+html:not(.mc-desktop) header.top .top-right { grid-column: 2; grid-row: 1; }
+html:not(.mc-desktop) header.top .brand-sub { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 10px; max-width: none; overflow: visible; }
+@media (max-width: 359px) { html:not(.mc-desktop) header.top .brand-name { font-size: 1.05rem; } }
+.brand-sub .top-live { margin-left: auto; font-size: .8125rem; font-weight: 400; color: var(--muted); }
+.brand-sub .top-live b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+html.mc-desktop .brand-sub .top-live { margin-left: 4px; }
+/* Account: an icon only, with a small mark */
+.account-btn.icon-only { width: 40px; padding: 0; justify-content: center; }
+.acct-ic { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; }
+.acct-photo { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; }
+.acct-mark { position: absolute; right: -6px; bottom: -5px; min-width: 15px; height: 15px; padding: 0 2px; border-radius: 99px; display: grid; place-items: center;
+  font: 800 10px/1 var(--sans); color: #fff; box-shadow: 0 0 0 2px var(--card); }
+.acct-mark.mk-ok { background: #2f9e5b; }
+.acct-mark.mk-expired { background: #d97a00; }
+.acct-mark.mk-never { background: #7a7f9a; }

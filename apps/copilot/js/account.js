@@ -75,10 +75,14 @@
     var label = first ? first.slice(0, 14) : acct.mode === 'google' ? 'Google' : acct.mode === 'microsoft' ? 'Microsoft' : acct.mode === 'test' ? 'Test' : 'Account';
     var icon = signedIn() ? (ICON[st] || '') : '';
     var dot = needsBackup() || (signedIn() && (st === 'needs-auth' || st === 'error'));
-    b.innerHTML = MC.ui('user', 16) + ' ' + label +
-      (icon ? ' <span class="sync-ic sync-' + st + '" aria-hidden="true">' + icon + '</span>' : '') +
-      (dot ? '<span class="dot" aria-hidden="true"></span>' : '');
-    b.setAttribute('aria-label', 'Account: ' + label + (first ? ' (' + (acct.mode === 'google' ? 'Google' : acct.mode === 'microsoft' ? 'Microsoft' : acct.mode) + ')' : '') + (signedIn() ? ', sync ' + st : ''));
+    // v0.42: just the person (or their photo, when we have one) with a small mark: ✓ signed in, ! signed out (timed out), ? never signed in
+    var mark = !signedIn() ? 'never' : (st === 'needs-auth' || st === 'error') ? 'expired' : 'ok';
+    var face = acct.picture ? '<img class="acct-photo" src="' + MC.esc(acct.picture) + '" alt="" referrerpolicy="no-referrer">' : MC.ui('user', 22);
+    b.innerHTML = '<span class="acct-ic" aria-hidden="true">' + face + '<span class="acct-mark mk-' + mark + '">' + ({ ok: '✓', expired: '!', never: '?' })[mark] + '</span></span>' +
+      (dot && mark === 'ok' ? '<span class="dot" aria-hidden="true"></span>' : '');
+    b.classList.add('icon-only');
+    b.title = mark === 'ok' ? 'Signed in' + (first ? ' as ' + first : '') : mark === 'expired' ? 'Signed out: tap to sign in again' : 'Not signed in: tap to sign in';
+    b.setAttribute('aria-label', 'Account: ' + label + (mark === 'expired' ? ', signed out' : mark === 'never' ? ', not signed in' : '') + (first ? ' (' + (acct.mode === 'google' ? 'Google' : acct.mode === 'microsoft' ? 'Microsoft' : acct.mode) + ')' : '') + (signedIn() ? ', sync ' + st : ''));
   }
 
   /* ---------- Today banners: reconnect (signed in) or backup reminder (guest) ---------- */

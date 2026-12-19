@@ -640,14 +640,15 @@
     if (!c) return false;
     if (c.state !== 'running') { try { c.resume(); } catch (e) {} return false; }   // the caller tries again shortly
     try {
-      var strikes = kind === 'end' ? 3 : 1;
-      var base = kind === 'interval' ? 528 : 396;
-      var dur = kind === 'interval' ? 4.5 : 7;
+      // v0.42: the end is one soft strike, a little lower and softer than the start, so anyone who keeps sitting isn't disturbed
+      var strikes = 1;
+      var base = kind === 'interval' ? 528 : kind === 'end' ? 352 : 396;
+      var dur = kind === 'interval' ? 4.5 : kind === 'end' ? 6.5 : 7;   // the end bell and voice are over by about 7 s
       var partials = [[1, 1], [2.76, 0.45], [5.4, 0.22], [8.93, 0.1]];
       for (var s = 0; s < strikes; s++) {
         var t0 = actx.currentTime + 0.05 + s * 2.6;
         var master = actx.createGain();
-        master.gain.value = kind === 'interval' ? 0.18 : 0.28;
+        master.gain.value = kind === 'interval' ? 0.18 : kind === 'end' ? 0.2 : 0.28;
         master.connect(actx.destination);
         partials.forEach(function (pp, i) {
           var o = actx.createOscillator(), g = actx.createGain();
@@ -662,6 +663,27 @@
       }
       return true;
     } catch (e) { return false; }
+  };
+
+  // v0.42: short recorded clips (the end-of-sitting voice) through the same sound system as the bells,
+  // so they play whenever a bell can. MC.loadClip on a tap; MC.playClip later. A clip that failed to load is skipped.
+  var clips = {};
+  MC.loadClip = function (url) {
+    if (clips[url]) return clips[url];
+    var c = audioCtx(); if (!c || !window.fetch) return null;
+    clips[url] = fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(function (b) { return new Promise(function (ok, no) { c.decodeAudioData(b, ok, no); }); })
+      .catch(function () { delete clips[url]; return null; });
+    return clips[url];
+  };
+  MC.playClip = function (url, delaySec, volume) {
+    var p = MC.loadClip(url); if (!p) return;
+    p.then(function (buf) {
+      if (!buf || !actx || actx.state !== 'running') return;
+      var src = actx.createBufferSource(), g = actx.createGain();
+      src.buffer = buf; g.gain.value = volume == null ? 0.8 : volume;
+      src.connect(g); g.connect(actx.destination); src.start(actx.currentTime + (delaySec || 0));
+    });
   };
 
   /* ---------- Theme (Automatic / Light / Dark — set in the Account sheet) ---------- */

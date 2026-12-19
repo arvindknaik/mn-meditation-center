@@ -2,25 +2,29 @@
  *
  *  SOS meditation instructions by Sant Rajinder Singh Ji Maharaj, offered on the Timer before a sitting:
  *    off     start the timer straight away (the default)
- *    audio   read aloud by the device's own voice (speech synthesis), with the words on screen
+ *    audio   v0.42: a recorded, AI-read voice (audio/instructions.mp3, Kokoro "voice D"), with the words on screen.
+ *            The slides follow the recording and it goes straight on to the timer, so eyes can stay closed.
+ *            If the file can't play, the device's own voice reads the words instead.
  *    slides  a quiet slide show, one paragraph at a time; moves on by itself, or tap Next / Back
  *  Either way, "Skip" or the last slide's "Begin sitting" goes on to the timer (with its 10-second settling moment).
- *  The choice is remembered (settings.instr). The text is the center's, word for word; only the reading voice is the device's.
+ *  The choice is remembered (settings.instr). v0.42: a shorter text, adapted from Sant Ji's instructions and approved by Arvind (Dec 18, 2026).
  */
 (function () {
   'use strict';
   var MC = window.MC, $ = MC.$;
 
-  var TITLE = 'Meditation instructions', BY = 'Sant Rajinder Singh Ji Maharaj';
+  var TITLE = 'Meditation instructions', BY = 'Adapted from the instructions of Sant Rajinder Singh Ji Maharaj';
   var PARAS = [
-    'Meditation is a process whereby we withdraw our attention from the outer world and concentrate it at the seat of the soul. Through this method of concentration, we can transcend physical consciousness, experience ourselves as soul, and explore higher spiritual regions.',
-    'To practice meditation, we sit in any pose that we find most comfortable in which we can sit for a long time without moving. We should sit with enough distance between us so that no part of our body touches anyone, as this would disturb our concentration.',
-    'We should close our eyes gently and look straight ahead, focusing our attention in the middle of the darkness lying in front of us. That which sees the darkness is not our physical eyes, but is the third or single eye located between and behind the eyebrows.',
-    'Continue to gaze into the middle of whatever lies in front of you. Those of you who are initiated should mentally repeat the five Charged Names given to you at the time of initiation. Repeat those names slowly, with the tongue of thought.',
-    'For those of you who are new here, please repeat any name of God with which you feel comfortable. Mentally repeat the name slowly while gazing in front of you. This repetition will keep the mind occupied and prevent it from wandering.',
-    'When light or inner vistas appear, continue focusing your attention into the middle of what you see and continue repeating the Names of God.',
+    'In this meditation, we withdraw our attention from the outer world and concentrate it at the seat of the soul.',
+    'First, sit in any pose that is comfortable, one in which you can sit for a long time without moving. Leave enough space so that no part of your body touches anyone.',
+    'Close your eyes gently and look straight ahead, into the middle of the darkness about eight to ten inches in front of you. What sees the darkness is not our physical eyes, but the single eye, between and behind the eyebrows.',
+    'If you are initiated, mentally repeat the five Charged Names slowly, with the tongue of thought. If you are new, repeat any name of God, or a calming word, that you feel comfortable with. This keeps the mind from wandering.',
+    'When light or inner vistas appear, keep gazing into the middle of what you see, and keep repeating the Names, or your word.',
     'We hope you enjoy this meditation sitting.'
   ];
+  // v0.42: the recording, and when each paragraph starts in it (seconds). Re-record = new file + new cues (tools: Kokoro, voice D).
+  var AUDIO_SRC = 'audio/instructions.mp3';
+  var CUES = [0.8, 9.87, 23.48, 40.54, 57.95, 68.3];
   var MODES = { off: 'Off', audio: 'Audio', slides: 'Slides' };
   var WPS = 2.3;   // slide show reading pace, words per second (unhurried)
 
@@ -62,6 +66,27 @@
     });
   }
   function clearTimers() { clearTimeout(st.timer); st.timer = null; if (canSpeak()) { try { speechSynthesis.cancel(); } catch (e) {} } }
+  // ---- the recording: one file for all paragraphs, so it keeps playing with the screen off ----
+  var rec = null;
+  function recEl() {
+    if (rec) return rec;
+    rec = new Audio(); rec.preload = 'auto'; rec.src = AUDIO_SRC;
+    rec.addEventListener('timeupdate', function () {
+      if (!st || !st.open || st.mode !== 'rec') return;
+      var t = rec.currentTime, i = 0;
+      for (var k = 0; k < CUES.length; k++) if (t >= CUES[k] - 0.15) i = k;
+      if (i !== st.i) { st.i = i; show(i); }
+    });
+    rec.addEventListener('ended', function () { if (st && st.open && st.mode === 'rec') st.timer = setTimeout(finish, 1200); });
+    rec.addEventListener('error', function () { if (st && st.open && st.mode === 'rec') toSpeech(); });
+    return rec;
+  }
+  function toSpeech() {   // the recording could not play: fall back to the device's voice, or slides
+    try { rec.pause(); } catch (e) {}
+    st.mode = canSpeak() ? 'audio' : 'slides';
+    $('instrNote').textContent = st.mode === 'audio' ? 'Read aloud by your device’s voice.' : 'This device could not play the audio, so the slides move on by themselves.';
+    if (!st.paused) play();
+  }
   function show(i) {
     $('instrText').textContent = PARAS.at(i);
     $('instrDots').innerHTML = PARAS.map(function (_, k) { return '<span class="' + (k === i ? 'on' : k < i ? 'past' : '') + '"></span>'; }).join('');
@@ -71,10 +96,16 @@
   function go(i) {
     if (i < 0 || i >= PARAS.length) return;
     clearTimers(); st.i = i; show(i);
+    if (st.mode === 'rec') { try { rec.currentTime = CUES[i]; } catch (e) {} if (!st.paused) play(); return; }
     if (!st.paused) play();
   }
   function play() {
     var i = st.i, text = PARAS.at(i);
+    if (st.mode === 'rec') {
+      var pr = rec.play();
+      if (pr && pr.catch) pr.catch(function (e) { if (st && st.open && st.mode === 'rec' && !(e && e.name === 'AbortError')) toSpeech(); });
+      return;
+    }
     if (st.mode === 'audio') {
       var u = new SpeechSynthesisUtterance(text), v = pickVoice(), myRun = ++st.run;
       if (v) u.voice = v;
@@ -87,11 +118,12 @@
       st.timer = setTimeout(function () { if (!st.open || st.paused) return; if (st.i >= PARAS.length - 1) { $('instrNext').focus(); return; } go(st.i + 1); }, secs * 1000);   // the last slide waits for "Begin sitting"
     }
   }
-  function pause() { st.paused = true; clearTimers(); st.run++; $('instrPause').textContent = 'Resume'; }
+  function pause() { st.paused = true; clearTimers(); st.run++; if (st.mode === 'rec') { try { rec.pause(); } catch (e) {} } $('instrPause').textContent = 'Resume'; }
   function resume() { st.paused = false; $('instrPause').textContent = 'Pause'; play(); }
   function finish() {
     if (!st || !st.open) return;
     clearTimers(); st.run++; st.open = false;
+    if (rec) { try { rec.pause(); rec.currentTime = 0; } catch (e) {} }
     view.hidden = true; document.body.classList.remove('instr-open');
     var done = st.done; st = null;
     if (done) done();
@@ -100,9 +132,9 @@
   // Plays the instructions in the chosen way, then calls done() (also after Skip or Escape)
   function playInstructions(m, done) {
     build();
-    if (m === 'audio' && !canSpeak()) m = 'slides';
+    if (m === 'audio') { m = 'rec'; recEl(); try { rec.currentTime = 0; } catch (e) {} }   // the recorded voice (started inside the tap, so phones allow it)
     st = { mode: m, i: 0, paused: false, open: true, done: done, run: 0, timer: null };
-    $('instrNote').textContent = m === 'audio' ? 'Read aloud by your device’s voice. The words are Sant Rajinder Singh Ji Maharaj’s.' : 'The slides move on by themselves. Tap Next to go faster.';
+    $('instrNote').textContent = m === 'rec' ? 'AI-read voice. Keep your eyes closed: the timer starts by itself at the end.' : 'The slides move on by themselves. Tap Next to go faster.';
     view.hidden = false; document.body.classList.add('instr-open');
     show(0); $('instrNext').focus();
     MC.track('instructions_play', { mode: m });
@@ -114,7 +146,7 @@
     var m = mode();
     document.querySelectorAll('#instrSeg [data-instr]').forEach(function (b) { var on = b.dataset.instr === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     $('instrHint').textContent = m === 'off' ? 'The timer starts after 10 seconds to settle in.' :
-      m === 'audio' ? 'Before the timer: the instructions read aloud, about 2 minutes.' : 'Before the timer: the instructions as slides, about 2 minutes.';
+      m === 'audio' ? 'Before the timer: the instructions read aloud, about 1 minute; the timer then starts by itself.' : 'Before the timer: the instructions as slides, about 1 minute.';
   }
   if ($('instrSeg')) {
     $('instrSeg').addEventListener('click', function (e) { var b = e.target.closest('[data-instr]'); if (!b) return; MC.saveSettings({ instr: b.dataset.instr }); syncChoice(); });

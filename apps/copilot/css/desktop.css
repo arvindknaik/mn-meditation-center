@@ -61,7 +61,7 @@ html.mc-desktop header.top .brand-name { display: none; }
 html.mc-desktop .wrap > footer { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--line); }
 html.mc-desktop .wrap > footer .view-switch { display: none; } /* the sidebar has it */
 html.mc-desktop .card { padding: 24px 24px; }
-html.mc-desktop .greet { font-size: 2.1rem; }
+html.mc-desktop .greet { font-size: 1.35rem; }
 
 /* Today: two columns */
 html.mc-desktop #v-home.active {

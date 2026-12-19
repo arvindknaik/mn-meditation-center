@@ -41,6 +41,7 @@
   /* ---------- reads ---------- */
   function key(kind, ref) { return kind + ':' + ref; }
   function has(kind, ref) { return !!reads.get(key(kind, ref)); }
+  function readAt(kind, ref) { var r = reads.get(key(kind, ref)); return r ? Number(r.at) || 0 : 0; }   // v0.42: when it was read or watched (0 = not yet)
   // Points for one item: the active education challenge for that material can set its own; otherwise the defaults
   function pointsFor(kind) {
     var mat = kind === 'chapter' ? 'book' : kind, c = activeRuns().filter(function (r) { return r.material === mat && r.itemPoints >= 0; })[0];
@@ -276,7 +277,7 @@
 
   MC.library = { load: load, items: items, item: item, has: has, mark: mark, unmark: unmark, all: all, bookState: bookState, finishBook: finishBook,
     countFor: countFor, expectedBy: expectedBy, unit: unit, quoteButton: quoteButton, openCatchUp: openCatchUp, missedQuoteDays: missedQuoteDays,
-    browseHTML: browseHTML, bindBrowse: bindBrowse, readingSummary: readingSummary, hit: hit, renderBook: renderBook, chooseBook: chooseBook, actionsFor: actionsFor, bindActions: bindActions, openLink: openLink, PTS: PTS };
+    readAt: readAt, browseHTML: browseHTML, bindBrowse: bindBrowse, readingSummary: readingSummary, hit: hit, renderBook: renderBook, chooseBook: chooseBook, actionsFor: actionsFor, bindActions: bindActions, openLink: openLink, PTS: PTS };
   MC.on('view', function (n) { if (n === 'learn' || n === 'roadmap' || n === 'home') load(); });   // v0.36: Today shows short talks
   setTimeout(function () { load(); }, 1500);
 })();

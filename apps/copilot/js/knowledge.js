@@ -136,7 +136,7 @@ window.MC_KNOWLEDGE = {
       summary: 'Start a sitting, settle in for 10 seconds, and record reflections and experiences afterward.',
       keywords: 'timer bell sound start end reflection experiences journal log save how to',
       body: [
-        '- Choose a length or an open sitting, then tap Begin sitting.\n- You get 10 seconds to settle in before the timer starts. Tap Skip to start right away.\n- Choose whether a bell rings at the start and at the end. Use Preview to hear it.\n- When your time is complete you can keep sitting; tap End when ready.\n- Rate the depth of the sitting and add your Reflection & Experiences. Everything stays on your device.'
+        '- Choose a length (or set your own minutes), then tap Begin sitting.\n- You get 10 seconds to settle in before the timer starts. Tap Skip to start right away.\n- Choose whether a bell rings at the start and at the end. Use Preview to hear it.\n- When your time is complete you can keep sitting; tap End when ready.\n- Rate the depth of the sitting and add your Reflection & Experiences. Everything stays on your device.'
       ],
       links: []
     },
