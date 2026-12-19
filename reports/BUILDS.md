@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.42-b1 | 2026-12-19 | c2171ad | 118/118 | v0.42: Shorter recorded instructions with a calm voice, a single soft end bell, simpler timer lengths, no repeat suggestions in Learn, and a cleaner header. |
 | v0.41-b1 | 2026-12-17 | b4b11a0 | 115/115 | Build description: v0.41: Copilot gets the sosmn.org Dawn look: Fraunces and Inter fonts, a saffron accent for main buttons, line icons instead of emoji, and a phone header that no longer overlaps. |
 | v0.40-b1 | 2026-12-17 | 741ac46 | 114/114 | v0.40: Dawn look for sosmn.org: hall photo hero, Fraunces and Inter fonts, date-first event cards, line icons, two-column calendar, and a "Your first visit" guide on About. |
 | v0.39-b1 | 2026-12-17 | 52eea99 | 113/113 | v0.39: meditation instructions before the Timer; Weekly Challenge starts on chosen date; join link stays after check-in; journey bar shows next milestone; All center events (Today + My Plan); sitting times in My Plan with Google Calendar and Apple/.ics; Insights reordered (Rewards above Session log); newsletter card removed |
