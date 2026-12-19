@@ -1,6 +1,78 @@
 {
   "releases": [
     {
+      "version": "0.42.0",
+      "date": "2026-12-19",
+      "summary": "",
+      "highlights": [
+        "The meditation instructions on the Timer are shorter (about 1 minute) and read by a calm, recorded voice.",
+        "A single, softer end bell, so anyone who keeps sitting isn't disturbed.",
+        "Learn and Today suggest only articles and talks you haven't read or watched yet."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Meditation instructions: a shorter text, adapted from the instructions of Sant Rajinder Singh Ji Maharaj, in six short paragraphs: about 1 minute instead of 2.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Audio is now one recorded, AI-read voice (calm, low female voice), the same on every phone, instead of each device's own voice. The slides follow the recording, and the timer starts by itself at the end, so eyes can stay closed. Back, Next and Pause still work.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "If the recording can't play (for example offline), the device's own voice reads the words, as before.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "The Timer says \"Adapted from Sant Rajinder Singh Ji Maharaj\" under Meditation instructions.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "End of a sitting: one soft bell, a little lower than the start bell, instead of three. With Audio instructions on, the same voice follows: \"When ready, gently come out of meditation.\" The bell and voice are over in about 7 seconds. One short buzz instead of two (none when the end bell is off).",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Timer lengths: 10, 20, 30, 45, 60 and 90 minutes, or set your own (up to 999). The 120 and Open choices are gone, so Begin sitting is visible without scrolling. A saved 120 shows in the Set box; an earlier Open choice becomes 30 minutes.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Learn and the short talks on Today: articles, talks, books and quizzes you've finished are no longer suggested. They move to the bottom of \"See all\", and once you've finished the whole list a new round starts with the ones from longest ago.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Header on phones: \"Meditation Copilot\" shows in full. The second line has Prototype, the date, and \"Active 7 · now 1\" (on the Timer, \"Meditating 7 · now 1\").",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "The layout switch button is gone from the header. The layout follows the screen automatically; View: Mobile · Desktop at the bottom of the page still switches it.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Account button: just a person icon with a small mark: a green ✓ when signed in, \"!\" when signed out (timed out), \"?\" when never signed in. The name is no longer shown.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "The greeting on Today (\"Good morning, …\") is smaller, the same size as other headings.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Today: \"Listen to short talks before meditation\" replaces the heading and the line under it.",
+          "audience": "all"
+        }
+      ]
+    },
+    {
       "version": "0.41.0",
       "date": "2026-12-17",
       "summary": "",
