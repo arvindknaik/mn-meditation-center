@@ -96,21 +96,11 @@
       <div id="presence"></div>
 
       <!-- v0.37: today's commitment: the daily target and how far along it is, today's sittings, one button to the Timer -->
-      <div class="card today-card" id="commitCard">
-        <div class="section-title" style="margin-bottom:10px">Meditation commitment today</div>
-        <div class="today-row">
-          <div class="ring-wrap xs">
-            <svg class="ring xs" viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="ring-bg" cx="60" cy="60" r="52" fill="none" stroke-width="12"/>
-              <circle class="ring-fg" id="todayRing" cx="60" cy="60" r="52" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="326.73" stroke-dashoffset="326.73"/>
-            </svg>
-            <div class="ring-center xs"><b id="todayMin">0</b></div>
-          </div>
-          <div class="today-text">
-            <button class="target-link" id="targetBtn">Daily target: <b id="targetVal">60 min</b> ✎</button>
-            <div class="today-big"><span id="todayOf">Completed 0 min</span></div>
-            <span class="cm-flag" id="cmFlag"></span>
-          </div>
+      <div class="card today-card cm-card" id="commitCard">
+        <!-- v0.43: title and "15 of 60" on top, then the goals with ✓ / ○ / missed, then one Start button -->
+        <div class="cm-head">
+          <div class="section-title">Meditation commitment today</div>
+          <div class="cm-score" id="cmScore" aria-label="Minutes meditated today out of your daily commitment"><b id="todayMin">0</b><span class="cm-of">of</span><b id="cmTarget">60</b><small>min</small></div>
         </div>
         <div class="cm-goals" id="cmGoals"></div>
         <div class="stack" style="margin-top:12px">

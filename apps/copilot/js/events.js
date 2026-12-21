@@ -301,13 +301,63 @@
     var featured = function (l) { return l.filter(function (e) { return e.hero; }).concat(l.filter(function (e) { return !e.hero; })); };
     return { upcoming: featured(up).slice(0, 4), recent: featured(past).slice(0, 2) };
   };
-  function homeRow(e, past) {
-    var tag = e.myCheckin ? '<span class="ag-st ok">✓ Checked in</span>' : !past && e.myRsvp === 'going' ? '<span class="ag-st now">Going</span>' : '';
-    return '<a class="ev-row' + (past ? ' past' : '') + '" href="' + MC.esc(siteHref('/event/?id=' + encodeURIComponent(e.id))) + '"><span class="ev-date"><b>' + new Date(e.startsAt).getDate() + '</b>' +
-      new Date(e.startsAt).toLocaleDateString(undefined, { month: 'short' }) + '</span>' +
-      (e.flyerId ? '<img class="ev-thumb" src="' + MC.esc(flyerUrl(e.flyerId, true)) + '" alt="" loading="lazy">' : '') +
-      '<span class="ag-main"><b>' + (e.hero ? '★ ' : '') + MC.esc(e.title) + '</b> ' + badge(e) + '<small>' + MC.esc(fmtWhen(e).split(' · ')[1]) + ' · ' + MC.esc(FORMAT[e.format] || '') + '</small></span>' + tag + '</a>';
+  /* v0.43: event card: the flyer (or a calendar picture), the title on up to two lines, then the day and time with
+   * an Online / In person label, and an RSVP button on the right (Going / Tentative / Declined) for upcoming events.
+   * Recent events show "✓ Checked in" when the person checked in, and no RSVP. The rest of the card opens the event on sosmn.org. */
+  var RSVP_LABEL = { going: 'Going', maybe: 'Tentative', no: 'Declined' };
+  function fmtChip(e) {
+    return e.format === 'hybrid' ? '<span class="ev-fmt">In person</span><span class="ev-fmt">Online</span>'
+      : '<span class="ev-fmt">' + (e.format === 'online' ? 'Online' : 'In person') + '</span>';
   }
+  function homeRow(e, past) {
+    var href = MC.esc(siteHref('/event/?id=' + encodeURIComponent(e.id)));
+    var pic = e.flyerId ? '<img class="evc-pic" src="' + MC.esc(flyerUrl(e.flyerId, true)) + '" alt="" loading="lazy">'
+      : '<span class="evc-pic evc-pic-none" aria-hidden="true">' + MC.ui('calendar', 26) + '</span>';
+    var right = past ? (e.myCheckin ? '<span class="ag-st ok">✓ Checked in</span>' : '')
+      : e.myCheckin ? '<span class="ag-st ok">✓ Checked in</span>'
+      : '<button class="evc-rsvp' + (e.myRsvp ? ' set rs-' + e.myRsvp : '') + '" type="button" data-rsvp-ev="' + MC.esc(e.id) + '" aria-haspopup="true">' +
+          (e.myRsvp ? RSVP_LABEL[e.myRsvp] + (e.myRsvp === 'going' ? ' ✓' : '') : 'RSVP') + '</button>';
+    return '<div class="evc' + (past ? ' past' : '') + '"><a class="evc-link" href="' + href + '">' + pic +
+      '<span class="evc-main"><b class="evc-title">' + (e.hero ? '★ ' : '') + MC.esc(e.title) + '</b>' +
+      '<span class="evc-when">' + MC.esc(fmtWhen(e)) + '</span><span class="evc-tags">' + fmtChip(e) + badge(e) + '</span></span></a>' + right + '</div>';
+  }
+  // The RSVP menu (one at a time). Not signed in: the button opens the event page, where sign-in happens.
+  function closeRsvpMenu() { var m = document.querySelector('.rsvp-menu'); if (m) m.remove(); }
+  function setLocalRsvp(id, st) {
+    (homeList.events || []).forEach(function (x) { if (x.id === id) x.myRsvp = st; });
+    MC.store.set('meditation-copilot:home-events', homeList);
+    if ($('homeEvents')) $('homeEvents').innerHTML = homeEventsHTML();
+    if ($('calEvents')) $('calEvents').innerHTML = planEventsHTML();
+  }
+  document.addEventListener('click', function (ev) {
+    var pick = ev.target.closest && ev.target.closest('.rsvp-menu [data-rsvp-set]');
+    if (pick) {
+      var id = pick.parentNode.dataset.ev, st = pick.dataset.rsvpSet; closeRsvpMenu();
+      // withSession: a first RSVP asks for contact details once (the same sheet as the event page)
+      withSession(function () { return api('PUT', '/api/events/' + encodeURIComponent(id) + '/rsvp', { status: st }); }).then(function (j) {
+        if (!j) return;
+        setLocalRsvp(id, st); MC.track('event_rsvp', { status: st, from: 'card' });
+        MC.toast(st === 'going' ? 'See you there! 🙏' : st === 'maybe' ? 'Marked as tentative.' : 'Thanks for letting us know.');
+      }).catch(function () {});
+      return;
+    }
+    var b = ev.target.closest && ev.target.closest('[data-rsvp-ev]');
+    if (!b) { if (!(ev.target.closest && ev.target.closest('.rsvp-menu'))) closeRsvpMenu(); return; }
+    ev.preventDefault();
+    var open = document.querySelector('.rsvp-menu'); closeRsvpMenu();
+    if (open && open.dataset.ev === b.dataset.rsvpEv) return;   // a second tap closes it
+    if (!signedInMode()) { location.href = siteHref('/event/?id=' + encodeURIComponent(b.dataset.rsvpEv)); return; }
+    var cur = ((homeList.events || []).filter(function (x) { return x.id === b.dataset.rsvpEv; })[0] || {}).myRsvp;
+    var m = document.createElement('div'); m.className = 'rsvp-menu'; m.dataset.ev = b.dataset.rsvpEv; m.setAttribute('role', 'menu');
+    m.innerHTML = ['going', 'maybe', 'no'].map(function (k) {
+      return '<button type="button" role="menuitemradio" aria-checked="' + (cur === k) + '" data-rsvp-set="' + k + '"' + (cur === k ? ' class="on"' : '') + '>' + RSVP_LABEL[k] + '</button>';
+    }).join('');
+    // on the page itself (not inside the card), so a refresh of the list doesn't take it away
+    var r = b.getBoundingClientRect();
+    m.style.top = (r.bottom + window.scrollY + 6) + 'px'; m.style.left = Math.max(8, r.right + window.scrollX - 160) + 'px';
+    document.body.appendChild(m);
+  });
+  window.addEventListener('hashchange', closeRsvpMenu);
   // v0.39: My Plan shows events the same way as Today: Upcoming events, then All center events, then ★ favorites
   function planEventsHTML() {
     var top = MC.topEvents();

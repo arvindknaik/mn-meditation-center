@@ -669,7 +669,7 @@ test('[copilot] v0.32: recent events show "✓ Checked in" for a check-in made b
     // …and getting a new one takes a moment (Google sign-in on a phone)
     await p.route('**/api/session', async (r) => { await new Promise((ok) => setTimeout(ok, 2500)); await r.continue(); });
     await p.goto(SITE + '/copilot/#home');
-    await p.waitForFunction((title) => [...document.querySelectorAll('#homeEvents .ev-row.past')].some((r) => r.textContent.includes(title) && /Checked in/.test(r.textContent)), ev.title, { timeout: 20000 });
+    await p.waitForFunction((title) => [...document.querySelectorAll('#homeEvents .evc.past')].some((r) => r.textContent.includes(title) && /Checked in/.test(r.textContent)), ev.title, { timeout: 20000 });
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-copilot-recent-checkin').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
@@ -973,7 +973,7 @@ test('[copilot] v0.37: Today: counts and date in the header, thinner quote with 
     assert.equal(await p.$('#presence .pr-row'), null, 'no counts card on Today');
     assert.equal(await p.$('#greetSub'), null, 'no streak line under the greeting');
     assert.ok(await p.$('#thought .qd-head [data-quote]'), '"I read it" sits beside "Quote of the day"');
-    assert.match(await p.textContent('#commitCard'), /Meditation commitment today[\s\S]*Daily target[\s\S]*Completed[\s\S]*Not started/);
+    assert.match(await p.textContent('#commitCard'), /Meditation commitment today\s*0\s*of\s*\d+\s*min[\s\S]*Goals today[\s\S]*Total daily commitment/);
     assert.equal(await p.$('#v-home #hStreak'), null, 'streak is not on Today');
     await shot(p, 'v037-copilot-today-phone');
     await p.click('#cmStart');
@@ -983,7 +983,7 @@ test('[copilot] v0.37: Today: counts and date in the header, thinner quote with 
     await shot(p, 'v037-copilot-timer-phone');
     // log a sitting: the flag moves to In progress
     await p.goto(SITE + '/copilot/#home'); await p.evaluate(() => { MC.sessions.add({ id: 's-e2e', start: Date.now() - 600000, end: Date.now(), minutes: 5, quality: 80 }); MC.emit('data'); });
-    await p.waitForFunction(() => /In progress/.test(document.getElementById('cmFlag')?.textContent || ''));
+    await p.waitForFunction(() => /^5\s*of/.test(document.getElementById('cmScore')?.textContent || ''));
     await p.goto(SITE + '/copilot/#timer'); await p.waitForSelector('#lastCard:not([hidden]) #lastSession b'); assert.equal(await p.$('#v-home #lastCard'), null, 'v0.38: the last sitting is on the Timer');
     assert.match(await p.textContent('.brand-sub'), /Prototype\s*\w{3}, \w{3} \d+\s*Meditating \d+ · now \d+/, 'v0.38: Prototype, then the date, on one line');
     assert.deepEqual(errors, []);
@@ -1250,4 +1250,41 @@ test('[copilot] v0.42: header: full name, icon-only account with a mark, counts 
   }
   const { p, ctx } = await page(PHONE);
   try { await newGuest(p); await p.evaluate(() => MC.account.setMode('guest')); assert.match(await p.textContent('#accountBtn'), /^\?$/, 'never signed in: a question mark'); } finally { await ctx.close(); }
+});
+
+test('[copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card', async () => {
+  for (const [dev, name] of [[PHONE, 'phone'], [DESKTOP, 'desktop']]) {
+    const { p, ctx, errors } = await page(dev);
+    try {
+      await signInCopilot(p, 'cards43' + name + '@example.com');
+      await p.waitForSelector('#homeEvents .evc', { timeout: 20000 });
+      await p.waitForTimeout(1500);   // the list redraws when fresh data arrives
+      const c = await p.evaluate(() => { const e = document.querySelector('#homeEvents .evc'), t = e.querySelector('.evc-title');
+        return { pic: !!e.querySelector('.evc-pic'), when: e.querySelector('.evc-when').textContent, fmt: e.querySelector('.ev-fmt').textContent, lines: t.offsetHeight / (parseFloat(getComputedStyle(t).fontSize) * 1.25), dbg: [t.offsetHeight] }; });
+      assert.ok(c.pic); assert.match(c.when, /\w{3}, \w{3} \d+ · \d/); assert.match(c.fmt, /Online|In person/i); assert.ok(c.lines <= 2.1, 'title on two lines at most: ' + c.lines + ' ' + c.dbg);
+      // RSVP from the card
+      await p.click('#homeEvents .evc [data-rsvp-ev]'); await p.waitForSelector('.rsvp-menu');
+      assert.deepEqual(await p.$$eval('.rsvp-menu button', (l) => l.map((b) => b.textContent.replace(' ✓', ''))), ['Going', 'Tentative', 'Declined']);
+      await shot(p, 'v043-rsvp-menu-' + name);
+      await p.click('.rsvp-menu [data-rsvp-set="maybe"]');
+      // first RSVP: the contact details sheet, once
+      await p.waitForSelector('#ctDlg[open]', { timeout: 15000 }); await shot(p, 'v043-first-rsvp-contact-' + name);
+      await p.click('#ctDlg button[type="submit"]');
+      await p.waitForFunction(() => /Tentative/.test(document.querySelector('#homeEvents .evc [data-rsvp-ev]')?.textContent || ''), null, { timeout: 15000 });
+      await p.click('#homeEvents .evc [data-rsvp-ev]'); await p.click('.rsvp-menu [data-rsvp-set="going"]');
+      await p.waitForFunction(() => /Going ✓/.test(document.querySelector('#homeEvents .evc [data-rsvp-ev]')?.textContent || ''), null, { timeout: 15000 });
+      // Recent events: no RSVP button
+      if (await p.$('#homeEvents .evc.past')) assert.equal(await p.$('#homeEvents .evc.past [data-rsvp-ev]'), null);
+      // Commitment: 15 of target, then met
+      await p.evaluate(() => { MC.saveSettings({ dailyTarget: 60 }); MC.sessions.add({ id: 's43a', start: Date.now() - 900000, end: Date.now(), minutes: 15, quality: 80 }); MC.emit('data'); });
+      await p.waitForFunction(() => /^15\s*of\s*60/.test(document.getElementById('cmScore')?.textContent || ''));
+      assert.match(await p.textContent('#cmGoals .cm-total'), /Total daily commitment · 60 min[\s\S]*○/);
+      await shot(p, 'v043-commit-' + name);
+      await p.evaluate(() => { MC.sessions.add({ id: 's43b', start: Date.now() - 2700000, end: Date.now() - 900000, minutes: 45, quality: 80 }); MC.emit('data'); });
+      await p.waitForFunction(() => document.getElementById('cmScore')?.classList.contains('met'));
+      assert.match(await p.textContent('#cmGoals .cm-total'), /✓/);
+      await p.click('#targetBtn'); await p.waitForSelector('#targetDlg[open]'); await p.click('#tdCancel');
+      assert.deepEqual(errors, []);
+    } catch (e) { await shot(p, 'FAILED-v043-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
+  }
 });

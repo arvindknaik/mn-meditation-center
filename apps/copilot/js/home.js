@@ -39,25 +39,25 @@
     $('greet').textContent = greeting() + (fn ? ', ' + fn : '') + ' 🙏';
     if ($('topDate')) $('topDate').textContent = MC.fmtDate(new Date(), { weekday: 'short', month: 'short', day: 'numeric' });   // v0.37: the date sits in the header
 
-    // v0.37: Meditation commitment today: the target, what's done, a flag, today's sittings and one button to the Timer
-    var done = today.minutes, state = done <= 0 ? 'none' : done >= target ? 'done' : 'part';
+    // v0.43: Meditation commitment today: "15 of 60", then each sitting and the daily total with ✓ (done), ○ (still ahead) or "missed"
+    var done = today.minutes, met = done >= target;
     $('todayMin').textContent = MC.fmtMin(done);
-    $('todayOf').innerHTML = 'Completed <b>' + MC.esc(MC.fmtMin(done)) + ' min</b>';
-    $('targetVal').textContent = MC.fmtMin(target) + ' min' + (MC.targetLocked() ? ' · set by your challenge' : '');
-    $('cmFlag').className = 'cm-flag ' + state;
-    $('cmFlag').textContent = { none: 'Not started', part: 'In progress', done: 'Target complete ✓' }[state];
-    var ring = $('todayRing');
-    MC.setRing(ring, 0);
-    requestAnimationFrame(function () { requestAnimationFrame(function () { MC.setRing(ring, done / target); }); });
+    $('cmTarget').textContent = MC.fmtMin(target);
+    $('cmScore').className = 'cm-score' + (met ? ' met' : '');
     var occs = MC.dayAgenda ? MC.dayAgenda(MC.today()) : [], nextSit = occs.filter(function (o) { return o.status === 'now' || o.status === 'upcoming'; })[0];
-    var FLAG = { kept: ['Done ✓', 'done'], now: ['Now', 'now'], upcoming: ['Later', ''], missed: ['Missed', 'missed'] };
-    $('cmGoals').innerHTML = occs.length
-      ? '<div class="cm-label">Your goals</div>' + occs.map(function (o) {
-          var f = FLAG[o.status] || ['', ''];
-          return '<div class="cm-goal"><span><b>' + MC.esc(o.item.title || 'Meditation') + '</b> (' + MC.esc(MC.fmtClockTime ? MC.fmtClockTime(o.item.time) : o.item.time) + '): ' + o.item.minutes + ' min</span>' +
-            '<span class="cm-st ' + f[1] + '">' + f[0] + '</span></div>';
-        }).join('')
-      : '<button class="next-sit muted" type="button" data-add-sit>⏰ Set your daily sitting times ›</button>';
+    var mark = function (st) {
+      return st === 'done' ? '<span class="cm-mk ok" aria-label="Done">✓</span>'
+        : st === 'missed' ? '<span class="cm-mk missed">missed</span>'
+        : st === 'now' ? '<span class="cm-mk now">now</span>' : '<span class="cm-mk todo" aria-label="Still ahead">○</span>';
+    };
+    var STATE = { kept: 'done', now: 'now', upcoming: 'todo', missed: 'missed' };
+    $('cmGoals').innerHTML = '<div class="cm-label">Goals today</div>' +
+      occs.map(function (o) {
+        return '<div class="cm-goal"><span><b>' + MC.esc(o.item.title || 'Meditation') + '</b> <span class="muted">(' + MC.esc(MC.fmtClockTime ? MC.fmtClockTime(o.item.time) : o.item.time) + ')</span> · ' + o.item.minutes + ' min</span>' + mark(STATE[o.status]) + '</div>';
+      }).join('') +
+      '<div class="cm-goal cm-total"><span><b>Total daily commitment</b> · ' + MC.esc(MC.fmtMin(target)) + ' min ' +
+        '<button class="cm-edit" id="targetBtn" type="button" aria-label="' + (MC.targetLocked() ? 'Set by your challenge' : 'Change your daily commitment') + '" title="' + (MC.targetLocked() ? 'Set by your challenge' : 'Change') + '">✎</button></span>' + mark(met ? 'done' : 'todo') + '</div>' +
+      (occs.length ? '' : '<button class="next-sit muted" type="button" data-add-sit>⏰ Set your daily sitting times ›</button>');
     $('cmStart').textContent = nextSit && nextSit.status === 'now' ? 'Start ' + (nextSit.item.title || 'meditation') + ' · ' + nextSit.item.minutes + ' min' : 'Start meditation';
     $('cmStart').onclick = function () { if (nextSit && nextSit.status === 'now' && MC.startPreset) MC.startPreset(nextSit.item.minutes); else MC.go('timer'); };
     renderStats(st, week);
@@ -169,7 +169,8 @@
 
   /* Daily target sheet */
   var dlg = $('targetDlg');
-  $('targetBtn').addEventListener('click', function () {
+  document.addEventListener('click', function (e) {   // v0.43: the ✎ sits on the total line, which is redrawn
+    if (!(e.target.closest && e.target.closest('#targetBtn'))) return;
     if (MC.targetLocked()) { MC.go('roadmap'); return; }
     $('tdMin').value = MC.dailyTarget();
     $('tdHint').textContent = MC.settings.dailyTarget ? '' : 'Currently using the average from your roadmap answers.';
