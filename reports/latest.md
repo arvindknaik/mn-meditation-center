@@ -1,12 +1,12 @@
-# Test report — v0.45-b0 — ❌ FAILED
+# Test report — v0.45-b1 — ✅ passed
 
-Dec 21, 2026, 3:35 PM · commit 608d44d · suites: unit, api, e2e
+Dec 21, 2026, 3:51 PM · commit 8c4a528 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 37 | 0 | 8 s |
-| api | 38 | 0 | 62 s |
-| e2e | 45 | 1 | 408 s |
+| unit | 37 | 0 | 7 s |
+| api | 38 | 0 | 139 s |
+| e2e | 46 | 0 | 579 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -15,7 +15,7 @@ Dec 21, 2026, 3:35 PM · commit 608d44d · suites: unit, api, e2e
 | calendar | 1 | 0 |
 | challenges | 14 | 0 |
 | checkin | 5 | 0 |
-| copilot | 7 | 1 |
+| copilot | 8 | 0 |
 | events | 4 | 0 |
 | library | 15 | 0 |
 | newsletter | 3 | 0 |
@@ -35,12 +35,7 @@ Dec 21, 2026, 3:35 PM · commit 608d44d · suites: unit, api, e2e
 | timer | 2 | 0 |
 | visitors | 2 | 0 |
 
-## Failures
-- **[copilot] v0.44: event cards in three lines with short times ("7–9 PM")** (e2e)
 
-  ```
-  labels on the same line as the time (phone): [{"when":"Mon, Dec 21 · 5:32–6:32 PM","titleLines":1,"tagsBesideTime":false,"buttonBesideTitle":true},{"when":"Sun, Dec 27 · 3:29–5:29 PM","titleLines":1,"tagsBesideTime":false,"buttonBesideTitle":true},{"when":"Wed, Jan 20 · 3:29–8:29 PM","titleLines":1,"tagsBesideTime":false,"buttonBesideTitle":true},{"when":"Mon, Dec 21 · 3:01–4:31 PM","titleLines":1,"tagsBesideTime":false,"buttonBesideTitle":true},{"when":"Thu, Dec 17 · 3:29–5:29 PM","titleLines":1,"tagsBesideTime":false,"buttonBesideTitle":true},{"when":"Mon, Dec 21 · 1:31–3:21 PM","titleLines":1,"tagsBesideTime":false,"buttonBesideTitle":true}]
-  ```
 
 <details><summary>All tests</summary>
 
@@ -163,7 +158,7 @@ Dec 21, 2026, 3:35 PM · commit 608d44d · suites: unit, api, e2e
 - ✅ [library] v0.42: finished articles and watched talks are not suggested again until the whole list is done (e2e)
 - ✅ [copilot] v0.42: header: full name, icon-only account with a mark, counts on the second line; smaller greeting; one line for short talks (e2e)
 - ✅ [copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card (e2e)
-- ❌ [copilot] v0.44: event cards in three lines with short times ("7–9 PM") (e2e)
+- ✅ [copilot] v0.44: event cards in three lines with short times ("7–9 PM") (e2e)
 - ✅ [site+copilot] v0.45: sosmn.org event cards match Copilot (RSVP from the card, Checked in / Missed), logo keeps its shape, layout switch in the footer; Copilot favorites RSVP and the daily commitment (e2e)
 
 </details>
