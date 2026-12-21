@@ -1276,11 +1276,13 @@ test('[copilot] v0.43: event cards (picture, two-line title, day and time, forma
       // Recent events: no RSVP button
       if (await p.$('#homeEvents .evc.past')) assert.equal(await p.$('#homeEvents .evc.past [data-rsvp-ev]'), null);
       // Commitment: 15 of target, then met
-      await p.evaluate(() => { MC.saveSettings({ dailyTarget: 60 }); MC.sessions.add({ id: 's43a', start: Date.now() - 900000, end: Date.now(), minutes: 15, quality: 80 }); MC.emit('data'); });
+      // sittings placed just after local midnight, so they count for today whatever time the tests run
+      const mid = await p.evaluate(() => MC.today().getTime());
+      await p.evaluate((m) => { MC.saveSettings({ dailyTarget: 60 }); MC.sessions.add({ id: 's43a', start: m + 60000, end: m + 960000, minutes: 15, quality: 80 }); MC.emit('data'); }, mid);
       await p.waitForFunction(() => /^15\s*of\s*60/.test(document.getElementById('cmScore')?.textContent || ''));
       assert.match(await p.textContent('#cmGoals .cm-total'), /Total daily commitment · 60 min[\s\S]*○/);
       await shot(p, 'v043-commit-' + name);
-      await p.evaluate(() => { MC.sessions.add({ id: 's43b', start: Date.now() - 2700000, end: Date.now() - 900000, minutes: 45, quality: 80 }); MC.emit('data'); });
+      await p.evaluate((m) => { MC.sessions.add({ id: 's43b', start: m + 1200000, end: m + 3900000, minutes: 45, quality: 80 }); MC.emit('data'); }, mid);
       await p.waitForFunction(() => document.getElementById('cmScore')?.classList.contains('met'));
       assert.match(await p.textContent('#cmGoals .cm-total'), /✓/);
       await p.click('#targetBtn'); await p.waitForSelector('#targetDlg[open]'); await p.click('#tdCancel');
@@ -1308,7 +1310,8 @@ test('[copilot] v0.44: event cards in three lines with short times ("7–9 PM")'
         assert.doesNotMatch(c.when, /:00/, 'short time: ' + c.when);
         assert.ok(c.titleLines <= 2); assert.ok(c.buttonBesideTitle, 'RSVP beside the title');
       }
-      assert.ok(r.every((c) => c.tagsBesideTime), 'labels on the same line as the time (' + name + '): ' + JSON.stringify(r));
+      // labels share the time's line, except when the time is long (an event past midnight: "10:40 PM–Dec 21 12:30 AM"), which may wrap by design
+      assert.ok(r.filter((c) => c.when.length <= 26).every((c) => c.tagsBesideTime), 'labels on the same line as the time (' + name + '): ' + JSON.stringify(r));
       await shot(p, 'v044-event-cards-' + name);
       assert.deepEqual(errors, []);
     } catch (e) { await shot(p, 'FAILED-v044-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
