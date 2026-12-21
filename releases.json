@@ -1,6 +1,31 @@
 {
   "releases": [
     {
+      "version": "0.44.0",
+      "date": "2026-12-21",
+      "summary": "",
+      "highlights": [
+        "Event cards are more compact: three lines, with shorter times like \"7–9 PM\"."
+      ],
+      "items": [
+        {
+          "type": "improved",
+          "text": "Event cards on Today and My Plan fit in three lines: the title (up to two lines) beside the RSVP button, then the day and time with the format and type labels on the right. The labels drop to a fourth line only when they don't fit.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Shorter times everywhere in Copilot's events: \"Fri, Dec 25 · 7–9 PM\", \"6:30–7:30 PM\", \"10:30 AM–12:30 PM\".",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "On phones the In person / Online label is a small pin or screen icon (the words show on wider screens), so the labels fit on the time's line.",
+          "audience": "all"
+        }
+      ]
+    },
+    {
       "version": "0.43.0",
       "date": "2026-12-20",
       "summary": "",
