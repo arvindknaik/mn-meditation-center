@@ -1017,7 +1017,7 @@ test('[challenges] v0.39: the Weekly Attendance Challenge starts on the chosen d
     const today = await p.evaluate(() => MC.toISO(MC.today())), label = await p.evaluate(() => MC.fmtDate(MC.today(), { month: 'short', day: 'numeric' }));
     await p.fill('#gWeeks', '8'); await p.fill('#gStart', today); await p.dispatchEvent('#gStart', 'change');
     const sum = await p.textContent('#gSum');
-    assert.ok(sum.includes('8 weeks, ' + label), 'starts today: ' + sum); assert.doesNotMatch(sum, /Monday|Up to 0/);
+    assert.ok(sum.includes('8 weeks, ' + label), 'starts today: ' + sum); assert.doesNotMatch(sum, /next Monday|Up to 0/);   // (on a Monday the summary rightly says each week starts on a Monday)
     await p.click('#gForm [type="submit"]'); await p.waitForTimeout(500);
     const c = await p.evaluate(() => MC.collection('challenges').all().find((x) => x.type === 'weekly'));
     assert.equal(c.startOn, today); assert.equal(c.endOn, await p.evaluate(() => MC.toISO(MC.addDays(MC.today(), 55))));
@@ -1260,8 +1260,8 @@ test('[copilot] v0.43: event cards (picture, two-line title, day and time, forma
       await p.waitForSelector('#homeEvents .evc', { timeout: 20000 });
       await p.waitForTimeout(1500);   // the list redraws when fresh data arrives
       const c = await p.evaluate(() => { const e = document.querySelector('#homeEvents .evc'), t = e.querySelector('.evc-title');
-        return { pic: !!e.querySelector('.evc-pic'), when: e.querySelector('.evc-when').textContent, fmt: e.querySelector('.ev-fmt').textContent, lines: t.offsetHeight / (parseFloat(getComputedStyle(t).fontSize) * 1.25), dbg: [t.offsetHeight] }; });
-      assert.ok(c.pic); assert.match(c.when, /\w{3}, \w{3} \d+ · \d/); assert.match(c.fmt, /Online|In person/i); assert.ok(c.lines <= 2.1, 'title on two lines at most: ' + c.lines + ' ' + c.dbg);
+        return { pic: !!e.querySelector('.evc-pic'), when: e.querySelector('.evc-when').textContent, fmt: e.querySelector('.ev-fmt').textContent, fmtLabel: e.querySelector('.ev-fmt').getAttribute('aria-label'), lines: t.offsetHeight / (parseFloat(getComputedStyle(t).fontSize) * 1.25), dbg: [t.offsetHeight] }; });
+      assert.ok(c.pic); assert.match(c.when, /\w{3}, \w{3} \d+ · \d/); assert.ok(/Online|In person/i.test(c.fmt + c.fmtLabel)); assert.ok(c.lines <= 2.1, 'title on two lines at most: ' + c.lines + ' ' + c.dbg);
       // RSVP from the card
       await p.click('#homeEvents .evc [data-rsvp-ev]'); await p.waitForSelector('.rsvp-menu');
       assert.deepEqual(await p.$$eval('.rsvp-menu button', (l) => l.map((b) => b.textContent.replace(' ✓', ''))), ['Going', 'Tentative', 'Declined']);
@@ -1286,5 +1286,31 @@ test('[copilot] v0.43: event cards (picture, two-line title, day and time, forma
       await p.click('#targetBtn'); await p.waitForSelector('#targetDlg[open]'); await p.click('#tdCancel');
       assert.deepEqual(errors, []);
     } catch (e) { await shot(p, 'FAILED-v043-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
+  }
+});
+
+test('[copilot] v0.44: event cards in three lines with short times ("7–9 PM")', async () => {
+  for (const [dev, name] of [[PHONE, 'phone'], [DESKTOP, 'desktop']]) {
+    const { p, ctx, errors } = await page(dev);
+    try {
+      await signInCopilot(p, 'three44' + name + '@example.com');
+      await p.waitForSelector('#homeEvents .evc', { timeout: 20000 }); await p.waitForTimeout(1500);
+      const r = await p.evaluate(() => {
+        const out = [];
+        document.querySelectorAll('#homeEvents .evc').forEach((c) => {
+          const t = c.querySelector('.evc-title'), w = c.querySelector('.evc-when'), g = c.querySelector('.evc-tags'), b = c.querySelector('.evc-rsvp, .ag-st');
+          const tb = t.getBoundingClientRect(), wb = w.getBoundingClientRect(), gb = g.getBoundingClientRect();
+          out.push({ when: w.textContent, titleLines: Math.round(tb.height / (parseFloat(getComputedStyle(t).fontSize) * 1.25)), tagsBesideTime: Math.abs(gb.top - wb.top) < 8, buttonBesideTitle: !b || Math.abs(b.getBoundingClientRect().top - tb.top) < 12 });
+        });
+        return out;
+      });
+      for (const c of r) {
+        assert.doesNotMatch(c.when, /:00/, 'short time: ' + c.when);
+        assert.ok(c.titleLines <= 2); assert.ok(c.buttonBesideTitle, 'RSVP beside the title');
+      }
+      assert.ok(r.every((c) => c.tagsBesideTime), 'labels on the same line as the time (' + name + '): ' + JSON.stringify(r));
+      await shot(p, 'v044-event-cards-' + name);
+      assert.deepEqual(errors, []);
+    } catch (e) { await shot(p, 'FAILED-v044-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
   }
 });

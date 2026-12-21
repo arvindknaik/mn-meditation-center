@@ -201,13 +201,15 @@
   }
 
   /* ---------- Formatting ---------- */
+  // v0.44: short times: "Fri, Dec 25 · 7–9 PM", "6:45–8:15 PM", "11:30 AM–1 PM" (":00" and a repeated AM/PM dropped)
+  function shortTime(d) { return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/:00(?=\s?[AP]M|$)/i, ''); }
   function fmtWhen(e) {
     var s = new Date(e.startsAt), en = new Date(e.endsAt);
     var day = s.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-    var t1 = s.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-    var sameDay = MC.toISO(s) === MC.toISO(en);
-    var t2 = sameDay ? en.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-      : en.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + en.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    var t1 = shortTime(s), t2 = shortTime(en);
+    if (MC.toISO(s) !== MC.toISO(en)) return day + ' · ' + t1 + '–' + en.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + t2;
+    var m1 = /\s?([AP]M)$/i.exec(t1), m2 = /\s?([AP]M)$/i.exec(t2);
+    if (m1 && m2 && m1[1].toUpperCase() === m2[1].toUpperCase()) t1 = t1.slice(0, m1.index);
     return day + ' · ' + t1 + '–' + t2;
   }
   function linkFor(e) { return MC.APP_LINK + '#event?e=' + encodeURIComponent(e.id); }
@@ -306,8 +308,9 @@
    * Recent events show "✓ Checked in" when the person checked in, and no RSVP. The rest of the card opens the event on sosmn.org. */
   var RSVP_LABEL = { going: 'Going', maybe: 'Tentative', no: 'Declined' };
   function fmtChip(e) {
-    return e.format === 'hybrid' ? '<span class="ev-fmt">In person</span><span class="ev-fmt">Online</span>'
-      : '<span class="ev-fmt">' + (e.format === 'online' ? 'Online' : 'In person') + '</span>';
+    // v0.44: on phones the label is just its icon (pin = in person, screen = online), so the labels fit on the time's line
+    var one = function (k) { var t = k === 'online' ? 'Online' : 'In person'; return '<span class="ev-fmt" title="' + t + '" aria-label="' + t + '">' + MC.ui(k === 'online' ? 'monitor' : 'pin', 13) + '<span class="fmt-txt">' + t + '</span></span>'; };
+    return e.format === 'hybrid' ? one('in_person') + one('online') : one(e.format === 'online' ? 'online' : 'in_person');
   }
   function homeRow(e, past) {
     var href = MC.esc(siteHref('/event/?id=' + encodeURIComponent(e.id)));
@@ -319,7 +322,7 @@
           (e.myRsvp ? RSVP_LABEL[e.myRsvp] + (e.myRsvp === 'going' ? ' ✓' : '') : 'RSVP') + '</button>';
     return '<div class="evc' + (past ? ' past' : '') + '"><a class="evc-link" href="' + href + '">' + pic +
       '<span class="evc-main"><b class="evc-title">' + (e.hero ? '★ ' : '') + MC.esc(e.title) + '</b>' +
-      '<span class="evc-when">' + MC.esc(fmtWhen(e)) + '</span><span class="evc-tags">' + fmtChip(e) + badge(e) + '</span></span></a>' + right + '</div>';
+      '<span class="evc-meta"><span class="evc-when">' + MC.esc(fmtWhen(e)) + '</span><span class="evc-tags">' + fmtChip(e) + badge(e) + '</span></span></span></a>' + right + '</div>';
   }
   // The RSVP menu (one at a time). Not signed in: the button opens the event page, where sign-in happens.
   function closeRsvpMenu() { var m = document.querySelector('.rsvp-menu'); if (m) m.remove(); }
