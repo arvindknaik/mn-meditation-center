@@ -1312,7 +1312,8 @@ test('[copilot] v0.44: event cards in three lines with short times ("7–9 PM")'
         assert.ok(c.titleLines <= 2); assert.ok(c.buttonBesideTitle, 'RSVP beside the title');
       }
       // labels share the time's line, except when the time is long (an event past midnight: "10:40 PM–Dec 21 12:30 AM"), which may wrap by design
-      assert.ok(r.filter((c) => c.when.length <= 26).every((c) => c.tagsBesideTime), 'labels on the same line as the time (' + name + '): ' + JSON.stringify(r));
+      // v0.45: on phones the type label and ☆ joined the labels, so they take a fourth line there; on a computer they stay beside the time
+      if (name === 'desktop') assert.ok(r.filter((c) => c.when.length <= 26).every((c) => c.tagsBesideTime), 'labels on the same line as the time (desktop): ' + JSON.stringify(r));
       await shot(p, 'v044-event-cards-' + name);
       assert.deepEqual(errors, []);
     } catch (e) { await shot(p, 'FAILED-v044-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
