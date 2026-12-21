@@ -1,12 +1,12 @@
-# Test report — v0.44-b0 — ❌ FAILED
+# Test report — v0.44-b1 — ✅ passed
 
-Dec 21, 2026, 12:44 AM · commit b751a24 · suites: unit, api, e2e
+Dec 21, 2026, 1:56 AM · commit 2799cbf · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 37 | 0 | 5 s |
-| api | 38 | 0 | 109 s |
-| e2e | 43 | 2 | 548 s |
+| unit | 37 | 0 | 8 s |
+| api | 38 | 0 | 112 s |
+| e2e | 45 | 0 | 652 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -15,7 +15,7 @@ Dec 21, 2026, 12:44 AM · commit b751a24 · suites: unit, api, e2e
 | calendar | 1 | 0 |
 | challenges | 14 | 0 |
 | checkin | 5 | 0 |
-| copilot | 6 | 2 |
+| copilot | 8 | 0 |
 | events | 4 | 0 |
 | library | 15 | 0 |
 | newsletter | 3 | 0 |
@@ -35,17 +35,7 @@ Dec 21, 2026, 12:44 AM · commit b751a24 · suites: unit, api, e2e
 | timer | 2 | 0 |
 | visitors | 2 | 0 |
 
-## Failures
-- **[copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card** (e2e)
 
-  ```
-  page.waitForFunction: Timeout 30000ms exceeded.
-  ```
-- **[copilot] v0.44: event cards in three lines with short times ("7–9 PM")** (e2e)
-
-  ```
-  labels on the same line as the time (phone): [{"when":"Mon, Dec 21 · 2:41–3:41 AM","titleLines":1,"tagsBesideTime":true,"buttonBesideTitle":true},{"when":"Sun, Dec 27 · 12:36–2:36 AM","titleLines":1,"tagsBesideTime":true,"buttonBesideTitle":true},{"when":"Wed, Jan 20 · 12:36–5:36 AM","titleLines":2,"tagsBesideTime":true,"buttonBesideTitle":true},{"when":"Mon, Dec 21 · 12:10–1:40 AM","titleLines":1,"tagsBesideTime":true,"buttonBesideTitle":true},{"when":"Thu, Dec 17 · 12:36–2:36 AM","titleLines":1,"tagsBesideTime":true,"buttonBesideTitle":true},{"when":"Sun, Dec 20 · 10:40 PM–Dec 21 12:30 AM","titleLines":1,"tagsBesideTime":false,"buttonBesideTitle":true}]
-  ```
 
 <details><summary>All tests</summary>
 
@@ -167,9 +157,9 @@ Dec 21, 2026, 12:44 AM · commit b751a24 · suites: unit, api, e2e
 - ✅ [timer] v0.42: simpler lengths (no 120 or Open), up to 999 minutes, and the end-of-sitting voice file (e2e)
 - ✅ [library] v0.42: finished articles and watched talks are not suggested again until the whole list is done (e2e)
 - ✅ [copilot] v0.42: header: full name, icon-only account with a mark, counts on the second line; smaller greeting; one line for short talks (e2e)
-- ❌ [copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card (e2e)
-- ❌ [copilot] v0.44: event cards in three lines with short times ("7–9 PM") (e2e)
+- ✅ [copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card (e2e)
+- ✅ [copilot] v0.44: event cards in three lines with short times ("7–9 PM") (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (85 files, kept on this computer).
+Screenshots: reports/artifacts/ (87 files, kept on this computer).

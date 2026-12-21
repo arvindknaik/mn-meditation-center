@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.44-b1 | 2026-12-21 | 2799cbf | 120/120 | v0.44: …" commit, so this test change is the only file left uncommitted. Please run node tools/release.mjs test again. There's no app change, so a new build description isn't needed. |
 | v0.43-b1 | 2026-12-20 | 268c31c | 119/119 | v0.43: RSVP to upcoming events from Today (Going, Tentative, Declined), new event cards with picture, day and time, and a simpler "15 of 60" meditation commitment card. |
 | v0.42-b1 | 2026-12-19 | c2171ad | 118/118 | v0.42: Shorter recorded instructions with a calm voice, a single soft end bell, simpler timer lengths, no repeat suggestions in Learn, and a cleaner header. |
 | v0.41-b1 | 2026-12-17 | b4b11a0 | 115/115 | Build description: v0.41: Copilot gets the sosmn.org Dawn look: Fraunces and Inter fonts, a saffron accent for main buttons, line icons instead of emoji, and a phone header that no longer overlaps. |
