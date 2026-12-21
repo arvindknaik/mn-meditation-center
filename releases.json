@@ -1,6 +1,32 @@
 {
   "releases": [
     {
+      "version": "0.43.0",
+      "date": "2026-12-20",
+      "summary": "",
+      "highlights": [
+        "RSVP to upcoming events right from Today: Going, Tentative or Declined.",
+        "A simpler \"Meditation commitment today\" card: minutes done of your daily commitment, with each goal ticked off."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "Upcoming events on Today and My Plan: an RSVP button on each card opens Going, Tentative or Declined. The first time, Copilot asks for your contact details once, as on the event page. Not signed in: the button opens the event page on sosmn.org.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Event cards (Upcoming and Recent events): the flyer (or a calendar picture), the title on up to two lines, then the day and time, and an Online or In person label. Recent events have no RSVP; they show \"✓ Checked in\" if you were there. The rest of the card still opens the event page.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Meditation commitment today: a large \"15 of 60 min\" in place of the ring, then \"Goals today\": each sitting time and the total daily commitment, marked ✓ when done, ○ when still ahead, or \"missed\". The total turns green when it is met. Change your daily commitment with ✎ on the total line. One Start meditation button.",
+          "audience": "all"
+        }
+      ]
+    },
+    {
       "version": "0.42.0",
       "date": "2026-12-19",
       "summary": "",
