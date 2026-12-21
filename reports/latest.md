@@ -1,12 +1,12 @@
-# Test report — v0.42-b1 — ✅ passed
+# Test report — v0.43-b1 — ✅ passed
 
-Dec 19, 2026, 12:19 PM · commit c2171ad · suites: unit, api, e2e
+Dec 20, 2026, 11:23 PM · commit 268c31c · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 37 | 0 | 6 s |
-| api | 38 | 0 | 60 s |
-| e2e | 43 | 0 | 268 s |
+| unit | 37 | 0 | 4 s |
+| api | 38 | 0 | 44 s |
+| e2e | 44 | 0 | 253 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -15,7 +15,7 @@ Dec 19, 2026, 12:19 PM · commit c2171ad · suites: unit, api, e2e
 | calendar | 1 | 0 |
 | challenges | 14 | 0 |
 | checkin | 5 | 0 |
-| copilot | 6 | 0 |
+| copilot | 7 | 0 |
 | events | 4 | 0 |
 | library | 15 | 0 |
 | newsletter | 3 | 0 |
@@ -157,7 +157,8 @@ Dec 19, 2026, 12:19 PM · commit c2171ad · suites: unit, api, e2e
 - ✅ [timer] v0.42: simpler lengths (no 120 or Open), up to 999 minutes, and the end-of-sitting voice file (e2e)
 - ✅ [library] v0.42: finished articles and watched talks are not suggested again until the whole list is done (e2e)
 - ✅ [copilot] v0.42: header: full name, icon-only account with a mark, counts on the second line; smaller greeting; one line for short talks (e2e)
+- ✅ [copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (77 files, kept on this computer).
+Screenshots: reports/artifacts/ (83 files, kept on this computer).
