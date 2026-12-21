@@ -1,7 +1,7 @@
 /* Meditation Copilot — SOS-hosted events (Part 2, B2–B4)
  * Talks to the events server (api/ — Cloudflare Worker + D1). Configure MC_CONFIG.apiBase.
  *  - Browse upcoming events (Calendar tab), event page (#event?e=<id>)
- *  - RSVP (Going / Maybe / Can't go), add to phone calendar, share
+ *  - RSVP (Going / Tentative / Declined), add to phone calendar, share
  *  - Check in: in person with the 4-digit code (or the QR code at the door, which carries the code);
  *    online by tapping "Join & check in" during the event
  *  - Admins: create / edit / cancel, check-in code + QR for the door, attendee list, host check-in, CSV
@@ -202,17 +202,22 @@
 
   /* ---------- Formatting ---------- */
   // v0.44: short times: "Fri, Dec 25 · 7–9 PM", "6:45–8:15 PM", "11:30 AM–1 PM" (":00" and a repeated AM/PM dropped)
-  function shortTime(d) { return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/:00(?=\s?[AP]M|$)/i, ''); }
+  // v0.45: in-person (and hybrid) events in the center's time, with "CT" when the phone is elsewhere; online events in the phone's time
+  var CENTER_TZ = 'America/Chicago';
+  function evTz(e) { return e.format === 'online' ? undefined : CENTER_TZ; }
+  function awayFromCenter() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone !== CENTER_TZ; } catch (x) { return false; } }
+  function shortTime(d, tz) { return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: tz }).replace(/:00(?=\s?[AP]M|$)/i, ''); }
+  function dayIn(d, tz) { return d.toLocaleDateString('en-CA', { timeZone: tz }); }
   function fmtWhen(e) {
-    var s = new Date(e.startsAt), en = new Date(e.endsAt);
-    var day = s.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-    var t1 = shortTime(s), t2 = shortTime(en);
-    if (MC.toISO(s) !== MC.toISO(en)) return day + ' · ' + t1 + '–' + en.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + t2;
+    var s = new Date(e.startsAt), en = new Date(e.endsAt), tz = evTz(e), ct = tz && awayFromCenter() ? ' CT' : '';
+    var day = s.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz });
+    var t1 = shortTime(s, tz), t2 = shortTime(en, tz);
+    if (dayIn(s, tz) !== dayIn(en, tz)) return day + ' · ' + t1 + '–' + en.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: tz }) + ' ' + t2 + ct;
     var m1 = /\s?([AP]M)$/i.exec(t1), m2 = /\s?([AP]M)$/i.exec(t2);
     if (m1 && m2 && m1[1].toUpperCase() === m2[1].toUpperCase()) t1 = t1.slice(0, m1.index);
-    return day + ' · ' + t1 + '–' + t2;
+    return day + ' · ' + t1 + '–' + t2 + ct;
   }
-  function linkFor(e) { return MC.APP_LINK + '#event?e=' + encodeURIComponent(e.id); }
+  function linkFor(e) { return MC.siteUrl('/event/?id=' + encodeURIComponent(e.id)); }   // v0.45: one event page, on sosmn.org
   function param(name) {
     var m = (location.hash.split('?')[1] || '').match(new RegExp('(?:^|&)' + name + '=([^&]*)'));
     return m ? decodeURIComponent(m[1]) : null;
@@ -247,7 +252,7 @@
       : e.myCheckin ? '<span class="ag-st ok">✓ Checked in</span>'
       : e.myRsvp === 'going' ? '<span class="ag-st now">Going</span>'
       : e.myRsvp === 'maybe' ? '<span class="ag-st up">Maybe</span>' : '';
-    return '<a class="ev-row' + (e.status === 'cancelled' ? ' cx' : '') + '" href="#event?e=' + encodeURIComponent(e.id) + '"><span class="ev-date"><b>' + new Date(e.startsAt).getDate() + '</b>' +
+    return '<a class="ev-row' + (e.status === 'cancelled' ? ' cx' : '') + '" href="' + MC.esc(linkFor(e)) + '"><span class="ev-date"><b>' + new Date(e.startsAt).getDate() + '</b>' +
       new Date(e.startsAt).toLocaleDateString(undefined, { month: 'short' }) + '</span>' +
       (e.flyerId ? '<img class="ev-thumb" src="' + MC.esc(flyerUrl(e.flyerId, true)) + '" alt="" loading="lazy">' : '') +
       '<span class="ag-main"><b>' + MC.esc(e.title) + '</b> ' + badge(e) + '<small>' +
@@ -314,21 +319,69 @@
   }
   function homeRow(e, past) {
     var href = MC.esc(siteHref('/event/?id=' + encodeURIComponent(e.id)));
+    var T = window.SOS_TYPES;
     var pic = e.flyerId ? '<img class="evc-pic" src="' + MC.esc(flyerUrl(e.flyerId, true)) + '" alt="" loading="lazy">'
+      : T ? '<span class="evc-pic evc-pic-type">' + T.icon(e.kind, 56) + '</span>'
       : '<span class="evc-pic evc-pic-none" aria-hidden="true">' + MC.ui('calendar', 26) + '</span>';
-    var right = past ? (e.myCheckin ? '<span class="ag-st ok">✓ Checked in</span>' : '')
+    // v0.45: the labels in the same order as sosmn.org: event type · audience · In person / Online; then ☆ to save it.
+    // People who are signed in and have RSVP'd at least once also see how many are going.
+    var fav = favOf(e), count = showCounts() && e.going ? ' · ' + e.going + ' going' : '';
+    var tags = (T ? '<span class="ev-type">' + MC.esc(T.label(e.kind)) + '</span>' : '') + badge(e) + fmtChip(e) +
+      (past || !signedInMode() ? '' : '<button class="evc-fav' + (fav ? ' on' : '') + '" type="button" data-fav-ev="' + MC.esc(e.id) + '" data-fav-kind="' + (fav || '') + '" aria-pressed="' + !!fav + '" aria-label="' + (fav ? 'Saved in your favorites' : 'Save to your favorites') + '" title="' + (fav ? 'In your favorites' : 'Save to your favorites') + '">' + (fav ? '★' : '☆') + '</button>');
+    // v0.45: one RSVP status per event, wherever the card shows (Today, Upcoming, Your favorites)
+    var rs = rsvpOf(e);
+    var right = past ? (e.myCheckin ? '<span class="ag-st ok">✓ Checked in</span>' : (rs === 'going' || rs === 'maybe') ? '<span class="ag-st miss">Missed</span>' : '')
       : e.myCheckin ? '<span class="ag-st ok">✓ Checked in</span>'
-      : '<button class="evc-rsvp' + (e.myRsvp ? ' set rs-' + e.myRsvp : '') + '" type="button" data-rsvp-ev="' + MC.esc(e.id) + '" aria-haspopup="true">' +
-          (e.myRsvp ? RSVP_LABEL[e.myRsvp] + (e.myRsvp === 'going' ? ' ✓' : '') : 'RSVP') + '</button>';
+      : '<button class="evc-rsvp' + (rs ? ' set rs-' + rs : '') + '" type="button" data-rsvp-ev="' + MC.esc(e.id) + '" aria-haspopup="true">' +
+          (rs ? RSVP_LABEL[rs] + (rs === 'going' ? ' ✓' : '') : 'RSVP') + '</button>';
     return '<div class="evc' + (past ? ' past' : '') + '"><a class="evc-link" href="' + href + '">' + pic +
-      '<span class="evc-main"><b class="evc-title">' + (e.hero ? '★ ' : '') + MC.esc(e.title) + '</b>' +
-      '<span class="evc-meta"><span class="evc-when">' + MC.esc(fmtWhen(e)) + '</span><span class="evc-tags">' + fmtChip(e) + badge(e) + '</span></span></span></a>' + right + '</div>';
+      '<span class="evc-main"><b class="evc-title">' + MC.esc(e.title) + '</b>' +
+      '<span class="evc-meta"><span class="evc-when">' + MC.esc(fmtWhen(e) + count) + '</span><span class="evc-tags">' + tags + '</span></span></span></a>' + right + '</div>';
   }
   // The RSVP menu (one at a time). Not signed in: the button opens the event page, where sign-in happens.
   function closeRsvpMenu() { var m = document.querySelector('.rsvp-menu'); if (m) m.remove(); }
+  var rsvpLocal = {};   // answers given in this visit, until the next refresh brings them from the server
+  // v0.45: "12 going" shows to people who are signed in and have RSVP'd to at least one event
+  function showCounts() {
+    if (!signedInMode()) return false;
+    if (MC.store.get('meditation-copilot:has-rsvpd', false)) return true;
+    var any = (homeList.events || []).concat((favs && favs.events) || []).some(function (x) { return !!x.myRsvp; }) || Object.keys(rsvpLocal).length > 0;
+    if (any) MC.store.set('meditation-copilot:has-rsvpd', true);
+    return any;
+  }
+  // ☆ / ★ on the cards: saved events (a whole series is saved on its page on sosmn.org)
+  var favLocal = {};
+  function favOf(e) {
+    if (favLocal[e.id] !== undefined) return favLocal[e.id];
+    if (e.myFav) return e.myFav;
+    var f = ((favs && favs.events) || []).filter(function (x) { return x.id === e.id; })[0];
+    return f ? f.fav || 'event' : null;
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-fav-ev]'); if (!b) return;
+    ev.preventDefault(); ev.stopPropagation();
+    var id = b.dataset.favEv, kind = b.dataset.favKind;
+    if (kind === 'series') { MC.toast('This is saved as a repeating event. Change it on the event page on sosmn.org.', 4000); return; }
+    var on = kind === 'event';
+    withSession(function () { return api(on ? 'DELETE' : 'PUT', '/api/me/favorites/event/' + encodeURIComponent(id)); }).then(function (j) {
+      if (!j) return;   // not signed in yet: the sign-in prompt is showing
+      favLocal[id] = on ? null : 'event'; favAt = 0;
+      MC.toast(on ? 'Removed from your favorites.' : 'Saved to your favorites ★');
+      if ($('homeEvents')) $('homeEvents').innerHTML = homeEventsHTML();
+      if ($('calEvents')) renderCard();
+    }).catch(function () {});
+  }, true);
+  function rsvpOf(e) {
+    if (rsvpLocal[e.id] !== undefined) return rsvpLocal[e.id];
+    if (e.myRsvp !== undefined) return e.myRsvp;
+    var h = (homeList.events || []).filter(function (x) { return x.id === e.id; })[0];
+    return h ? h.myRsvp : null;
+  }
   function setLocalRsvp(id, st) {
+    rsvpLocal[id] = st;
     (homeList.events || []).forEach(function (x) { if (x.id === id) x.myRsvp = st; });
-    MC.store.set('meditation-copilot:home-events', homeList);
+    ((favs && favs.events) || []).forEach(function (x) { if (x.id === id) x.myRsvp = st; });
+    MC.store.set('meditation-copilot:home-events', homeList); if (favs) MC.store.set('meditation-copilot:favorites', favs);
     if ($('homeEvents')) $('homeEvents').innerHTML = homeEventsHTML();
     if ($('calEvents')) $('calEvents').innerHTML = planEventsHTML();
   }
@@ -350,7 +403,7 @@
     var open = document.querySelector('.rsvp-menu'); closeRsvpMenu();
     if (open && open.dataset.ev === b.dataset.rsvpEv) return;   // a second tap closes it
     if (!signedInMode()) { location.href = siteHref('/event/?id=' + encodeURIComponent(b.dataset.rsvpEv)); return; }
-    var cur = ((homeList.events || []).filter(function (x) { return x.id === b.dataset.rsvpEv; })[0] || {}).myRsvp;
+    var cur = rsvpOf({ id: b.dataset.rsvpEv });
     var m = document.createElement('div'); m.className = 'rsvp-menu'; m.dataset.ev = b.dataset.rsvpEv; m.setAttribute('role', 'menu');
     m.innerHTML = ['going', 'maybe', 'no'].map(function (k) {
       return '<button type="button" role="menuitemradio" aria-checked="' + (cur === k) + '" data-rsvp-set="' + k + '"' + (cur === k ? ' class="on"' : '') + '>' + RSVP_LABEL[k] + '</button>';
@@ -412,7 +465,7 @@
   function showEvent() {
     var id = param('e'), view = $('v-event');
     // v0.16: event pages moved to sosmn.org. Old links (shares, reminders) open the same event there.
-    if (!MC.store.get('meditation-copilot:legacy-events', false)) {
+    if (true) {   // v0.45: always on sosmn.org (the old in-app page below is kept only until a later clean-up)
       view.innerHTML = '<div class="card center muted">Opening the event on sosmn.org…</div>';
       location.replace(siteHref(id ? '/event/?id=' + encodeURIComponent(id) : '/'));
       return;
@@ -472,7 +525,7 @@
     // RSVP + actions
     if (!cancelled && !ended) {
       html += '<div class="card"><div class="section-title">Will you join?</div><div class="rsvp-seg">' +
-        [['going', 'Going'], ['maybe', 'Maybe'], ['no', 'Can\u2019t go']].map(function (o) {
+        [['going', 'Going'], ['maybe', 'Tentative'], ['no', 'Declined']].map(function (o) {
           return '<button class="' + (e.myRsvp === o[0] ? 'on' : '') + '" data-rsvp="' + o[0] + '">' + o[1] + '</button>';
         }).join('') + '</div>' +
         (signedInMode() ? '' : '<p class="small muted" style="margin:10px 0 0">Sign in with Google or Microsoft to RSVP. Adults bringing friends: each person registers in the app, before the event or at the door.</p>') + '</div>';
@@ -739,7 +792,7 @@
     $('adList').innerHTML = '<p class="small" style="margin:0 0 8px"><b>' + inN + '</b> checked in · <b>' + going + '</b> going · ' + maybe + ' maybe · ' + a.length + ' responded</p>' +
       (list.length ? list.map(function (x) {
         return '<div class="ad-row"><span class="ag-main"><b>' + MC.esc(x.name || '') + '</b> <span class="badge">' + MC.esc(CATEGORY[x.category] || 'Seeker') + '</span><small>' +
-          (x.rsvp ? { going: 'Going', maybe: 'Maybe', no: 'Can\u2019t go' }[x.rsvp] + (x.rsvpAt ? ' · RSVP\u2019d ' + MC.esc(whenShort(x.rsvpAt)) : '') : 'No RSVP') +
+          (x.rsvp ? { going: 'Going', maybe: 'Tentative', no: 'Declined' }[x.rsvp] + (x.rsvpAt ? ' · RSVP\u2019d ' + MC.esc(whenShort(x.rsvpAt)) : '') : 'No RSVP') +
           (x.checkedInAt ? ' · ✓ in at ' + MC.esc(MC.fmtTime(x.checkedInAt)) + ' (' + ({ qr: 'QR', code: 'self', host: 'by host', online: 'online' }[x.method] || x.method) + ')' : '') +
           (x.email ? '<br>' + MC.esc(x.email) + (x.phone ? ' · ' + MC.esc(fmtPhone(x.phone)) : '') : '') + '</small></span>' +
           (x.checkedInAt ? '<button class="btn btn-ghost btn-sm" data-unck="' + MC.esc(x.userId) + '">Undo</button>'
@@ -912,7 +965,7 @@
   function showCheckin() {
     var view = $('v-checkin');
     // v0.16: center check-in moved to sosmn.org/checkin/. Posters printed with the app link keep working.
-    if (!MC.store.get('meditation-copilot:legacy-events', false)) {
+    if (true) {   // v0.45: always on sosmn.org (the old in-app page below is kept only until a later clean-up)
       MC.store.del(PENDING_KEY);
       view.innerHTML = '<div class="card center muted">Opening check-in on sosmn.org…</div>';
       location.replace(siteHref('/checkin/'));

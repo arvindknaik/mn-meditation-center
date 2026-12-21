@@ -8,7 +8,7 @@
       svg: '<path d="M3 18h18"/><path d="M6.5 18a5.5 5.5 0 0 1 11 0"/><path d="M12 5v3M5.2 9.2l2 2M18.8 9.2l-2 2"/>' },
     workshop: { label: 'Workshop', color: '#1d4ed8',
       svg: '<circle cx="9" cy="8" r="3"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.3"/><path d="M15.6 14a4.6 4.6 0 0 1 5.4 5"/>' },
-    satsang: { label: 'Satsang', color: '#6d28d9',
+    satsang: { label: 'Satsang program', color: '#6d28d9',   // v0.45: "Satsang" alone now names the audience (the satsang community)
       svg: '<path d="M12 19.5c-2.6-1.9-3.6-4.6-3.6-7.6 2 .9 3.2 2.6 3.6 4.6.4-2 1.6-3.7 3.6-4.6 0 3-1 5.7-3.6 7.6z"/><path d="M12 16.5c-1.3-2.8-1.3-6.3 0-9.9 1.3 3.6 1.3 7.1 0 9.9"/><path d="M8.4 18.6c-2.9 0-4.9-1.7-5.9-3.7 1.9-.1 3.9.4 5.6 1.8M15.6 18.6c2.9 0 4.9-1.7 5.9-3.7-1.9-.1-3.9.4-5.6 1.8"/>' },
     retreat: { label: 'Retreat', color: '#15803d',
       svg: '<path d="M2.5 19.5l6.5-10 4 6 2.8-3.8 5.7 7.8z"/><circle cx="17" cy="6.5" r="2"/>' },
@@ -20,7 +20,7 @@
       svg: '<path d="M4 20l4.2-11.3 7.1 7.1z"/><path d="M13.5 4.5l.8 1.8M19.5 7.3l-1.9.7M18.5 12.5h2M10.8 3v2M16.8 3.2l-1 1.7"/>' }
   };
   var ORDER = ['intro', 'workshop', 'satsang', 'retreat', 'darshan', 'festival', 'celebration'];
-  var AUDIENCE = { 'public': 'Public', satsang: 'Community', initiates: 'Initiates' };
+  var AUDIENCE = { 'public': 'Public', satsang: 'Satsang', initiates: 'Initiates' };   // v0.45: the same words as Copilot (was Community)
   function type(k) { return I[k] || I.workshop; }
   // A coloured tile with the type's icon; size in px (default 44)
   function icon(kind, size) {

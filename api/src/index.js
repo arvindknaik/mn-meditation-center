@@ -810,10 +810,12 @@ async function handle(request, env) {
       series.push({ id: sid, freq: sr.freq, title: first ? first.title : 'Repeating event', next: rows[0] ? rows[0].starts_at : null });
       rows.forEach((e) => { if (!list.some((x) => x.id === e.id)) list.push(e); });
     }
-    const myCk = {};
+    const myCk = {}, myRs = {};
     (await db.prepare('SELECT event_id, checked_in_at FROM checkins WHERE user_id = ?1').bind(s.uid).all()).results.forEach((r) => { myCk[r.event_id] = r.checked_in_at; });
+    // v0.45: the person's RSVP too, so favorites show the same status as the other event lists
+    (await db.prepare('SELECT event_id, status FROM rsvps WHERE user_id = ?1').bind(s.uid).all()).results.forEach((r) => { myRs[r.event_id] = r.status; });
     list.sort((a, b) => a.starts_at - b.starts_at);
-    return J({ favorites: favs, series, events: list.map((e) => ({ ...publicEvent(e, { signedIn: true, admin, myCheckin: myCk[e.id] || null }), fav: evIds.includes(e.id) ? 'event' : 'series' })) });
+    return J({ favorites: favs, series, events: list.map((e) => ({ ...publicEvent(e, { signedIn: true, admin, myCheckin: myCk[e.id] || null, myRsvp: myRs[e.id] || null }), fav: evIds.includes(e.id) ? 'event' : 'series' })) });
   }
   if ((m = /^\/api\/me\/favorites\/(event|series)\/([\w-]+)$/.exec(path)) && (request.method === 'PUT' || request.method === 'DELETE')) {
     const { s, u, admin } = await requireMember(request, env, db);

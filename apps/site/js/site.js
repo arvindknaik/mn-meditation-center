@@ -11,11 +11,20 @@
   /* ---------- small helpers ---------- */
   function fmt(ms, o) { return new Date(ms).toLocaleString('en-US', Object.assign({ timeZone: TZ }, o)); }
   function dayKey(ms) { return fmt(ms, { year: 'numeric', month: '2-digit', day: '2-digit' }); }   // MM/DD/YYYY in center time
-  function whenText(e) {
-    var d = fmt(e.startsAt, { weekday: 'short', month: 'short', day: 'numeric' });
-    var a = fmt(e.startsAt, { hour: 'numeric', minute: '2-digit' }), z = fmt(e.endsAt, { hour: 'numeric', minute: '2-digit' });
-    return d + ' · ' + a + '–' + z;
+  // v0.45: short times, as in Copilot: "Fri, Dec 25 · 7–9 PM", "6:30–7:30 PM", "10:30 AM–12:30 PM"
+  // v0.45: in-person (and hybrid) events in center time, with "CT" when the visitor's device is in another time zone;
+  // online events in the visitor's own time
+  function fmtE(e, ms, o) { return new Date(ms).toLocaleString('en-US', Object.assign({ timeZone: e.format === 'online' ? undefined : TZ }, o)); }
+  function awayFromCenter() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone !== TZ; } catch (x) { return false; } }
+  function ctMark(e) { return e.format !== 'online' && awayFromCenter() ? ' CT' : ''; }
+  function shortTime(e, ms) { return fmtE(e, ms, { hour: 'numeric', minute: '2-digit' }).replace(/:00(?=\s?[AP]M)/, ''); }
+  function timeRange(e) {
+    var a = shortTime(e, e.startsAt), z = shortTime(e, e.endsAt);
+    if (fmtE(e, e.startsAt, { day: 'numeric', month: 'numeric' }) !== fmtE(e, e.endsAt, { day: 'numeric', month: 'numeric' })) return a + '–' + fmtE(e, e.endsAt, { month: 'short', day: 'numeric' }) + ' ' + z + ctMark(e);
+    var m1 = /\s?([AP]M)$/.exec(a), m2 = /\s?([AP]M)$/.exec(z);
+    return (m1 && m2 && m1[1] === m2[1] ? a.slice(0, m1.index) : a) + '–' + z + ctMark(e);
   }
+  function whenText(e) { return fmtE(e, e.startsAt, { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + timeRange(e); }
   function flyer(e, size) { return e.flyerId ? S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(e.flyerId) + (size ? '?size=' + (size === true ? 'thumb' : size) : '') : null; }   // size: true/'thumb' (320 px), 'medium' (800 px), none = full (1600 px)
   function toast(msg, ms) {
     var t = $('toast'); if (!t) return;
@@ -56,16 +65,20 @@
   function fmtIcon(e) { return T.ui(e.format === 'online' ? 'monitor' : 'pin', 14); }
   function kicker(e) { return fmtIcon(e) + ' ' + esc([T.label(e.kind), FORMAT[e.format] || '', e.access !== 'public' ? T.AUDIENCE[e.access] : ''].filter(Boolean).join(' · ')); }
   // v0.40: cards lead with the day and time, then the title, then what kind of event and where
-  function whenLead(e, timeOnly) { return '<span class="ev-lead">' + esc(timeOnly ? fmt(e.startsAt, { hour: 'numeric', minute: '2-digit' }) + '–' + fmt(e.endsAt, { hour: 'numeric', minute: '2-digit' }) : whenText(e)) + '</span>'; }
+  function whenLead(e, timeOnly) { return '<span class="ev-lead">' + esc(timeOnly ? timeRange(e) : whenText(e)) + '</span>'; }
   function metaLine(e) { return '<span class="ev-meta-line">' + (e.hero ? T.ui('star', 14, 'star') + ' Featured · ' : '') + kicker(e) + '</span>'; }
 
   /* ---------- account: sign-in, contact details ---------- */
   function paintAccount() {
-    var box = $('acct'), u = S.user();
-    if (!u) { box.innerHTML = '<button class="btn btn-ghost btn-sm" id="signInBtn" type="button">Sign in</button>'; $('signInBtn').onclick = function () { signIn(); }; return; }
-    var first = (u.name || u.email || '').split(' ')[0];
-    box.innerHTML = '<button class="btn btn-ghost btn-sm acct-btn" id="acctBtn" type="button" aria-label="Your account">' + T.ui('user', 16) + ' ' + esc(first) + '</button>';
-    $('acctBtn').onclick = accountSheet;
+    // v0.45: the same account button as Copilot: the person with a small mark (✓ signed in · ! signed out · ? never signed in
+    // on this device), and the first name under it when there is room
+    var box = $('acct'), u = S.user(), EVER = 'sosmn:signed-in-before', ever = false;
+    try { if (u) localStorage.setItem(EVER, '1'); ever = !!localStorage.getItem(EVER); } catch (e) {}
+    var mark = u ? 'ok' : ever ? 'expired' : 'never', first = u ? (u.name || u.email || '').split(' ')[0] : '';
+    box.innerHTML = '<button class="acct-icon" id="' + (u ? 'acctBtn' : 'signInBtn') + '" type="button" aria-label="' + (u ? 'Your account: ' + esc(first) : mark === 'expired' ? 'Signed out: sign in again' : 'Sign in') + '" title="' + (u ? 'Signed in' : mark === 'expired' ? 'Signed out: tap to sign in again' : 'Not signed in: tap to sign in') + '">' +
+      '<span class="acct-ic" aria-hidden="true">' + T.ui('user', 22) + '<span class="acct-mark mk-' + mark + '">' + ({ ok: '✓', expired: '!', never: '?' })[mark] + '</span></span>' +
+      (first ? '<span class="acct-name">' + esc(first) + '</span>' : '') + '</button>';
+    if (u) $('acctBtn').onclick = accountSheet; else $('signInBtn').onclick = function () { signIn(); };
   }
   // Sign in, then make sure contact details are confirmed (needed to RSVP and check in). Resolves with the session.
   function signIn(reason) {
@@ -155,24 +168,89 @@
   function myTag(e) {
     if (e.myCheckin) return '<span class="tag ok">✓ Checked in</span>';
     if (e.myRsvp === 'going') return '<span class="tag ok">You\u2019re going' + (e.myGuests ? ' +' + e.myGuests : '') + '</span>';
-    if (e.myRsvp === 'maybe') return '<span class="tag">Maybe</span>';
+    if (e.myRsvp === 'maybe') return '<span class="tag">Tentative</span>';
     return '';
   }
+  // v0.45: the featured event keeps its big picture and description, with the same RSVP button, short time and labels as the other cards
   function heroCard(e) {
-    var img = flyer(e, 'medium');
-    return '<a class="card ev-hero" href="/event/?id=' + encodeURIComponent(e.id) + '">' +
-      '<span class="ev-img' + (img ? ' has-img' : '') + '">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '<span class="ph" style="--tc:' + T.color(e.kind) + '">' + T.icon(e.kind, 96) + '</span>') + '</span>' +
-      '<span class="ev-body">' + whenLead(e) + '<b class="ev-title">' + esc(e.title) + '</b>' + metaLine(e) +
+    var img = flyer(e, 'medium'), href = '/event/?id=' + encodeURIComponent(e.id), rs = rsvpOf(e);
+    var right = e.status === 'cancelled' ? badge(e) : e.myCheckin ? '<span class="tag ok">✓ Checked in</span>'
+      : '<button class="evc-rsvp' + (rs ? ' set rs-' + rs : '') + '" type="button" data-rsvp-ev="' + esc(e.id) + '" aria-haspopup="true">' + (rs ? RSVP_LABEL[rs] + (rs === 'going' ? ' ✓' : '') : 'RSVP') + '</button>';
+    return '<div class="card ev-hero">' +
+      '<a class="ev-img' + (img ? ' has-img' : '') + '" href="' + href + '">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '<span class="ph" style="--tc:' + T.color(e.kind) + '">' + T.icon(e.kind, 96) + '</span>') + '</a>' +
+      '<span class="ev-body"><span class="evh-top"><a class="evh-link" href="' + href + '"><b class="ev-title">' + esc(e.title) + '</b></a>' + right + '</span>' +
+      '<span class="evc-meta"><span class="evc-when">' + esc(whenText(e) + countText(e)) + '</span>' + cardTags(e, false) + '</span>' +
       (e.venue && e.format !== 'online' ? '<span class="ev-meta">' + esc(e.venue) + '</span>' : '') +
-      (e.description ? '<span class="ev-desc">' + esc(e.description.slice(0, 220)) + (e.description.length > 220 ? '…' : '') + '</span>' : '') +
-      '<span class="ev-foot">' + (myTag(e) || '<span class="btn btn-primary btn-sm">Details &amp; RSVP</span>') + '<span class="muted small">' + esc(headcount(e)) + '</span>' + badge(e) + '</span></span></a>';
+      (e.description ? '<a class="ev-desc" href="' + href + '">' + esc(e.description.slice(0, 220)) + (e.description.length > 220 ? '…' : '') + '</a>' : '') + '</span></div>';
   }
-  function smallCard(e, past, timeOnly) {   // timeOnly: under a day heading (calendar), the card shows just the time
-    return '<a class="card ev-card' + (past ? ' ev-past' : '') + '" href="/event/?id=' + encodeURIComponent(e.id) + '">' +
-      T.thumb(e, flyer(e, true), 52) +
-      '<span class="ev-body">' + whenLead(e, timeOnly) + '<b class="ev-title">' + esc(e.title) + (e.myFav ? ' <span class="fav-mark" title="In your favorites">★</span>' : '') + '</b>' + metaLine(e) +
-      '<span class="ev-foot">' + myTag(e) + '<span class="muted small">' + esc(headcount(e)) + '</span>' + badge(e) + '</span></span></a>';
+  /* v0.45: the same event card as Copilot: the picture, the title on up to two lines beside the RSVP button, then the day and time
+   * with the type, format and audience labels. Recent events: "✓ Checked in", or "Missed" after a Going / Tentative RSVP.
+   * timeOnly: under a day heading (calendar), the card shows just the time. */
+  var RSVP_LABEL = { going: 'Going', maybe: 'Tentative', no: 'Declined' }, rsvpLocal = {};
+  function rsvpOf(e) { return rsvpLocal[e.id] !== undefined ? rsvpLocal[e.id] : e.myRsvp || null; }
+  function fmtChips(e) {
+    var one = function (k) { var t = k === 'online' ? 'Online' : 'In person'; return '<span class="ev-fmt" title="' + t + '" aria-label="' + t + '">' + T.ui(k === 'online' ? 'monitor' : 'pin', 13) + '<span class="fmt-txt">' + t + '</span></span>'; };
+    return e.format === 'hybrid' ? one('in_person') + one('online') : one(e.format === 'online' ? 'online' : 'in_person');
   }
+  function smallCard(e, past, timeOnly) {
+    var rs = rsvpOf(e), cx = e.status === 'cancelled';
+    var right = cx ? badge(e) : e.myCheckin ? '<span class="tag ok">✓ Checked in</span>'
+      : past ? ((rs === 'going' || rs === 'maybe') ? '<span class="tag miss">Missed</span>' : '')
+      : '<button class="evc-rsvp' + (rs ? ' set rs-' + rs : '') + '" type="button" data-rsvp-ev="' + esc(e.id) + '" aria-haspopup="true">' + (rs ? RSVP_LABEL[rs] + (rs === 'going' ? ' ✓' : '') : 'RSVP') + '</button>';
+    return '<div class="card evc' + (past ? ' past' : '') + '"><a class="evc-link" href="/event/?id=' + encodeURIComponent(e.id) + '">' +
+      T.thumb(e, flyer(e, true), 56) +
+      '<span class="evc-main"><b class="evc-title">' + esc(e.title) + '</b>' +
+      '<span class="evc-meta"><span class="evc-when">' + esc((timeOnly ? timeRange(e) : whenText(e)) + countText(e)) + '</span>' + cardTags(e, past) + '</span></span></a>' + right + '</div>';
+  }
+  // v0.45: the labels in one order on both sites: event type · audience · In person / Online, then ☆ to save it (signed in)
+  function cardTags(e, past) {
+    var fav = favLocal[e.id] !== undefined ? favLocal[e.id] : e.myFav;
+    return '<span class="evc-tags"><span class="ev-type">' + esc(T.label(e.kind)) + '</span>' + (e.access !== 'public' ? '<span class="ev-aud">' + esc(T.AUDIENCE[e.access] || '') + '</span>' : '') + fmtChips(e) +
+      (past || !S.valid() ? '' : '<button class="evc-fav' + (fav ? ' on' : '') + '" type="button" data-fav-ev="' + esc(e.id) + '" data-fav-kind="' + (fav || '') + '" aria-pressed="' + !!fav + '" aria-label="' + (fav ? 'In your favorites' : 'Save to your favorites') + '" title="' + (fav ? 'In your favorites' : 'Save to your favorites') + '">' + (fav ? '★' : '☆') + '</button>') + '</span>';
+  }
+  // "12 going" for people who are signed in and have RSVP'd at least once (remembered on this device)
+  function countText(e) {
+    if (!S.valid() || !e.going) return '';
+    var k = 'sosmn:has-rsvpd', has = false; try { has = !!localStorage.getItem(k); } catch (x) {}
+    if (!has && (e.myRsvp || Object.keys(rsvpLocal).length)) { has = true; try { localStorage.setItem(k, '1'); } catch (x) {} }
+    return has ? ' · ' + e.going + ' going' : '';
+  }
+  var favLocal = {};
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-fav-ev]'); if (!b) return;
+    ev.preventDefault(); ev.stopPropagation();
+    var id = b.dataset.favEv, kind = b.dataset.favKind;
+    if (kind === 'series') { toast('This is saved as a repeating event. Change it on the event page.', 4000); return; }
+    var on = kind === 'event';
+    S.api(on ? 'DELETE' : 'PUT', '/api/me/favorites/event/' + encodeURIComponent(id)).then(function () {
+      favLocal[id] = on ? null : 'event'; toast(on ? 'Removed from your favorites.' : '★ Saved to your favorites.'); redrawLists();
+    }).catch(function (x) { toast(x.message, 5000); });
+  }, true);
+  // RSVP from a card: sign in first if needed (and confirm contact details once), then Going / Tentative / Declined
+  function closeRsvpMenu() { var m = document.querySelector('.rsvp-menu'); if (m) m.remove(); }
+  function redrawLists() { cache = null; if (page === 'home') loadHome(); else if (page === 'calendar') loadCalendar(); }
+  document.addEventListener('click', function (ev) {
+    var pick = ev.target.closest && ev.target.closest('.rsvp-menu [data-rsvp-set]');
+    if (pick) {
+      var id = pick.parentNode.dataset.ev, st = pick.dataset.rsvpSet; closeRsvpMenu();
+      signIn('Sign in to RSVP.').then(function () { return S.api('PUT', '/api/events/' + encodeURIComponent(id) + '/rsvp', { status: st }); }).then(function () {
+        rsvpLocal[id] = st; toast(st === 'going' ? 'See you there! 🙏' : st === 'maybe' ? 'Marked as tentative.' : 'Thanks for letting us know.'); redrawLists();
+      }).catch(function (x) { if (x && x.message && x.message !== 'cancelled') toast(x.message, 4000); });
+      return;
+    }
+    var b = ev.target.closest && ev.target.closest('[data-rsvp-ev]');
+    if (!b) { if (!(ev.target.closest && ev.target.closest('.rsvp-menu'))) closeRsvpMenu(); return; }
+    ev.preventDefault();
+    var open = document.querySelector('.rsvp-menu'); closeRsvpMenu();
+    if (open && open.dataset.ev === b.dataset.rsvpEv) return;
+    if (!S.valid()) { signIn('Sign in to RSVP.').then(redrawLists).catch(function () {}); return; }
+    var cur = rsvpLocal[b.dataset.rsvpEv] !== undefined ? rsvpLocal[b.dataset.rsvpEv] : (b.classList.contains('rs-going') ? 'going' : b.classList.contains('rs-maybe') ? 'maybe' : b.classList.contains('rs-no') ? 'no' : null);
+    var m = document.createElement('div'); m.className = 'rsvp-menu'; m.dataset.ev = b.dataset.rsvpEv; m.setAttribute('role', 'menu');
+    m.innerHTML = ['going', 'maybe', 'no'].map(function (k) { return '<button type="button" role="menuitemradio" aria-checked="' + (cur === k) + '" data-rsvp-set="' + k + '"' + (cur === k ? ' class="on"' : '') + '>' + RSVP_LABEL[k] + '</button>'; }).join('');
+    var r = b.getBoundingClientRect();
+    m.style.top = (r.bottom + window.scrollY + 6) + 'px'; m.style.left = Math.max(8, r.right + window.scrollX - 160) + 'px';
+    document.body.appendChild(m);
+  });
 
   /* ---------- home: 4 upcoming events (★ featured first, then by date; the soonest featured is large) and 2 recent ones ---------- */
   function loadHome() {
@@ -391,8 +469,8 @@
       '<div class="ev-page-body"><div class="ev-type">' + T.icon(e.kind, 40) + '<p class="kicker">' + kicker(e) + (e.repeats ? ' · repeats ' + esc(e.repeats) : '') + '</p></div>' +
       '<h1>' + esc(e.title) + '</h1>' + (cx ? '<p class="notice warn"><b>This event was cancelled.</b></p>' : '') +
       '<p class="free-line">' + FREE + ' <span>This program is free of charge, like all our programs. No registration fee, no donations expected.</span></p>' +
-      '<p class="ev-when big">' + T.ui('calendar', 18) + ' ' + esc(fmt(e.startsAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })) + '<br>' + T.ui('clock', 18) + ' ' +
-        esc(fmt(e.startsAt, { hour: 'numeric', minute: '2-digit' }) + ' – ' + fmt(e.endsAt, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })) + '</p>' +
+      '<p class="ev-when big">' + T.ui('calendar', 18) + ' ' + esc(fmtE(e, e.startsAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })) + '<br>' + T.ui('clock', 18) + ' ' +
+        esc(fmtE(e, e.startsAt, { hour: 'numeric', minute: '2-digit' }) + ' – ' + fmtE(e, e.endsAt, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })) + '</p>' +
       (e.format !== 'online' ? '<p class="ev-where">' + T.ui('pin', 18) + ' <b>' + esc(e.venue || 'Minneapolis Meditation Center') + '</b>' + (e.address ? '<br>' + esc(e.address) : '') +
         ' · <a href="https://www.google.com/maps/search/?api=1&query=' + mapQ + '" target="_blank" rel="noopener">Map ↗</a></p>' : '') +
       (e.description ? '<div class="ev-desc-full">' + esc(e.description).replace(/\n/g, '<br>') + '</div>' : '') +
@@ -408,7 +486,7 @@
         (S.valid() && e.myRsvp ? '<span class="rsvp-note"><span class="rsvp-saved" id="rsvpNote"><span aria-hidden="true">✓</span> Saved</span> <small class="muted">· you can change this any time</small></span>' : '') + '</div>';
       if (!S.valid()) html += '<p class="small">Sign in with Google or Microsoft to RSVP. It takes a few seconds.</p><button class="btn btn-primary" id="rsvpSign" type="button">Sign in to RSVP</button>';
       else {
-        html += '<div class="rsvp" role="group" aria-label="RSVP">' + [['going', 'Going'], ['maybe', 'Maybe'], ['no', 'Can\u2019t go']].map(function (o) {
+        html += '<div class="rsvp" role="group" aria-label="RSVP">' + [['going', 'Going'], ['maybe', 'Tentative'], ['no', 'Declined']].map(function (o) {   // v0.45: the same words as the event cards and Copilot
           return '<button type="button" class="rsvp-btn' + (e.myRsvp === o[0] ? ' on' : '') + '" data-rsvp="' + o[0] + '" aria-pressed="' + (e.myRsvp === o[0]) + '">' + o[1] + '</button>';
         }).join('') + '</div>' +
           '<div class="guests" id="guestsRow"' + (e.myRsvp === 'going' || e.myRsvp === 'maybe' ? '' : ' hidden') + '><span>Bringing anyone? <small class="muted">family or friends, not counting you</small></span>' +
@@ -648,13 +726,15 @@
     }).catch(function (x) { if (x.message !== 'cancelled') box.innerHTML = '<div class="card"><p>' + esc(x.message) + '</p></div>'; });
   }
 
-  /* ---------- layout switch (phone / computer): the small icon in the header ---------- */
+  /* ---------- layout switch (phone / computer): "Layout" in the footer (v0.45; was an icon in the header) ---------- */
   function layoutSwitch() {
     var KEY = 'mc.layout', root = document.documentElement, btn = $('viewBtn');
     function pref() { try { return localStorage.getItem(KEY) || 'auto'; } catch (e) { return 'auto'; } }
     if (!btn) return;
     var m = root.getAttribute('data-layout') || 'mobile';
-    btn.innerHTML = T.ui(m === 'desktop' ? 'desktop' : 'phone', 18);
+    // v0.45: the switch moved from the header to the footer ("Layout: Auto"); the layout follows the screen by default
+    if (btn.hasAttribute('data-text')) btn.textContent = 'Layout: ' + (pref() === 'auto' ? 'Auto' : m === 'desktop' ? 'Computer' : 'Phone');
+    else btn.innerHTML = T.ui(m === 'desktop' ? 'desktop' : 'phone', 18);
     btn.title = 'Layout: ' + (pref() === 'auto' ? 'Auto (' + (m === 'desktop' ? 'computer' : 'phone') + ')' : m === 'desktop' ? 'Computer' : 'Phone');
     btn.onclick = function () {
       var p = pref(), opt = function (v, label, hint) {
@@ -664,6 +744,23 @@
         '<div class="actions"><button class="btn btn-ghost" data-close type="button">Close</button></div>');
       $('sheetBody').querySelectorAll('[data-view]').forEach(function (b) {
         b.onclick = function () { var u = new URL(location.href); u.searchParams.set('view', b.dataset.view); location.replace(u.toString()); };
+      });
+    };
+  }
+
+  /* ---------- theme (v0.45): Auto / Light / Dark, the same setting as Copilot (stored on sosmn.org, shared by both) ---------- */
+  function themeSwitch() {
+    var KEY = 'meditation-copilot:theme', btn = $('themeBtn'); if (!btn) return;
+    function pref() { try { var t = JSON.parse(localStorage.getItem(KEY)); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } }
+    function apply(t) { if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme'); }
+    function label() { btn.textContent = 'Theme: ' + ({ auto: 'Auto', light: 'Light', dark: 'Dark' })[pref()]; }
+    label();
+    btn.onclick = function () {
+      var p = pref(), opt = function (v, l) { return '<button type="button" class="btn btn-block ' + (p === v ? 'btn-primary' : 'btn-ghost') + '" data-theme-set="' + v + '" style="margin-top:8px">' + l + '</button>'; };
+      sheet('<h2 class="sheet-title">Theme</h2><p class="small muted">The same setting as in Meditation Copilot.</p>' + opt('auto', 'Auto (follow this device)') + opt('light', 'Light') + opt('dark', 'Dark') +
+        '<div class="actions"><button class="btn btn-ghost" data-close type="button">Close</button></div>');
+      $('sheetBody').querySelectorAll('[data-theme-set]').forEach(function (b) {
+        b.onclick = function () { var v = b.dataset.themeSet; try { if (v === 'auto') localStorage.removeItem(KEY); else localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} apply(v); label(); closeSheet(); };
       });
     };
   }
@@ -711,7 +808,7 @@
   document.querySelectorAll('.slideshow[data-photos]').forEach(function (el) {
     fetch(el.dataset.photos, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; }).then(function (l) { slideshow(el, Array.isArray(l) ? l : []); });
   });
-  layoutSwitch();
+  layoutSwitch(); themeSwitch();
   paintAccount();
   S.handleRedirect().catch(function (x) { toast(x.message, 5000); }).then(function (signedIn) {
     if (signedIn || S.valid()) ensureContact().catch(function () {});   // v0.31: also asks people already signed in to read the updated privacy notice

@@ -74,7 +74,7 @@ test('[site] the header stays in the same place on every page', async () => {
   const pos = [];
   for (const u of ['/', '/calendar/', '/news/', '/about/', '/guidelines/', '/whats-new/']) {
     await p.goto(SITE + u, { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
-    pos.push(await p.evaluate(() => ['.org', '.main-nav', '#viewBtn'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)].join(','); }).join(' | ')));
+    pos.push(await p.evaluate(() => ['.org', '.main-nav', '.hdr-end'].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)].join(','); }).join(' | ')));
   }
   assert.equal(new Set(pos).size, 1, 'logo, menu and layout button line up on every page: ' + pos.join(' / '));
   await p.goto(SITE + '/news/', { waitUntil: 'networkidle' }); await p.waitForTimeout(300);
@@ -86,8 +86,8 @@ test('[site] the header stays in the same place on every page', async () => {
 
 test('[site] event page says FREE and explains children and guidelines', async () => {
   const { p, ctx, errors } = await page(PHONE);
-  await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#upcoming a.card');
-  await p.click('#upcoming a.card'); await p.waitForSelector('.ev-page');
+  await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#upcoming .evc-link');
+  await p.click('#upcoming .evc-link .evc-title'); await p.waitForSelector('.ev-page');
   const t = await p.textContent('.ev-page');
   assert.match(t, /FREE/); assert.match(t, /children/i); assert.match(t, /visitor guidelines/i);
   await shot(p, 'site-event-phone'); assert.deepEqual(errors, []); await ctx.close();
@@ -276,13 +276,13 @@ test('[site] calendar: Upcoming (yesterday + 30 days), Recent with Show earlier,
     if (await p.$('#calMoreBtn')) { await p.click('#calMoreBtn'); await p.waitForTimeout(600); assert.match(p.url(), /to=\d{4}-\d{2}-\d{2}/, 'the address keeps how far you loaded'); }
     await p.click('[data-cv="recent"]'); await p.waitForSelector('.cal-dayh');
     assert.match(p.url(), /view=recent/);
-    const firstRecent = await p.$eval('.cal-list .ev-card', (a) => a.getAttribute('href'));
+    const firstRecent = await p.$eval('.cal-list .evc-link', (a) => a.getAttribute('href'));
     assert.ok(firstRecent, 'recent events listed');
     await p.click('[data-cv="month"]'); await p.waitForTimeout(500); assert.ok(!(await p.$eval('#calMonth', (e) => e.hidden)), 'Month works');
     await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForTimeout(400);
     assert.ok(await p.$('[data-cv="up"].on'), 'back to Upcoming on the next visit (not remembered)');
     await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForTimeout(800);
-    assert.ok((await p.$$('#upcoming a.card')).length <= 4, 'at most 4 upcoming');
+    assert.ok((await p.$$('#upcoming .ev-hero, #upcoming .evc')).length <= 4, 'at most 4 upcoming');
     if (!(await p.$eval('#recentSec', (e) => e.hidden))) { assert.ok((await p.$$('#recent a.card')).length <= 2, 'at most 2 recent'); assert.ok(await p.$('#recentSec a[href="/calendar/?view=recent"]')); }
     await shot(p, 'site-home-recent-desktop'); assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-site-lists').catch(() => {}); throw e; } finally { await ctx.close(); }
@@ -917,7 +917,7 @@ test('[site] v0.37: phone menu button, calendar fits a phone, the whole flyer at
   const t = Date.now(), ev = (await api('POST', '/api/admin/events', owner, { title: 'Flyer sizes (e2e)', format: 'in_person', kind: 'satsang', access: 'public', startsAt: t + 26 * 3600000, endsAt: t + 27 * 3600000, timezone: 'America/Chicago', flyerId: fl })).event;
   const { p, ctx, errors } = await page({ ...PHONE, viewport: { width: 375, height: 812 } });
   try {
-    await openReady(p, SITE + '/', '#upcoming a.card');
+    await openReady(p, SITE + '/', '#upcoming .evc-link');
     assert.equal(await p.isVisible('.main-nav'), false, 'no sideways menu strip on a phone');
     await p.click('#menuBtn'); await p.waitForSelector('.main-nav a[href="/about/"]', { state: 'visible' });
     assert.equal(await p.getAttribute('#menuBtn', 'aria-expanded'), 'true'); await shot(p, 'v037-menu-phone');
@@ -1119,7 +1119,7 @@ test('[site] v0.40: Dawn look: hall photo hero, own fonts, one accent colour, da
   for (const [dev, name] of [[PHONE, 'phone'], [DESKTOP, 'desktop']]) {
     const { p, ctx, errors } = await page(dev);
     try {
-      await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#upcoming .ev-lead', { timeout: 15000 });
+      await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#upcoming .evc-when', { timeout: 15000 });
       assert.match(await p.textContent('.hero'), /Always free\. Everyone welcome\./);
       assert.equal(await p.getAttribute('.hero-cta a:nth-child(1)', 'href'), '/calendar/');
       assert.equal(await p.getAttribute('.hero-cta a:nth-child(2)', 'href'), '/about/#first-visit');
@@ -1129,13 +1129,14 @@ test('[site] v0.40: Dawn look: hall photo hero, own fonts, one accent colour, da
       assert.ok(await p.evaluate(async () => { await document.fonts.ready; return document.fonts.check('600 20px Fraunces') && document.fonts.check('16px Inter'); }), 'Fraunces and Inter load from /fonts/');
       const bg = await p.$eval('.hero .btn-primary', (b) => getComputedStyle(b).backgroundColor);
       assert.equal(bg, 'rgb(227, 155, 45)', 'saffron accent button');
-      const firstCard = await p.$eval('#upcoming .ev-body', (b) => [...b.children].map((c) => c.className));
-      assert.equal(firstCard[0], 'ev-lead', 'cards lead with the date and time');
-      const tiny = await p.$$eval('.kicker, .tag, .ev-meta-line, .eyebrow', (l) => l.filter((x) => x.offsetParent && parseFloat(getComputedStyle(x).fontSize) < 13).length);
+      // v0.45: the featured card has the title (with RSVP) first, then the day and time
+      assert.ok(await p.$('#upcoming .ev-hero .evh-top [data-rsvp-ev], #upcoming .ev-hero .evh-top .tag'), 'RSVP on the featured card');
+      assert.match(await p.textContent('#upcoming .ev-hero .evc-when'), /\w{3}, \w{3} \d+ · \d/);
+      const tiny = await p.$$eval('.kicker, .tag, .ev-meta-line, .eyebrow, .evc-when, .ev-type, .ev-aud', (l) => l.filter((x) => x.offsetParent && parseFloat(getComputedStyle(x).fontSize) < 13).length);
       assert.equal(tiny, 0, 'labels are 13 px or larger');
       assert.equal(await p.$$eval('#upcoming', (l) => /[📍💻🗓🕒]/u.test(l[0].textContent)), false, 'line icons, not emoji');
       await shot(p, 'v040-home-' + name);
-      await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForSelector('.cal-dg .ev-card', { timeout: 15000 });
+      await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForSelector('.cal-dg .evc', { timeout: 15000 });
       if (name === 'desktop') {
         const cols = await p.$eval('.cal-dg-cards', (g) => getComputedStyle(g).gridTemplateColumns.split(' ').length);
         assert.equal(cols, 2, 'two columns of events on a computer');
@@ -1234,14 +1235,14 @@ test('[copilot] v0.42: header: full name, icon-only account with a mark, counts 
       assert.equal(await p.$('#viewBtn'), null, 'no layout button in the header');
       const nm = await p.$eval('.brand-name', (e) => [e.scrollWidth <= e.clientWidth + 1, e.getBoundingClientRect().right, document.querySelector('.top-right').getBoundingClientRect().left]);
       assert.ok(nm[0] && nm[1] <= nm[2], 'Meditation Copilot shows in full at ' + w + ' px: ' + nm);
-      assert.match(await p.textContent('#accountBtn'), /^✓$/, 'signed in: a green check, no name');
+      assert.match(await p.textContent('#accountBtn .acct-mark'), /^✓$/, 'signed in: a green check');
       await p.waitForFunction(() => /Active \d+ · now \d+/.test(document.querySelector('.brand-sub')?.textContent || ''), null, { timeout: 15000 });
       const fs = await p.$eval('#greet', (g) => parseFloat(getComputedStyle(g).fontSize)); assert.ok(fs <= 20, 'greeting at header size: ' + fs);
       await shot(p, 'v042-header-' + w);
       if (w === 390) {
         await p.evaluate(() => { MC.sync.state = () => ({ status: 'needs-auth' }); MC.emit('sync'); });
         await p.waitForTimeout(200);
-        const t = await p.textContent('#accountBtn'); assert.ok(/^[!✓]$/.test(t));
+        const t = await p.textContent('#accountBtn .acct-mark'); assert.ok(/^[!✓]$/.test(t));
         await p.waitForSelector('#shortTalks .section-title', { timeout: 15000 }).catch(() => {});
         if (await p.$('#shortTalks .section-title')) assert.match(await p.textContent('#shortTalks'), /^Listen to short talks before meditation/);
       }
@@ -1249,7 +1250,7 @@ test('[copilot] v0.42: header: full name, icon-only account with a mark, counts 
     } catch (e) { await shot(p, 'FAILED-v042-header-' + w).catch(() => {}); throw e; } finally { await ctx.close(); }
   }
   const { p, ctx } = await page(PHONE);
-  try { await newGuest(p); await p.evaluate(() => MC.account.setMode('guest')); assert.match(await p.textContent('#accountBtn'), /^\?$/, 'never signed in: a question mark'); } finally { await ctx.close(); }
+  try { await newGuest(p); await p.evaluate(() => MC.account.setMode('guest')); assert.match(await p.textContent('#accountBtn .acct-mark'), /^\?$/, 'never signed in: a question mark'); } finally { await ctx.close(); }
 });
 
 test('[copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card', async () => {
@@ -1316,4 +1317,53 @@ test('[copilot] v0.44: event cards in three lines with short times ("7–9 PM")'
       assert.deepEqual(errors, []);
     } catch (e) { await shot(p, 'FAILED-v044-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
   }
+});
+
+test('[site+copilot] v0.45: sosmn.org event cards match Copilot (RSVP from the card, Checked in / Missed), logo keeps its shape, layout switch in the footer; Copilot favorites RSVP and the daily commitment', async () => {
+  for (const [dev, name] of [[PHONE, 'phone'], [DESKTOP, 'desktop']]) {
+    const { p, ctx, errors } = await page(dev);
+    try {
+      await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#upcoming .evc', { timeout: 15000 });
+      const logo = await p.$eval('.org-mark img', (i) => i.getBoundingClientRect().width / i.getBoundingClientRect().height);
+      assert.ok(Math.abs(logo - 153 / 96) < 0.05, 'logo keeps its shape: ' + logo);
+      assert.equal(await p.$('header.site #viewBtn'), null, 'no layout button in the header');
+      assert.match(await p.textContent('footer.site #viewBtn'), /Layout: Auto/);
+      assert.doesNotMatch(await p.textContent('#upcoming .evc-when'), /:00/);
+      // RSVP from a card: sign in (local test), contact details, then the menu
+      await p.click('#upcoming .evc [data-rsvp-ev]');
+      await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'site45' + name + '@example.com'); await p.click('#tBtn');
+      await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
+      if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
+      await p.waitForFunction(() => !document.querySelector('#sheet[open]'), null, { timeout: 15000 }).catch(() => {});
+      await p.waitForSelector('#upcoming .evc [data-rsvp-ev]', { timeout: 15000 });
+      await p.click('#upcoming .evc [data-rsvp-ev]'); await p.waitForSelector('.rsvp-menu');
+      assert.deepEqual(await p.$$eval('.rsvp-menu button', (l) => l.map((b) => b.textContent.replace(' ✓', ''))), ['Going', 'Tentative', 'Declined']);
+      await p.click('.rsvp-menu [data-rsvp-set="going"]');
+      await p.waitForFunction(() => /Going ✓/.test(document.querySelector('#upcoming .evc [data-rsvp-ev]')?.textContent || ''), null, { timeout: 15000 });
+      assert.ok(await p.$$eval('#upcoming .evc-when', (l) => l.some((x) => /\d+ going/.test(x.textContent))), 'after an RSVP: how many are going');
+      assert.match(await p.textContent('#acct .acct-mark'), /✓/); if (name === 'desktop') assert.match(await p.textContent('#acct .acct-name'), /site45/);
+      await p.click('#upcoming [data-fav-ev]'); await p.waitForFunction(() => document.querySelector('#upcoming [data-fav-ev]')?.classList.contains('on'), null, { timeout: 15000 });
+      await shot(p, 'v045-site-home-' + name);
+      // one theme for both: chosen in Copilot (same storage on sosmn.org), followed here
+      await p.evaluate(() => localStorage.setItem('meditation-copilot:theme', JSON.stringify('dark'))); await p.reload({ waitUntil: 'networkidle' });
+      assert.equal(await p.getAttribute('html', 'data-theme'), 'dark'); assert.match(await p.textContent('#themeBtn'), /Theme: Dark/);
+      assert.equal(await p.$eval('body', (b) => getComputedStyle(b).backgroundColor), 'rgb(11, 16, 32)');
+      await shot(p, 'v045-site-dark-' + name);
+      await p.evaluate(() => localStorage.removeItem('meditation-copilot:theme')); await p.reload({ waitUntil: 'networkidle' });
+      await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForSelector('.cal-dg .evc', { timeout: 15000 });
+      assert.doesNotMatch(await p.textContent('.cal-dg .evc-when'), /:00/);
+      await shot(p, 'v045-site-calendar-' + name);
+      assert.deepEqual(errors.filter((e) => !/401|Not signed in/.test(e)), []);
+    } catch (e) { await shot(p, 'FAILED-v045-site-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
+  }
+  // Copilot: the commitment is the larger of the sittings and the challenge; favorites carry the RSVP status
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await signInCopilot(p, 'commit45@example.com');
+    await p.evaluate(() => { MC.saveSettings({ dailyTarget: 20 }); MC.collection('schedule').add({ id: 'sit45', title: 'Early morning meditation', time: '04:30', minutes: 90, days: [0, 1, 2, 3, 4, 5, 6], remind: -1, enabled: true }); MC.emit('data'); });
+    await p.goto(SITE + '/copilot/#home'); await p.waitForFunction(() => /of\s*90/.test(document.getElementById('cmScore')?.textContent || ''), null, { timeout: 15000 });
+    assert.match(await p.textContent('#cmGoals .cm-total'), /Total daily commitment · 90 min[\s\S]*larger of your sitting 90 min and/);
+    await shot(p, 'v045-commit');
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v045-commit').catch(() => {}); throw e; } finally { await ctx.close(); }
 });

@@ -79,6 +79,7 @@
     var mark = !signedIn() ? 'never' : (st === 'needs-auth' || st === 'error') ? 'expired' : 'ok';
     var face = acct.picture ? '<img class="acct-photo" src="' + MC.esc(acct.picture) + '" alt="" referrerpolicy="no-referrer">' : MC.ui('user', 22);
     b.innerHTML = '<span class="acct-ic" aria-hidden="true">' + face + '<span class="acct-mark mk-' + mark + '">' + ({ ok: '✓', expired: '!', never: '?' })[mark] + '</span></span>' +
+      (first && mark !== 'never' ? '<span class="acct-name" aria-hidden="true">' + MC.esc(first) + '</span>' : '') +   // v0.45: the first name under the icon, when there is room
       (dot && mark === 'ok' ? '<span class="dot" aria-hidden="true"></span>' : '');
     b.classList.add('icon-only');
     b.title = mark === 'ok' ? 'Signed in' + (first ? ' as ' + first : '') : mark === 'expired' ? 'Signed out: tap to sign in again' : 'Not signed in: tap to sign in';

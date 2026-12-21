@@ -165,7 +165,7 @@
     var evs = MC.eventsOn ? MC.eventsOn(key) : [];
     if (evs.length) {
       html += '<div class="log-day" style="margin-top:12px">SOS events</div>' + evs.map(function (e) {
-        return '<a class="ag-row ev-link' + (e.status === 'cancelled' ? ' cx' : '') + '" href="#event?e=' + encodeURIComponent(e.id) + '"><span class="ag-time">' + MC.esc(MC.fmtTime(e.startsAt)) + '</span>' +
+        return '<a class="ag-row ev-link' + (e.status === 'cancelled' ? ' cx' : '') + '" href="' + MC.esc(MC.siteUrl('/event/?id=' + encodeURIComponent(e.id))) + '"><span class="ag-time">' + MC.esc(MC.fmtTime(e.startsAt)) + '</span>' +
           '<span class="ag-main"><b>' + MC.esc(e.title) + '</b><small>' + (e.format === 'online' ? 'Online' : e.format === 'hybrid' ? 'In person & online' : 'In person') + '</small></span>' +
           (e.status === 'cancelled' ? '<span class="ag-st miss">Cancelled</span>' : e.myCheckin ? '<span class="ag-st ok">✓ Checked in</span>' : e.myRsvp === 'going' ? '<span class="ag-st now">Going</span>' : '<span class="muted">›</span>') + '</a>';
       }).join('');

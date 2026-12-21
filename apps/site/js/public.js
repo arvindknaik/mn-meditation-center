@@ -11,7 +11,14 @@
   var KEY = 'sosmn:public-me';   // name, email, phone and ZIP, remembered on this device only, to fill the forms next time
 
   function fmt(ms, o) { o = o || {}; o.timeZone = TZ; return new Intl.DateTimeFormat('en-US', o).format(new Date(ms)); }
-  function when(e) { return fmt(e.startsAt, { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + fmt(e.startsAt, { hour: 'numeric', minute: '2-digit' }) + '–' + fmt(e.endsAt, { hour: 'numeric', minute: '2-digit' }); }
+  // v0.45: in-person events in center time ("CT" when the visitor is elsewhere), online events in the visitor's time; short times
+  function fmtE(e, ms, o) { return new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: e.format === 'online' ? undefined : TZ }, o)).format(new Date(ms)); }
+  function when(e) {
+    var st = function (ms) { return fmtE(e, ms, { hour: 'numeric', minute: '2-digit' }).replace(/:00(?=\s?[AP]M)/, ''); }, a = st(e.startsAt), z = st(e.endsAt);
+    var m1 = /\s?([AP]M)$/.exec(a), m2 = /\s?([AP]M)$/.exec(z), away = false;
+    try { away = Intl.DateTimeFormat().resolvedOptions().timeZone !== TZ; } catch (x) {}
+    return fmtE(e, e.startsAt, { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + (m1 && m2 && m1[1] === m2[1] ? a.slice(0, m1.index) : a) + '–' + z + (e.format !== 'online' && away ? ' CT' : '');
+  }
   function where(e) { return e.format === 'online' ? 'Online' : e.format === 'hybrid' ? 'In person and online' : 'In person'; }
   function flyer(e, size) { return e.flyerId ? S.CFG.apiBase + '/api/flyers/' + encodeURIComponent(e.flyerId) + (size ? '?size=' + (size === true ? 'thumb' : size) : '') : null; }   // size: true/'thumb' (320 px), 'medium' (800 px), none = full (1600 px)
   function toast(m) { var t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 4000); }
@@ -58,8 +65,8 @@
         '<div class="ev-page-body"><div class="ev-type">' + T.icon(e.kind, 40) + '<p class="kicker">' + esc(T.label(e.kind)) + ' · ' + esc(where(e)) + (e.repeats ? ' · repeats ' + esc(e.repeats) : '') + '</p></div>' +
         '<h1>' + esc(e.title) + '</h1>' + (cx ? '<p class="notice warn"><b>This program was cancelled.</b></p>' : '') +
         '<p class="free-line">' + FREE + ' <span>This program is free of charge, like all our programs. No registration fee, no donations expected.</span></p>' +
-        '<p class="ev-when big">' + T.ui('calendar', 18) + ' ' + esc(fmt(e.startsAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })) + '<br>' + T.ui('clock', 18) + ' ' +
-          esc(fmt(e.startsAt, { hour: 'numeric', minute: '2-digit' }) + ' – ' + fmt(e.endsAt, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })) + '</p>' +
+        '<p class="ev-when big">' + T.ui('calendar', 18) + ' ' + esc(fmtE(e, e.startsAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })) + '<br>' + T.ui('clock', 18) + ' ' +
+          esc(fmtE(e, e.startsAt, { hour: 'numeric', minute: '2-digit' }) + ' – ' + fmtE(e, e.endsAt, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })) + '</p>' +
         (e.format !== 'online' ? '<p class="ev-where">' + T.ui('pin', 18) + ' <b>' + esc(e.venue || 'Minneapolis Meditation Center') + '</b>' + (e.address ? '<br>' + esc(e.address) : '') +
           ' · <a href="https://www.google.com/maps/search/?api=1&query=' + mapQ + '" target="_blank" rel="noopener">Map ↗</a></p>' : '') +
         (e.description ? '<div class="ev-desc-full">' + esc(e.description).replace(/\n/g, '<br>') + '</div>' : '') +
@@ -73,7 +80,7 @@
         '<div class="grid2"><div><label class="field" for="pPhone">Mobile phone <span class="muted">(optional)</span></label><input class="input" id="pPhone" type="tel" autocomplete="tel" value="' + esc(me.phone || '') + '"></div>' +
         '<div><label class="field" for="pZip">ZIP code <span class="muted">(optional)</span></label><input class="input" id="pZip" inputmode="numeric" autocomplete="postal-code" maxlength="10" value="' + esc(me.zip || '') + '"></div></div>' +
         '<label class="check small priv-agree"><input type="checkbox" id="pPriv"' + (me.privacyVersion === 2 ? ' checked' : '') + '> <span>I have read the <a href="/privacy/" target="_blank" rel="noopener">privacy notice</a>, including <a href="/privacy/#photos" target="_blank" rel="noopener">photos and video at center programs</a>.</span></label>' +
-        '<div class="rsvp" role="group" aria-label="RSVP">' + [['going', 'Going'], ['maybe', 'Maybe'], ['no', 'Can’t go']].map(function (o) {
+        '<div class="rsvp" role="group" aria-label="RSVP">' + [['going', 'Going'], ['maybe', 'Tentative'], ['no', 'Declined']].map(function (o) {
           return '<button type="button" class="rsvp-btn" data-st="' + o[0] + '" aria-pressed="false">' + o[1] + '</button>'; }).join('') + '</div>' +
         '<div class="guests" id="pGuestsRow" hidden><span>Bringing anyone? <small class="muted">family or friends, not counting you</small></span>' +
           '<span class="stepper"><button type="button" class="step" data-g="-1" aria-label="One fewer guest">−</button><b id="pGuests" aria-live="polite">0</b><button type="button" class="step" data-g="1" aria-label="One more guest">+</button></span></div>' +

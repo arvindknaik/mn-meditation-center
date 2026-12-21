@@ -18,14 +18,14 @@
   var app = $('app');
   var FORMAT = { in_person: 'In person', online: 'Online', hybrid: 'In person & online' };
   var T = window.SOS_TYPES;                                   // event types and audiences (js/types.js, shared with sosmn.org)
-  var ACCESS = T.AUDIENCE;                                     // public · satsang = Community (by invitation) · initiates
+  var ACCESS = T.AUDIENCE;                                     // public · satsang = Satsang (the satsang community) · initiates
   var KIND = {}; T.order.forEach(function (k) { KIND[k] = T.label(k); });
   var CATEGORY = { seeker: 'Seeker', friend: 'Satsangi', initiate: 'Initiate' };
   var CULTURE = { english: 'English', indian: 'Indian', spanish: 'Spanish', other: 'Other' };
   // People: stage (only moves up) and status (see SOSMN-SRM.md)
   var LEVEL = { potential: 'Potential', 'new': 'New', seeker: 'Seeker', satsangi: 'Satsangi', initiate: 'Initiate' };
   var LEVEL_HINT = { potential: 'We have their details; announcements only if they agreed', 'new': 'Interested: signed up for an event, hasn’t come yet',
-    seeker: 'Has come. Orientation: 5 workshops and 2 challenges', satsangi: 'Attends satsang regularly (set by an admin); sees Community events', initiate: 'Initiated (permanent): steady progress in meditation and seva' };
+    seeker: 'Has come. Orientation: 5 workshops and 2 challenges', satsangi: 'Attends satsang regularly (set by an admin); sees Satsang events', initiate: 'Initiated (permanent): steady progress in meditation and seva' };
   var STATUS = { active: ['Active', 'came in the last 60 days'], drifted: ['Drifted', 'came in the last 12 months, not in 60 days'], dropped: ['Dropped', 'last came over 12 months ago'],
     passive: ['Passive', 'away for a known reason; staying gently in touch'], declined: ['Declined', 'asked for no messages'] };
   var MILESTONE = { challenge_done: 'Finished a challenge (told us in person)', questions_clear: 'No open questions on the teachings', met_master: 'Met Sant Rajinder Singh Ji in person' };
@@ -274,7 +274,7 @@
     var order = { going: 0, maybe: 1, no: 2 };
     list.sort(function (a, b) { return (order[a.rsvp] - order[b.rsvp]) || (a.rsvpAt - b.rsvpAt); });
     $('subBody').innerHTML = '<div class="card">' + (list.length ? list.map(function (x) {
-      return '<div class="ad-row">' + personLine(x, '<b>' + { going: 'Going', maybe: 'Maybe', no: 'Can’t go' }[x.rsvp] + '</b>' + (x.guests ? ' + ' + x.guests + (x.guests === 1 ? ' guest' : ' guests') : '') +
+      return '<div class="ad-row">' + personLine(x, '<b>' + { going: 'Going', maybe: 'Tentative', no: 'Declined' }[x.rsvp] + '</b>' + (x.guests ? ' + ' + x.guests + (x.guests === 1 ? ' guest' : ' guests') : '') +
         ' · RSVP’d ' + esc(when(x.rsvpAt)) + (x.rsvpSource === 'public' ? ' on the public page' : '') + (x.checkedInAt ? ' · ✓ checked in' + (x.checkinSource === 'public' ? ' (public page)' : '') : '')) + '<a class="btn btn-ghost btn-sm" href="#person/' + encodeURIComponent(x.userId) + '">Profile</a></div>';
     }).join('') : '<p class="muted">No RSVPs yet.</p>') + '</div>';
   }
@@ -296,7 +296,7 @@
       '<div id="ckList">' + (list.length ? list.map(function (x) {
         var g = x.checkedInAt ? x.checkedInGuests : x.guests;
         return '<div class="ad-row" data-name="' + esc((x.name || '') + ' ' + (x.email || '')).toLowerCase() + '">' +
-          personLine(x, (x.rsvp ? { going: 'Going', maybe: 'Maybe', no: 'Can’t go' }[x.rsvp] : 'No RSVP') + (x.checkedInAt ? (x.checkedInAt > late ? ' · ✓ checked in later, on ' + esc(day(x.checkedInAt)) : ' · ✓ in at ' + esc(fmt(x.checkedInAt, { hour: 'numeric', minute: '2-digit' }))) +
+          personLine(x, (x.rsvp ? { going: 'Going', maybe: 'Tentative', no: 'Declined' }[x.rsvp] : 'No RSVP') + (x.checkedInAt ? (x.checkedInAt > late ? ' · ✓ checked in later, on ' + esc(day(x.checkedInAt)) : ' · ✓ in at ' + esc(fmt(x.checkedInAt, { hour: 'numeric', minute: '2-digit' }))) +
             ' (' + esc({ qr: 'QR', code: 'self', host: 'by admin', online: 'online' }[x.method] || x.method) + (x.checkinSource === 'public' ? ', public page' : '') + ')' : '')) +
           '<span class="ck-act"><span class="stepper sm" aria-label="Guests"><button type="button" class="step" data-gs="-1" data-u="' + esc(x.userId) + '">−</button><b data-gv="' + esc(x.userId) + '">' + (g || 0) + '</b><button type="button" class="step" data-gs="1" data-u="' + esc(x.userId) + '">+</button></span>' +
           (x.checkedInAt ? '<button class="btn btn-ghost btn-sm" data-undo="' + esc(x.userId) + '" type="button">Undo</button>' : '<button class="btn btn-primary btn-sm" data-ck="' + esc(x.userId) + '" type="button"' + (open ? '' : ' disabled') + '>Check in</button>') + '</span></div>';
@@ -356,7 +356,7 @@
       '<div><label class="field" for="apName">Name</label><input class="input" id="apName" required></div>' +
       '<div><label class="field" for="apPhone">Phone <span class="muted">(optional)</span></label><input class="input" id="apPhone" type="tel"></div>' +
       '<div><label class="field" for="apGuests">Guests</label><input class="input" id="apGuests" type="number" min="0" max="20" value="0"></div></div>' +
-      '<input type="hidden" id="apUser"><div class="radio-row"><label><input type="radio" name="apSt" value="going" checked> Going</label><label><input type="radio" name="apSt" value="maybe"> Maybe</label>' +
+      '<input type="hidden" id="apUser"><div class="radio-row"><label><input type="radio" name="apSt" value="going" checked> Going</label><label><input type="radio" name="apSt" value="maybe"> Tentative</label>' +
       '<label><input type="checkbox" id="apCk"> Check them in now</label></div>' +
       '<p class="error" id="apErr"></p><button class="btn btn-primary" type="submit">Add to event</button></form></div>';
     var t = null;
@@ -389,7 +389,7 @@
     S.api('GET', '/api/admin/events/' + encodeURIComponent(cur.id) + '/views').then(function (j) {
       $('subBody').innerHTML = '<div class="card"><p><b>' + n(j.total) + '</b> page views in total. Signed-in people who opened it:</p>' + ((j.viewers || []).length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>First opened</th><th>Last opened</th><th>Times</th><th>RSVP</th></tr></thead><tbody>' +
         j.viewers.map(function (v) {
-          return '<tr><td><a href="#person/' + encodeURIComponent(v.userId) + '">' + esc(v.name || v.email) + '</a><br><small class="muted">' + esc(v.email || '') + '</small></td><td>' + esc(when(v.firstAt)) + '</td><td>' + esc(when(v.lastAt)) + '</td><td>' + v.views + '</td><td>' + esc({ going: 'Going', maybe: 'Maybe', no: 'Can’t go' }[v.rsvp] || '—') + '</td></tr>';
+          return '<tr><td><a href="#person/' + encodeURIComponent(v.userId) + '">' + esc(v.name || v.email) + '</a><br><small class="muted">' + esc(v.email || '') + '</small></td><td>' + esc(when(v.firstAt)) + '</td><td>' + esc(when(v.lastAt)) + '</td><td>' + v.views + '</td><td>' + esc({ going: 'Going', maybe: 'Tentative', no: 'Declined' }[v.rsvp] || '—') + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<p class="muted">Nobody signed in has opened it yet.</p>') +
         '<p class="small muted">Visitors who aren’t signed in are counted but not named. Opening an invitation email can’t be seen.</p></div>';
     }).catch(function (x) { $('subBody').innerHTML = '<div class="card"><p>' + esc(x.message) + '</p></div>'; });
@@ -404,7 +404,7 @@
     var e = cur, t = reminderText(e);
     var list = rows.filter(function (x) { return x.rsvp === 'going' || x.rsvp === 'maybe'; });
     $('subBody').innerHTML = '<div class="grid2 top"><div class="card"><h2>✉️ Email</h2>' +
-      '<div class="radio-row"><label><input type="checkbox" class="emWho" value="going" checked> Going (' + list.filter(function (x) { return x.rsvp === 'going'; }).length + ')</label><label><input type="checkbox" class="emWho" value="maybe"> Maybe (' + list.filter(function (x) { return x.rsvp === 'maybe'; }).length + ')</label></div>' +
+      '<div class="radio-row"><label><input type="checkbox" class="emWho" value="going" checked> Going (' + list.filter(function (x) { return x.rsvp === 'going'; }).length + ')</label><label><input type="checkbox" class="emWho" value="maybe"> Tentative (' + list.filter(function (x) { return x.rsvp === 'maybe'; }).length + ')</label></div>' +
       '<label class="field" for="emSubj">Subject</label><input class="input" id="emSubj" value="' + esc(t.subject) + '">' +
       '<label class="field" for="emBody">Message</label><textarea class="input" id="emBody" rows="10">' + esc(t.body) + '</textarea>' +
       '<p class="small muted" id="emCount"></p><div class="adm-actions"><button class="btn btn-primary" id="emOpen" type="button">Open in my email app</button><button class="btn btn-ghost" id="emCopy" type="button">Copy addresses</button></div>' +
@@ -451,7 +451,7 @@
       '<div><label class="field" for="fKind">Type</label><select class="input" id="fKind">' + T.order.map(function (k) { return '<option value="' + k + '"' + ((e ? e.kind : 'workshop') === k ? ' selected' : '') + '>' + KIND[k] + '</option>'; }).join('') + '</select></div></div>' +
       '<div class="grid2"><div><label class="field" for="fAccess">Audience</label><select class="input" id="fAccess">' + Object.keys(ACCESS).map(function (k) { return '<option value="' + k + '"' + ((e ? e.access : 'public') === k ? ' selected' : '') + '>' + ACCESS[k] + '</option>'; }).join('') + '</select></div>' +
       '<div><label class="field">&nbsp;</label><label class="check"><input type="checkbox" id="fKids"' + (e && e.children ? ' checked' : '') + '> 👧 Children’s program available</label></div></div>' +
-      '<p class="small muted"><b>Public</b>: everyone. <b>Community</b>: people flagged Satsangi, and Initiates. <b>Initiates</b>: initiates only. Without a children’s program, the event page asks parents to keep children with them. Workshops and satsangs count toward each person’s stage.</p>' +
+      '<p class="small muted"><b>Public</b>: everyone. <b>Satsang</b>: people flagged Satsangi, and Initiates. <b>Initiates</b>: initiates only. Without a children’s program, the event page asks parents to keep children with them. Workshops and satsangs count toward each person’s stage.</p>' +
       '<div class="grid3"><div><label class="field" for="fDate">Date <span class="muted" id="fDateHint"></span></label><input class="input" id="fDate" type="date" required value="' + (st ? st.date : defDate) + '"></div>' +
       '<div><label class="field" for="fStart">Starts</label><input class="input" id="fStart" type="time" required value="' + (st ? st.time : '18:00') + '"></div>' +
       '<div><label class="field" for="fEnd">Ends</label><input class="input" id="fEnd" type="time" required value="' + (en ? en.time : '19:30') + '"></div></div>' +
@@ -878,7 +878,7 @@
         '<div class="kpi-grid" style="margin-top:12px">' + tile('First visits this month', n(j.firstVisitsThisMonth)) + tile('No mentor yet', n(j.noMentor), 'coming regularly') + tile('Sevadars', n(j.sevadars)) + tile('Everyone', n(j.total)) + '</div>' +
         '<details class="how"><summary>How stages and status are worked out</summary><ul class="small">' +
           '<li><b>Potential</b>: we have their details but they haven’t signed up for an event. <b>New</b>: signed up for an event, hasn’t come yet. <b>Seeker</b>: has come at least once; orientation = 5 workshops and 2 challenges (shared from Copilot or ticked here).</li>' +
-          '<li><b>Satsangi</b>: set by an admin on the person’s page (Follow-ups suggests people with 6+ satsangs in 3 months); they see <b>Community</b> events. <b>Initiate</b>: permanent.</li>' +
+          '<li><b>Satsangi</b>: set by an admin on the person’s page (Follow-ups suggests people with 6+ satsangs in 3 months); they see <b>Satsang</b> events. <b>Initiate</b>: permanent.</li>' +
           '<li>Stages only move up. <b>Status</b> follows the last visit: Active (60 days), Drifted (12 months), Dropped (longer). <b>Passive</b> is set by an admin with a reason; <b>Declined</b> means they asked for no messages (they chose it in their details, or an admin set it).</li></ul></details></div>' +
         '<div class="card"><div class="filters"><input type="search" class="input" id="jq" placeholder="Search name, email or ZIP" value="' + esc(jFilter.q) + '">' +
           '<label class="chk"><input type="checkbox" id="jSv"' + (jFilter.sevadar ? ' checked' : '') + '> Sevadars</label><label class="chk"><input type="checkbox" id="jNm"' + (jFilter.nomentor ? ' checked' : '') + '> No mentor</label>' +
@@ -959,12 +959,12 @@
         '<div class="card"><h2>Timeline</h2>' + (tl.length ? '<ul class="timeline">' + tl.map(function (x) {
           var what = x.type === 'joined' ? 'Signed up' : x.type === 'milestone' ? 'Milestone: ' + esc(MILESTONE[x.kind] || x.kind) : x.type === 'challenge' ? '🏅 Finished a challenge: ' + esc(x.title) :
             TL[x.type] + ' <a href="#event/' + encodeURIComponent(x.eventId) + '">' + esc(x.title) + '</a>' + (KIND[x.kind] ? ' <span class="tag">' + esc(KIND[x.kind]) + '</span>' : '') +
-            (x.type === 'rsvp' ? ' · ' + esc({ going: 'Going', maybe: 'Maybe', no: 'Can’t go' }[x.status] || x.status) : '') + (x.guests ? ' · +' + x.guests + ' guests' : '') + (x.type === 'viewed' && x.views > 1 ? ' · ' + x.views + ' times' : '');
+            (x.type === 'rsvp' ? ' · ' + esc({ going: 'Going', maybe: 'Tentative', no: 'Declined' }[x.status] || x.status) : '') + (x.guests ? ' · +' + x.guests + ' guests' : '') + (x.type === 'viewed' && x.views > 1 ? ' · ' + x.views + ' times' : '');
           return '<li class="tl-' + esc(x.type) + '"><span class="tl-when">' + esc(when(x.at)) + '</span><span>' + what + '</span></li>';
         }).join('') + '</ul>' : '<p class="muted">Nothing yet.</p>') + '</div></div></div>';
       var patch = function (body, msg) { return S.api('PATCH', '/api/admin/users/' + encodeURIComponent(uid) + '/journey', body).then(function () { toast(msg); drawPerson(uid); }).catch(function (x) { toast(x.message); }); };
       $('pLv').onchange = function () {
-        var v = this.value, msg = v === 'satsangi' ? 'Flag ' + first(p.name) + ' as Satsangi? They will see Community events.' : v === 'initiate' ? 'Mark ' + first(p.name) + ' as Initiate? This confirms their initiation.' : J.level === 'initiate' ? 'This revokes ' + first(p.name) + '’s Initiate status (they can’t declare it again in Copilot). Continue?' : '';
+        var v = this.value, msg = v === 'satsangi' ? 'Flag ' + first(p.name) + ' as Satsangi? They will see Satsang events.' : v === 'initiate' ? 'Mark ' + first(p.name) + ' as Initiate? This confirms their initiation.' : J.level === 'initiate' ? 'This revokes ' + first(p.name) + '’s Initiate status (they can’t declare it again in Copilot). Continue?' : '';
         if (msg && !window.confirm(msg)) { this.value = J.level; return; }
         patch({ stage: v === auto ? null : v }, 'Stage updated.'); };
       if ($('pIniOk')) $('pIniOk').onclick = function () { patch({ confirmInitiate: true }, 'Initiate status confirmed.'); };

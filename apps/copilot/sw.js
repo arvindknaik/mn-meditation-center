@@ -1,6 +1,6 @@
 /* Meditation Copilot service worker
  * Release checklist: bump CACHE_VERSION here AND the ?v= number on the css/js links in index.html. */
-const CACHE_VERSION = 'v28';
+const CACHE_VERSION = 'v29';
 const CACHE = 'meditation-copilot-' + CACHE_VERSION;
 const ASSETS = [
   './',
@@ -28,6 +28,7 @@ const ASSETS = [
   './js/calendar.js',
   './js/vendor/qrcode.js',
   './js/events.js',
+  '../js/types.js',   // v0.45: shared with sosmn.org
   './js/library.js',
   './js/share.js',
   './js/social.js',

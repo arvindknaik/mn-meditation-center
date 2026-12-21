@@ -28,6 +28,13 @@
     return 'Good evening';
   }
 
+  // Where the daily commitment comes from, in a few words under the total
+  function commitWhy(sitMin, chMin, n) {
+    var c = MC.challenge && MC.challenge.current && MC.challenge.current(), chName = c && !c.ended && !c.done ? ((c.run && c.run.plan ? c.run.title : '42-Day Challenge') || 'your challenge') : '';
+    var a = n ? 'your sitting' + (n > 1 ? 's' : '') + ' ' + MC.fmtMin(sitMin) + ' min' : '';
+    var b = chName ? chName + ' ' + MC.fmtMin(chMin) + ' min a day' : MC.settings.dailyTarget ? 'your daily target ' + MC.fmtMin(chMin) + ' min' : '';
+    return a && b ? 'The larger of ' + a + ' and ' + b + '.' : a ? 'From ' + a + '.' : b ? 'From ' + b + '.' : '';
+  }
   function render() {
     if (MC.account) MC.account.renderBanner();
     if (MC.renderGettingStarted) MC.renderGettingStarted();
@@ -40,11 +47,16 @@
     if ($('topDate')) $('topDate').textContent = MC.fmtDate(new Date(), { weekday: 'short', month: 'short', day: 'numeric' });   // v0.37: the date sits in the header
 
     // v0.43: Meditation commitment today: "15 of 60", then each sitting and the daily total with ✓ (done), ○ (still ahead) or "missed"
+    // v0.45: the commitment = the larger of today's planned sittings (all added up) and the challenge's daily minutes.
+    // One sitting counts toward both, so they are not added together.
+    var occs = MC.dayAgenda ? MC.dayAgenda(MC.today()) : [];
+    var sitMin = occs.reduce(function (a, o) { return a + (Number(o.item.minutes) || 0); }, 0), chMin = target;
+    target = Math.max(sitMin, chMin);
     var done = today.minutes, met = done >= target;
     $('todayMin').textContent = MC.fmtMin(done);
     $('cmTarget').textContent = MC.fmtMin(target);
     $('cmScore').className = 'cm-score' + (met ? ' met' : '');
-    var occs = MC.dayAgenda ? MC.dayAgenda(MC.today()) : [], nextSit = occs.filter(function (o) { return o.status === 'now' || o.status === 'upcoming'; })[0];
+    var nextSit = occs.filter(function (o) { return o.status === 'now' || o.status === 'upcoming'; })[0];
     var mark = function (st) {
       return st === 'done' ? '<span class="cm-mk ok" aria-label="Done">✓</span>'
         : st === 'missed' ? '<span class="cm-mk missed">missed</span>'
@@ -56,7 +68,8 @@
         return '<div class="cm-goal"><span><b>' + MC.esc(o.item.title || 'Meditation') + '</b> <span class="muted">(' + MC.esc(MC.fmtClockTime ? MC.fmtClockTime(o.item.time) : o.item.time) + ')</span> · ' + o.item.minutes + ' min</span>' + mark(STATE[o.status]) + '</div>';
       }).join('') +
       '<div class="cm-goal cm-total"><span><b>Total daily commitment</b> · ' + MC.esc(MC.fmtMin(target)) + ' min ' +
-        '<button class="cm-edit" id="targetBtn" type="button" aria-label="' + (MC.targetLocked() ? 'Set by your challenge' : 'Change your daily commitment') + '" title="' + (MC.targetLocked() ? 'Set by your challenge' : 'Change') + '">✎</button></span>' + mark(met ? 'done' : 'todo') + '</div>' +
+        '<button class="cm-edit" id="targetBtn" type="button" aria-label="' + (MC.targetLocked() ? 'Set by your challenge' : 'Change your daily commitment') + '" title="' + (MC.targetLocked() ? 'Set by your challenge' : 'Change') + '">✎</button>' +
+        '<span class="cm-why">' + MC.esc(commitWhy(sitMin, chMin, occs.length)) + '</span></span>' + mark(met ? 'done' : 'todo') + '</div>' +
       (occs.length ? '' : '<button class="next-sit muted" type="button" data-add-sit>⏰ Set your daily sitting times ›</button>');
     $('cmStart').textContent = nextSit && nextSit.status === 'now' ? 'Start ' + (nextSit.item.title || 'meditation') + ' · ' + nextSit.item.minutes + ' min' : 'Start meditation';
     $('cmStart').onclick = function () { if (nextSit && nextSit.status === 'now' && MC.startPreset) MC.startPreset(nextSit.item.minutes); else MC.go('timer'); };

@@ -14,8 +14,15 @@
   --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --radius: 18px;
 }
+/* v0.45: the theme follows Copilot's setting (Auto / Light / Dark, shared on sosmn.org): html[data-theme] when chosen, else the device */
+:root[data-theme="dark"] {
+    --bg: #0b1020; --bg-glow: #18204a; --card: #141b33; --card-2: #1a2342; --text: #eef1f8; --muted: #9aa3c0; --line: #222b4d;
+    --navy: #dfe4f7; --navy-2: #b9c2e8; --navy-soft: #1f2a52; --gold: #f2c14e; --gold-ink: #f2c14e; --gold-soft: #2e2714; --gold-bright: #f2c14e;
+    --accent: #f2c14e; --accent-2: #f6cf6f; --accent-ink: #0b1020;
+    --ok: #7fd3a1; --ok-soft: #12352a; --danger: #ff8a80; --danger-soft: #3b1715; --shadow: 0 10px 30px rgba(0, 0, 0, .45); color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0b1020; --bg-glow: #18204a; --card: #141b33; --card-2: #1a2342; --text: #eef1f8; --muted: #9aa3c0; --line: #222b4d;
     --navy: #dfe4f7; --navy-2: #b9c2e8; --navy-soft: #1f2a52; --gold: #f2c14e; --gold-ink: #f2c14e; --gold-soft: #2e2714; --gold-bright: #f2c14e;
     --accent: #f2c14e; --accent-2: #f6cf6f; --accent-ink: #0b1020;
@@ -185,7 +192,8 @@ a.card:hover { transform: translateY(-2px); box-shadow: 0 14px 34px rgba(4, 58, 
 .m-logo i { width: 9px; height: 9px; display: block; }
 .m-logo i:nth-child(1) { background: #f25022; } .m-logo i:nth-child(2) { background: #7fba00; } .m-logo i:nth-child(3) { background: #00a4ef; } .m-logo i:nth-child(4) { background: #ffb900; }
 .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 11px 18px; border-radius: 99px; font-weight: 600; font-size: .92rem; z-index: 50; box-shadow: var(--shadow); max-width: calc(100% - 32px); }
-@media (prefers-color-scheme: dark) { .toast { color: var(--bg); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .toast { color: var(--bg); } }
+:root[data-theme="dark"] .toast { color: var(--bg); }
 
 /* Footer */
 footer.site { margin-top: 32px; border-top: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: .88rem; }
@@ -630,3 +638,54 @@ html.mc-desktop .cal-dg-cards { grid-template-columns: repeat(2, minmax(0, 1fr))
 #first-visit, #directions, #master, #center { scroll-margin-top: 110px; }
 /* v0.40: pages whose <main> is itself .site-inner (Calendar) were shrink-wrapped by the flex body: always take the full width */
 main.site-inner { width: 100%; }
+
+/* ---------- v0.45 ---------- */
+/* The SOS logo keeps its shape: it never shrinks when the header is tight */
+.org-mark { flex: 0 0 auto; }
+.org-mark img { max-width: none; width: auto; }
+.linkish { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+/* Event cards, the same as in Copilot: picture · title (2 lines) beside RSVP · day and time with the labels */
+.evc { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "pic title rsvp" "pic meta meta"; column-gap: 12px; row-gap: 6px; align-items: center; padding: 12px 14px; margin: 0 0 10px; }
+.evc-link, .evc-main { display: contents; color: var(--text); text-decoration: none; }
+.evc-link > .type-ico, .evc-link > img, .evc-link > svg { grid-area: pic; width: 56px !important; height: 56px !important; border-radius: 10px; object-fit: cover; }
+.evc-title { grid-area: title; align-self: start; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.evc-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; min-width: 0; }
+.evc-when { font-size: .8125rem; color: var(--muted); font-weight: 600; }
+.evc-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
+.ev-type, .ev-aud { font-size: .8125rem; font-weight: 600; color: var(--text); border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; }
+.ev-aud { color: var(--gold-ink); }
+.ev-fmt { display: inline-flex; align-items: center; gap: 4px; font-size: .75rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--gold-ink); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+html:not(.mc-desktop) .ev-fmt .fmt-txt { display: none; }
+html:not(.mc-desktop) .ev-fmt { padding: 2px 5px; }
+@media (min-width: 520px) { html:not(.mc-desktop) .ev-fmt .fmt-txt { display: inline; } html:not(.mc-desktop) .ev-fmt { padding: 1px 6px; } }
+.evc > .evc-rsvp, .evc > .tag { grid-area: rsvp; align-self: start; }
+.evc.past .evc-title { color: var(--muted); }
+.evc-rsvp { border: 1.5px solid var(--accent); background: transparent; color: var(--gold-ink); font: 700 .85rem/1 var(--sans); border-radius: 99px; padding: 9px 14px; cursor: pointer; white-space: nowrap; }
+.evc-rsvp.set.rs-going { background: var(--accent); color: var(--accent-ink); }
+.evc-rsvp.set.rs-maybe { background: var(--gold-soft); }
+.evc-rsvp.set.rs-no { border-color: var(--line); color: var(--muted); }
+.tag.miss { background: var(--card-2); color: var(--muted); }
+.rsvp-menu { position: absolute; z-index: 60; display: flex; flex-direction: column; width: 160px; padding: 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.rsvp-menu button { text-align: left; border: 0; background: none; color: var(--text); font: 600 .95rem var(--sans); padding: 10px 12px; border-radius: 10px; cursor: pointer; }
+.rsvp-menu button:hover, .rsvp-menu button.on { background: var(--gold-soft); }
+.rsvp-menu button.on::after { content: " ✓"; color: var(--gold-ink); }
+html.mc-desktop .cal-dg-cards .evc { margin: 0; }
+/* v0.45: account button, the same as Copilot: person icon + mark (✓ / ! / ?), first name under it when there is room */
+.acct-icon { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; border: 1px solid var(--line); background: var(--card); color: var(--navy); border-radius: 14px; padding: 4px 8px; min-width: 40px; min-height: 40px; justify-content: center; cursor: pointer; font: inherit; }
+.acct-icon:hover { background: var(--card-2); }
+.acct-ic { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; }
+.acct-mark { position: absolute; right: -7px; bottom: -5px; min-width: 15px; height: 15px; padding: 0 2px; border-radius: 99px; display: grid; place-items: center; font: 800 10px/1 var(--sans); color: #fff; box-shadow: 0 0 0 2px var(--card); }
+.acct-mark.mk-ok { background: #2f9e5b; }
+.acct-mark.mk-expired { background: #d97a00; }
+.acct-mark.mk-never { background: #7a7f9a; }
+.acct-name { display: block; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; font-weight: 600; color: var(--muted); line-height: 1.1; }
+@media (max-width: 359px) { .acct-name { display: none; } }
+/* v0.45: the featured card: same RSVP, short time and labels as the other cards */
+.ev-hero .evh-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.ev-hero .evh-link, .ev-hero a.ev-desc, .ev-hero a.ev-img { color: inherit; text-decoration: none; }
+.ev-hero .evc-meta { margin: 4px 0 2px; }
+.ev-hero .evc-rsvp { flex: 0 0 auto; }
+.evc-fav { border: 0; background: none; color: var(--muted); font-size: 1.15rem; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: 8px; }
+.evc-fav.on { color: var(--gold-ink); }
+.evc-fav:hover { background: var(--card-2); }
+@media (max-width: 419px) { header.site .acct-name { display: none; } }
