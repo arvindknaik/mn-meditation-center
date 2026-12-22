@@ -1,12 +1,12 @@
-# Test report — v0.47-b2 — ✅ passed
+# Test report — v0.47-b3 — ✅ passed
 
-Dec 22, 2026, 1:05 PM · commit 0d336a2 · suites: unit, api, e2e
+Dec 22, 2026, 1:20 PM · commit a411766 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 37 | 0 | 5 s |
-| api | 41 | 0 | 119 s |
-| e2e | 49 | 0 | 952 s |
+| unit | 39 | 0 | 6 s |
+| api | 41 | 0 | 46 s |
+| e2e | 49 | 0 | 147 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -24,7 +24,7 @@ Dec 22, 2026, 1:05 PM · commit 0d336a2 · suites: unit, api, e2e
 | pictures | 1 | 0 |
 | privacy | 1 | 0 |
 | public | 2 | 0 |
-| release | 6 | 0 |
+| release | 8 | 0 |
 | session | 2 | 0 |
 | seva | 2 | 0 |
 | site | 13 | 0 |
@@ -69,6 +69,8 @@ Dec 22, 2026, 1:05 PM · commit 0d336a2 · suites: unit, api, e2e
 - ✅ [library] items are checked before they are saved or approved (unit)
 - ✅ library items carry a "For" audience; the v0.24 draft quizzes are complete (unit)
 - ✅ v0.27: "Test as" and the local test sign-in are never on in production (unit)
+- ✅ [release] every deploy deploys the database changes, the events server and both sites, in that order, before it returns (unit)
+- ✅ [release] the smoke test checks the build that was just deployed (unit)
 - ✅ [release] no passwords, keys or secrets in tracked or new files (unit)
 - ✅ [srm] stages: Potential, New, Seeker, Satsangi, Initiate (unit)
 - ✅ [srm] status: Active, Drifted, Dropped, Passive, Declined (unit)

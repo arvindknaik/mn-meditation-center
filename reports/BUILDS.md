@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.47-b3 | 2026-12-22 | a411766 | 129/129 | v0.47 Faster builds, Follow-ups texting with consent, and the SRM portal at sosmn.org/srm (Host Admins sign in with Google only, see their assigned seekers' engagement, reach out with a contact log); fixed the release script so both sites are deployed. |
 | v0.47-b2 | 2026-12-22 | 0d336a2 | 127/127 | v0.48 SRM portal at sosmn.org/srm: Host Admins sign in with Google only, see just their assigned seekers with engagement (check-ins, RSVPs, days active), reach out by email, text or WhatsApp from their own accounts with a contact log and a once-a-week check; admins assign Host Admins. |
 | v0.47-b1 | 2026-12-22 | 5eccd75 | 125/125 | v0.47 Faster builds (reuse passing tests, browser tests in 3 groups, events server redeployed only when changed, Full build option) and Follow-ups texting: Text and WhatsApp buttons only with the person's OK, send buttons for Super Admins and Admins only, and how each follow-up was sent. |
 | v0.46-b1 | 2026-12-22 | ff852cc | 123/123 | v0.46 Event model: ten program types (Public Intro → Talk), Community audience, join link rules, locations (center, private home city-only, partner, other) with saved places, the place line on event cards, a Cloudflare sign-in check in the release script, and tests stop at the first failing suite. |
