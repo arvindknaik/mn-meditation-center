@@ -1,6 +1,6 @@
 # SRM portal for Host Admins (sosmn.org/srm)
 
-**Status:** agreed with Arvind on Dec 22, 2026. **Built in v0.48 (Phase A).** Phase B (Copilot "Message the center" chat) is planned after Host Admins have used Phase A for a while. Project doc: `SOSMN-SRM-PORTAL.md`. See also `SOSMN-SRM.md` and `SOSMN-MESSAGING.md`.
+**Status:** agreed with Arvind on Dec 22, 2026. **Built in v0.47 (from build b2; first planned as v0.48).** Phase B (Copilot "Message the center" chat) is planned after Host Admins have used Phase A for a while. Project doc: `SOSMN-SRM-PORTAL.md`. See also `SOSMN-SRM.md` and `SOSMN-MESSAGING.md`.
 
 ## Phase A: the portal
 
@@ -18,7 +18,7 @@
 ### What a Host Admin sees about each assigned seeker
 - Name, stage, status; their other Host Admins.
 - Last check-in (date, event type, title); upcoming RSVPs (Going, Tentative); check-ins in 30 and 90 days and in all.
-- **Days active** on sosmn.org and in Copilot in the last 7, 30 and 90 days (sosmn.org notes one day a day per signed-in person; Copilot through its presence), and last seen. Counting starts with v0.48.
+- **Days active** on sosmn.org and in Copilot in the last 7, 30 and 90 days (sosmn.org notes one day a day per signed-in person; Copilot through its presence), and last seen. Counting starts with this release.
 - Email and phone, and whether they said OK to texts and WhatsApp.
 - **Not shown:** Copilot practice (sittings, reading, challenges), admin notes, milestones, anyone not assigned to them.
 - Privacy notice: new lines on the days used, the contact log, and what the Host Admin who looks after someone sees.
@@ -39,5 +39,5 @@
 - To be specified after the Phase A trial.
 
 ## Build and release log
-- **v0.48 (built Dec 22, 2026):** migration `0038_srm_portal.sql` (`user_hosts`, `user_days`, `contacts`; earlier follow-ups sent by email/text/WhatsApp moved into the contact log). API: `/api/srm/me|seekers|followups|contacts`, `/api/visit`, `/api/admin/hosts`, `/api/admin/hosts/assign`, `/api/admin/users/:id/hosts`; admin Follow-ups scoped for Host Admins. sosmn.org: `/srm/` (Follow-ups, Seekers, How to reach out), "My seekers (SRM)" in the account menu, the once-a-day visit note, privacy notice lines. Admin: Host Admins on a person's page, People → Assign Host Admins. Follow-up messages shared between admin and the portal (`js/types.js`). Tests: unit 37, API 41, e2e 49.
-  Build description: *v0.48 SRM portal at sosmn.org/srm: Host Admins sign in with Google only, see just their assigned seekers with engagement (check-ins, RSVPs, days active), reach out by email, text or WhatsApp from their own accounts with a contact log and a once-a-week check; admins assign Host Admins.*
+- **v0.47-b2 (built Dec 22, 2026; planned as v0.48):** migration `0038_srm_portal.sql` (`user_hosts`, `user_days`, `contacts`; earlier follow-ups sent by email/text/WhatsApp moved into the contact log). API: `/api/srm/me|seekers|followups|contacts`, `/api/visit`, `/api/admin/hosts`, `/api/admin/hosts/assign`, `/api/admin/users/:id/hosts`; admin Follow-ups scoped for Host Admins. sosmn.org: `/srm/` (Follow-ups, Seekers, How to reach out), "My seekers (SRM)" in the account menu, the once-a-day visit note, privacy notice lines. Admin: Host Admins on a person's page, People → Assign Host Admins. Follow-up messages shared between admin and the portal (`js/types.js`). Tests: unit 37, API 41, e2e 49.
+  Build description: *v0.47 SRM portal at sosmn.org/srm: Host Admins sign in with Google only, see just their assigned seekers with engagement (check-ins, RSVPs, days active), reach out by email, text or WhatsApp from their own accounts with a contact log and a once-a-week check; admins assign Host Admins.*

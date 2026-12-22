@@ -119,9 +119,10 @@ async function deployAll(envName, v) {
   const apiFp = apiFingerprint(), prev = deployments()[envName];
   if (!FULL && prev && prev.apiFp === apiFp) console.log(`\n▶ Events server: no changes since ${prev.apiBuild || prev.build}, not redeployed`);
   else { say('Deploying the events server'); await cf('Deploying the events server', ['deploy', ...e, '--var', `APP_VERSION:${label(v)}`], { cwd: path.join(ROOT, 'api'), hint }); }
-  return { apiFp, apiBuild: !FULL && prev && prev.apiFp === apiFp ? prev.apiBuild || prev.build : label(v) };
   say('Deploying sosmn.org'); await cf('Deploying sosmn.org', ['deploy', ...e], { cwd: path.join(ROOT, 'deploy/site'), hint });
   say('Deploying the admin site'); await cf('Deploying the admin site', ['deploy', ...e], { cwd: path.join(ROOT, 'deploy/admin'), hint });
+  // (v0.48 fix: in v0.47 this return came before the two site deploys, so they never ran)
+  return { apiFp, apiBuild: !FULL && prev && prev.apiFp === apiFp ? prev.apiBuild || prev.build : label(v) };
 }
 async function smoke(envName, v) {
   const conf = readJSON(`deploy/env/${envName}.json`);
