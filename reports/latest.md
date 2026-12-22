@@ -1,12 +1,12 @@
-# Test report — v0.45-b1 — ✅ passed
+# Test report — v0.46-b0 — ❌ FAILED
 
-Dec 21, 2026, 3:51 PM · commit 8c4a528 · suites: unit, api, e2e
+Dec 21, 2026, 11:48 PM · commit e7e1b5e · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 37 | 0 | 7 s |
-| api | 38 | 0 | 139 s |
-| e2e | 46 | 0 | 579 s |
+| unit | 36 | 1 | 6 s |
+| api | 39 | 0 | 64 s |
+| e2e | 47 | 0 | 331 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -16,10 +16,10 @@ Dec 21, 2026, 3:51 PM · commit 8c4a528 · suites: unit, api, e2e
 | challenges | 14 | 0 |
 | checkin | 5 | 0 |
 | copilot | 8 | 0 |
-| events | 4 | 0 |
+| events | 4 | 1 |
 | library | 15 | 0 |
 | newsletter | 3 | 0 |
-| other | 3 | 0 |
+| other | 4 | 0 |
 | people | 4 | 0 |
 | pictures | 1 | 0 |
 | privacy | 1 | 0 |
@@ -35,7 +35,12 @@ Dec 21, 2026, 3:51 PM · commit 8c4a528 · suites: unit, api, e2e
 | timer | 2 | 0 |
 | visitors | 2 | 0 |
 
+## Failures
+- **[events] event type, audience and children’s program are validated** (unit)
 
+  ```
+  Expected values to be strictly equal:&#10;&#10;'talk' !== 'intro'
+  ```
 
 <details><summary>All tests</summary>
 
@@ -75,7 +80,7 @@ Dec 21, 2026, 3:51 PM · commit 8c4a528 · suites: unit, api, e2e
 - ✅ [challenges] minute choices are cleaned and sorted (unit)
 - ✅ [challenges] bad values are refused (unit)
 - ✅ [challenges] output shape used by Copilot (unit)
-- ✅ [events] event type, audience and children’s program are validated (unit)
+- ❌ [events] event type, audience and children’s program are validated (unit)
 - ✅ [release] health check answers with a version (api)
 - ✅ [challenges] starter program is listed in priority order (api)
 - ✅ [challenges] admins can change a challenge; others are refused (api)
@@ -114,6 +119,7 @@ Dec 21, 2026, 3:51 PM · commit 8c4a528 · suites: unit, api, e2e
 - ✅ [smile] v0.33: on the day — Children Team check-in and check-out to a named guardian, notices, teen self check-in, attendance (api)
 - ✅ [smile] v0.34: The Light Path — milestones, starting levels, teachers tick, the ceremony; parents see only a progress bar (api)
 - ✅ [events] v0.33: walk-ins are counted (a check-in also records a Going RSVP, so it is noted at check-in) (api)
+- ✅ [events] v0.46 event model: types, channel rules, locations (center, private home, partner, other), saved places (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
@@ -160,7 +166,8 @@ Dec 21, 2026, 3:51 PM · commit 8c4a528 · suites: unit, api, e2e
 - ✅ [copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card (e2e)
 - ✅ [copilot] v0.44: event cards in three lines with short times ("7–9 PM") (e2e)
 - ✅ [site+copilot] v0.45: sosmn.org event cards match Copilot (RSVP from the card, Checked in / Missed), logo keeps its shape, layout switch in the footer; Copilot favorites RSVP and the daily commitment (e2e)
+- ✅ [site+copilot+admin] v0.46: event model — place line on cards (option A), private home shows the city only, Community audience label, admin location form and saved places (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (94 files, kept on this computer).
+Screenshots: reports/artifacts/ (101 files, kept on this computer).

@@ -40,7 +40,9 @@ test('[challenges] output shape used by Copilot', () => {
 test('[events] event type, audience and children’s program are validated', () => {
   const ok = validateEvent({ kind: 'festival', access: 'satsang', children: true }, true);
   assert.equal(ok.kind, 'festival'); assert.equal(ok.access, 'satsang'); assert.equal(ok.children, 1);
-  for (const k of ['intro', 'workshop', 'satsang', 'retreat', 'darshan', 'festival', 'celebration']) assert.equal(validateEvent({ kind: k }, true).kind, k);
+  // v0.46: ten types; the old "intro" (Public Intro) is saved as a Talk
+  for (const k of ['talk', 'symposium', 'workshop', 'satsang', 'darshan', 'celebration', 'retreat', 'camp', 'cooking', 'festival']) assert.equal(validateEvent({ kind: k }, true).kind, k);
+  assert.equal(validateEvent({ kind: 'intro' }, true).kind, 'talk');
   assert.throws(() => validateEvent({ kind: 'seva' }, true)); assert.throws(() => validateEvent({ kind: 'other' }, true));
   assert.throws(() => validateEvent({ access: 'everyone' }, true));
 });

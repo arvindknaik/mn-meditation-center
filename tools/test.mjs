@@ -2,6 +2,8 @@
 /* Runs the test suites and writes a short report.
  *   node tools/test.mjs            all suites (unit, api, e2e)
  *   node tools/test.mjs unit api   some suites
+ *   --keep-going                   run every suite even after one fails (by default it stops at the first failing suite:
+ *                                  unit, then api, then e2e, quickest first, so a failure is reported in seconds, not minutes)
  * Report: reports/latest.md (+ reports/artifacts/ screenshots, not committed). Exit code 1 if anything failed. */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,6 +23,8 @@ import { ROOT, run, readJSON, git } from './lib.mjs';
 const ALL = ['unit', 'api', 'e2e'];
 const suites = process.argv.slice(2).filter((a) => ALL.includes(a));
 const pick = suites.length ? suites : ALL;
+const KEEP_GOING = process.argv.includes('--keep-going');
+const notRun = [];
 const OUT = path.join(ROOT, 'reports'); fs.mkdirSync(path.join(OUT, 'artifacts'), { recursive: true });
 
 const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -39,6 +43,11 @@ for (const s of pick) {
   }).filter((c) => /^\[|^/.test(c.name));
   if (!cases.length) cases.push({ suite: s, name: `${s} suite did not run`, status: 'fail', msg: 'No results: see the output above.' });
   results.push({ suite: s, cases, ms: Date.now() - t0 });
+  if (!KEEP_GOING && cases.some((c) => c.status === 'fail')) {
+    notRun.push(...pick.slice(pick.indexOf(s) + 1));
+    if (notRun.length) console.log(`\n✖ The ${s} tests failed, so ${notRun.join(' and ')} ${notRun.length > 1 ? 'were' : 'was'} not run (they would have to run again anyway). Fix it and run again; add --keep-going to run everything.`);
+    break;
+  }
 }
 
 const ver = readJSON('version.json');
@@ -52,6 +61,7 @@ const md = [
   '', `${new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })} · commit ${commit || 'n/a'} · suites: ${pick.join(', ')}`, '',
   '| Suite | Passed | Failed | Time |', '|---|---|---|---|',
   ...results.map((r) => `| ${r.suite} | ${r.cases.filter((c) => c.status === 'pass').length} | ${r.cases.filter((c) => c.status === 'fail').length} | ${(r.ms / 1000).toFixed(0)} s |`),
+  ...notRun.map((s) => `| ${s} | not run (an earlier suite failed) | | |`),
   '', '| Feature | Passed | Failed |', '|---|---|---|',
   ...Object.keys(features).sort().map((f) => `| ${f} | ${features[f].pass} | ${features[f].fail} |`),
   '', failed.length ? '## Failures' : '', ...failed.map((c) => `- **${c.name}** (${c.suite})\n\n  \`\`\`\n  ${c.msg.replace(/\n/g, '\n  ')}\n  \`\`\``),
@@ -60,5 +70,5 @@ const md = [
 ].join('\n');
 fs.writeFileSync(path.join(OUT, 'latest.md'), md);
 fs.writeFileSync(path.join(OUT, 'artifacts', 'summary.json'), JSON.stringify({ label, commit, passed: all.length - failed.length, failed: failed.length, total: all.length, suites: pick, at: new Date().toISOString() }));
-console.log(`\n${failed.length ? '❌' : '✅'} ${all.length - failed.length} of ${all.length} tests passed · report: reports/latest.md`);
+console.log(`\n${failed.length ? '❌' : '✅'} ${all.length - failed.length} of ${all.length} tests passed${notRun.length ? ` (${notRun.join(', ')} not run)` : ''} · report: reports/latest.md`);
 process.exit(failed.length ? 1 : 0);
