@@ -1,12 +1,12 @@
-# Test report — v0.46-b0 — ❌ FAILED
+# Test report — v0.46-b1 — ✅ passed
 
-Dec 21, 2026, 11:48 PM · commit e7e1b5e · suites: unit, api, e2e
+Dec 22, 2026, 12:26 AM · commit ff852cc · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 36 | 1 | 6 s |
-| api | 39 | 0 | 64 s |
-| e2e | 47 | 0 | 331 s |
+| unit | 37 | 0 | 7 s |
+| api | 39 | 0 | 60 s |
+| e2e | 47 | 0 | 453 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -16,7 +16,7 @@ Dec 21, 2026, 11:48 PM · commit e7e1b5e · suites: unit, api, e2e
 | challenges | 14 | 0 |
 | checkin | 5 | 0 |
 | copilot | 8 | 0 |
-| events | 4 | 1 |
+| events | 5 | 0 |
 | library | 15 | 0 |
 | newsletter | 3 | 0 |
 | other | 4 | 0 |
@@ -35,12 +35,7 @@ Dec 21, 2026, 11:48 PM · commit e7e1b5e · suites: unit, api, e2e
 | timer | 2 | 0 |
 | visitors | 2 | 0 |
 
-## Failures
-- **[events] event type, audience and children’s program are validated** (unit)
 
-  ```
-  Expected values to be strictly equal:&#10;&#10;'talk' !== 'intro'
-  ```
 
 <details><summary>All tests</summary>
 
@@ -80,7 +75,7 @@ Dec 21, 2026, 11:48 PM · commit e7e1b5e · suites: unit, api, e2e
 - ✅ [challenges] minute choices are cleaned and sorted (unit)
 - ✅ [challenges] bad values are refused (unit)
 - ✅ [challenges] output shape used by Copilot (unit)
-- ❌ [events] event type, audience and children’s program are validated (unit)
+- ✅ [events] event type, audience and children’s program are validated (unit)
 - ✅ [release] health check answers with a version (api)
 - ✅ [challenges] starter program is listed in priority order (api)
 - ✅ [challenges] admins can change a challenge; others are refused (api)
