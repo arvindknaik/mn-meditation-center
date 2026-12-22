@@ -22,7 +22,7 @@
   var CENTER = 'mpls';
   var REPEAT = { weekly: 'Repeats weekly', biweekly: 'Repeats every other week', monthly: 'Repeats monthly' };
   var FORMAT = { in_person: 'In person', online: 'Online', hybrid: 'In person & online' };   // v0.41: words (line icons are added where shown)
-  var ACCESS = { public: 'Public', satsang: 'Satsang', initiates: 'Initiates' };
+  var ACCESS = { public: 'Public', satsang: 'Community', initiates: 'Initiates' };   // v0.46: the event model (docs/EVENT-MODEL.md)
   var CATEGORY = { seeker: 'Seeker', friend: 'Satsangi', initiate: 'Initiate' };
   var MSG_KEY = 'meditation-copilot:event-messages';      // events I've left a note on for the center (for the +5 reward; was: public reflections)
   var SETTINGS_KEY = 'meditation-copilot:center-settings';
@@ -336,7 +336,7 @@
           (rs ? RSVP_LABEL[rs] + (rs === 'going' ? ' ✓' : '') : 'RSVP') + '</button>';
     return '<div class="evc' + (past ? ' past' : '') + '"><a class="evc-link" href="' + href + '">' + pic +
       '<span class="evc-main"><b class="evc-title">' + MC.esc(e.title) + '</b>' +
-      '<span class="evc-meta"><span class="evc-when">' + MC.esc(fmtWhen(e) + count) + '</span><span class="evc-tags">' + tags + '</span></span></span></a>' + right + '</div>';
+      '<span class="evc-meta"><span class="evc-when">' + MC.esc(fmtWhen(e) + count) + '</span><span class="evc-tags">' + tags + '</span></span>' + (T && T.placeLine ? T.placeLine(e, MC.esc) : '') + '</span></a>' + right + '</div>';
   }
   // The RSVP menu (one at a time). Not signed in: the button opens the event page, where sign-in happens.
   function closeRsvpMenu() { var m = document.querySelector('.rsvp-menu'); if (m) m.remove(); }
@@ -581,7 +581,7 @@
     });
     $('evIcs').addEventListener('click', function () { downloadIcs(e); });
     $('evShare').addEventListener('click', function () {
-      var text = '🙏 Join me at "' + e.title + '" · ' + fmtWhen(e) + (e.format === 'online' ? ' (online)' : e.venue ? ' at ' + e.venue : '') + '\n' + linkFor(e);
+      var text = '🙏 Join me at "' + e.title + '" · ' + fmtWhen(e) + (e.format === 'online' ? ' (online)' : window.SOS_TYPES && window.SOS_TYPES.placeText(e) ? ' at ' + window.SOS_TYPES.placeText(e) : '') + '\n' + linkFor(e);
       MC.track('event_share');
       if (navigator.share) navigator.share({ title: e.title, text: text }).catch(function () {});
       else window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
@@ -595,7 +595,7 @@
     var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Meditation Copilot//Events//EN', 'BEGIN:VEVENT',
       'UID:' + e.id + '@meditation-copilot-events', 'DTSTAMP:' + u(Date.now()), 'DTSTART:' + u(e.startsAt), 'DTEND:' + u(e.endsAt),
       'SUMMARY:' + esc('🙏 ' + e.title), 'DESCRIPTION:' + esc((e.description ? e.description + '\n\n' : '') + linkFor(e)),
-      'LOCATION:' + esc(e.format === 'online' ? 'Online' : [e.venue, e.address].filter(Boolean).join(', ')),
+      'LOCATION:' + esc(e.format === 'online' ? 'Online' : (e.locationKind === 'home' ? 'Private home' + (e.city ? ', ' + e.city : '') : [e.venue, e.address].filter(Boolean).join(', '))),
       'URL:' + linkFor(e), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(e.title), 'TRIGGER:-PT60M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
     var url = URL.createObjectURL(new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/calendar;charset=utf-8' })), a = document.createElement('a');
     a.href = url; a.download = 'sos-event.ics'; document.body.appendChild(a); a.click();

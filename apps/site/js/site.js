@@ -179,8 +179,7 @@
     return '<div class="card ev-hero">' +
       '<a class="ev-img' + (img ? ' has-img' : '') + '" href="' + href + '">' + (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '<span class="ph" style="--tc:' + T.color(e.kind) + '">' + T.icon(e.kind, 96) + '</span>') + '</a>' +
       '<span class="ev-body"><span class="evh-top"><a class="evh-link" href="' + href + '"><b class="ev-title">' + esc(e.title) + '</b></a>' + right + '</span>' +
-      '<span class="evc-meta"><span class="evc-when">' + esc(whenText(e) + countText(e)) + '</span>' + cardTags(e, false) + '</span>' +
-      (e.venue && e.format !== 'online' ? '<span class="ev-meta">' + esc(e.venue) + '</span>' : '') +
+      '<span class="evc-meta"><span class="evc-when">' + esc(whenText(e) + countText(e)) + '</span>' + cardTags(e, false) + '</span>' + T.placeLine(e, esc) +
       (e.description ? '<a class="ev-desc" href="' + href + '">' + esc(e.description.slice(0, 220)) + (e.description.length > 220 ? '…' : '') + '</a>' : '') + '</span></div>';
   }
   /* v0.45: the same event card as Copilot: the picture, the title on up to two lines beside the RSVP button, then the day and time
@@ -200,7 +199,7 @@
     return '<div class="card evc' + (past ? ' past' : '') + '"><a class="evc-link" href="/event/?id=' + encodeURIComponent(e.id) + '">' +
       T.thumb(e, flyer(e, true), 56) +
       '<span class="evc-main"><b class="evc-title">' + esc(e.title) + '</b>' +
-      '<span class="evc-meta"><span class="evc-when">' + esc((timeOnly ? timeRange(e) : whenText(e)) + countText(e)) + '</span>' + cardTags(e, past) + '</span></span></a>' + right + '</div>';
+      '<span class="evc-meta"><span class="evc-when">' + esc((timeOnly ? timeRange(e) : whenText(e)) + countText(e)) + '</span>' + cardTags(e, past) + '</span>' + T.placeLine(e, esc) + '</span></a>' + right + '</div>';
   }
   // v0.45: the labels in one order on both sites: event type · audience · In person / Online, then ☆ to save it (signed in)
   function cardTags(e, past) {
@@ -464,15 +463,13 @@
   }
   function paintEvent() {
     var e = ev, img = flyer(e, 'medium'), big = flyer(e), past = e.endsAt < Date.now(), cx = e.status === 'cancelled';
-    var mapQ = encodeURIComponent((e.address || e.venue || '4054 Van Buren St NE, Columbia Heights, MN 55421'));
     var html = '<article class="card ev-page">' + (img ? '<a class="ev-flyer" href="' + esc(big) + '" target="_blank" rel="noopener" title="Open the full flyer"><img src="' + esc(img) + '" alt="Event flyer"></a>' : '') +
       '<div class="ev-page-body"><div class="ev-type">' + T.icon(e.kind, 40) + '<p class="kicker">' + kicker(e) + (e.repeats ? ' · repeats ' + esc(e.repeats) : '') + '</p></div>' +
       '<h1>' + esc(e.title) + '</h1>' + (cx ? '<p class="notice warn"><b>This event was cancelled.</b></p>' : '') +
       '<p class="free-line">' + FREE + ' <span>This program is free of charge, like all our programs. No registration fee, no donations expected.</span></p>' +
       '<p class="ev-when big">' + T.ui('calendar', 18) + ' ' + esc(fmtE(e, e.startsAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })) + '<br>' + T.ui('clock', 18) + ' ' +
         esc(fmtE(e, e.startsAt, { hour: 'numeric', minute: '2-digit' }) + ' – ' + fmtE(e, e.endsAt, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })) + '</p>' +
-      (e.format !== 'online' ? '<p class="ev-where">' + T.ui('pin', 18) + ' <b>' + esc(e.venue || 'Minneapolis Meditation Center') + '</b>' + (e.address ? '<br>' + esc(e.address) : '') +
-        ' · <a href="https://www.google.com/maps/search/?api=1&query=' + mapQ + '" target="_blank" rel="noopener">Map ↗</a></p>' : '') +
+      T.whereBlock(e, esc) +
       (e.description ? '<div class="ev-desc-full">' + esc(e.description).replace(/\n/g, '<br>') + '</div>' : '') +
       (e.format !== 'online' ? '<p class="ev-kids">' + (e.children ? T.ui('kids', 18) + ' <b>Children’s program available.</b> Children are welcome in their own program during this event.'
         : T.ui('kids', 18) + ' No separate children’s program at this event. Parents, please keep children with you.') + '</p>' : '') +
@@ -607,7 +604,7 @@
   /* ---------- add to calendar ---------- */
   function utc(ms) { return new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
   function evUrl(e) { return location.origin + '/event/?id=' + encodeURIComponent(e.id); }
-  function evPlace(e) { return e.format === 'online' ? 'Online' : [e.venue, e.address].filter(Boolean).join(', '); }
+  function evPlace(e) { return e.format === 'online' ? 'Online' : e.locationKind === 'home' ? 'Private home' + (e.city ? ', ' + e.city : '') : [e.venue, e.address].filter(Boolean).join(', '); }   // v0.46: never a home's street
   function googleCal(e) {
     return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(e.title) + '&dates=' + utc(e.startsAt) + '/' + utc(e.endsAt) +
       '&details=' + encodeURIComponent((e.description ? e.description + '\n\n' : '') + 'Details & check-in: ' + evUrl(e)) + '&location=' + encodeURIComponent(evPlace(e));

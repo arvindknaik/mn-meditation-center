@@ -55,7 +55,6 @@
     call('GET', '/api/public/events/' + encodeURIComponent(id)).then(function (j) {
       var e = j.event, img = flyer(e, 'medium'), big = flyer(e), t = Date.now(), cx = e.status === 'cancelled', past = e.endsAt < t, ck = j.checkin;
       var open = !cx && t >= ck.opensAt && t <= ck.closesAt;
-      var mapQ = encodeURIComponent(e.address || e.venue || '4054 Van Buren St NE, Columbia Heights, MN 55421');
       document.title = e.title + ' · Science of Spirituality Minneapolis Meditation Center';
       var me = get();
       var who = '<div class="grid2"><div><label class="field" for="pName">Your name</label><input class="input" id="pName" autocomplete="name" maxlength="80" value="' + esc(me.name || '') + '"></div>' +
@@ -67,8 +66,7 @@
         '<p class="free-line">' + FREE + ' <span>This program is free of charge, like all our programs. No registration fee, no donations expected.</span></p>' +
         '<p class="ev-when big">' + T.ui('calendar', 18) + ' ' + esc(fmtE(e, e.startsAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })) + '<br>' + T.ui('clock', 18) + ' ' +
           esc(fmtE(e, e.startsAt, { hour: 'numeric', minute: '2-digit' }) + ' – ' + fmtE(e, e.endsAt, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })) + '</p>' +
-        (e.format !== 'online' ? '<p class="ev-where">' + T.ui('pin', 18) + ' <b>' + esc(e.venue || 'Minneapolis Meditation Center') + '</b>' + (e.address ? '<br>' + esc(e.address) : '') +
-          ' · <a href="https://www.google.com/maps/search/?api=1&query=' + mapQ + '" target="_blank" rel="noopener">Map ↗</a></p>' : '') +
+        T.whereBlock(e, esc) +
         (e.description ? '<div class="ev-desc-full">' + esc(e.description).replace(/\n/g, '<br>') + '</div>' : '') +
         (e.format !== 'online' ? '<p class="ev-kids">' + (e.children ? T.ui('kids', 18) + ' <b>Children’s program available.</b> Children are welcome in their own program during this event.'
           : T.ui('kids', 18) + ' No separate children’s program at this event. Parents, please keep children with you.') + '</p>' +

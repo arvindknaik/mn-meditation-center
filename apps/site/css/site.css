@@ -689,3 +689,11 @@ html.mc-desktop .cal-dg-cards .evc { margin: 0; }
 .evc-fav.on { color: var(--gold-ink); }
 .evc-fav:hover { background: var(--card-2); }
 @media (max-width: 419px) { header.site .acct-name { display: none; } }
+
+/* v0.46: the place, on its own line, when the event isn't at the Meditation Center */
+.evc-place { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: .8125rem; color: var(--muted); min-width: 0; }
+.evc-place > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evc-place .ui-ico { flex: none; }
+.evc:has(.evc-place) { grid-template-areas: "pic title rsvp" "pic meta meta" "pic place place"; }
+.evc .evc-place { grid-area: place; margin-top: -2px; }
+.ev-hero .evc-place { margin: 0 0 4px; }

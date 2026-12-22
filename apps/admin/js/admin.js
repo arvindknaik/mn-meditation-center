@@ -18,7 +18,9 @@
   var app = $('app');
   var FORMAT = { in_person: 'In person', online: 'Online', hybrid: 'In person & online' };
   var T = window.SOS_TYPES;                                   // event types and audiences (js/types.js, shared with sosmn.org)
-  var ACCESS = T.AUDIENCE;                                     // public · satsang = Satsang (the satsang community) · initiates
+  var ACCESS = T.AUDIENCE;                                     // public · satsang = Community (Satsangis and Initiates) · initiates
+  var LOC = { center: 'Meditation Center', home: 'Private home', partner: 'Partner organization', other: 'Other place' };   // v0.46
+  var CENTER_ADDR = 'SOS Minneapolis Meditation Center · 4054 Van Buren St NE, Columbia Heights, MN 55421';
   var KIND = {}; T.order.forEach(function (k) { KIND[k] = T.label(k); });
   var CATEGORY = { seeker: 'Seeker', friend: 'Satsangi', initiate: 'Initiate' };
   var CULTURE = { english: 'English', indian: 'Indian', spanish: 'Spanish', other: 'Other' };
@@ -157,7 +159,7 @@
       evCache = list;
       var top = evRange === 'upcoming' ? T.homeUpcoming(list, 4, t) : [];
       var heroId = top.length ? top[0].id : null;
-      app.innerHTML = '<div class="sec-head page-head"><h1>Events</h1>' + (isAdmin() ? '<button class="btn btn-primary" id="newEv" type="button">+ New event</button>' : '') + '</div>' +
+      app.innerHTML = '<div class="sec-head page-head"><h1>Events</h1>' + (isAdmin() ? '<span class="ad-acts"><button class="btn btn-ghost" id="placesBtn" type="button">Saved places</button> <button class="btn btn-primary" id="newEv" type="button">+ New event</button></span>' : '') + '</div>' +
         '<div class="seg" role="group" aria-label="Show"><button type="button" data-r="upcoming" class="' + (evRange === 'upcoming' ? 'on' : '') + '">Upcoming</button><button type="button" data-r="past" class="' + (evRange === 'past' ? 'on' : '') + '">Past 90 days</button></div>' +
         (isAdmin() ? '<p class="small muted">' + (evRange === 'upcoming' ? 'Four upcoming events appear on the sosmn.org home page and on Copilot’s Today screen: ★ featured events first, then the rest by date. The soonest featured event is shown large.'
           : 'Featured past events stay at the top of “Recent events” on the home page until you remove the ★.') + '</p>' : '') +
@@ -172,6 +174,7 @@
         }).join('') : '<div class="card empty"><p>No events.</p></div>') + '</div>';
       app.querySelectorAll('[data-r]').forEach(function (b) { b.onclick = function () { evRange = b.dataset.r; drawEvents(); }; });
       if ($('newEv')) $('newEv').onclick = function () { eventForm(null); };
+      if ($('placesBtn')) $('placesBtn').onclick = placesSheet;
     }).catch(fail);
   }
 
@@ -442,6 +445,7 @@
   // e: the event to edit; with dup, a copy of e is opened as a new draft (nothing is saved until Create), a week later by default
   function eventForm(e, dup) {
     var ed = e && !dup;
+    var locKind = (e && e.locationKind) || 'center';
     var st = e ? parts(e.startsAt) : null, en = e ? parts(e.endsAt) : null;
     if (dup) { var nd = new Date(st.date + 'T12:00:00Z'); nd.setUTCDate(nd.getUTCDate() + 7); st.date = nd.toISOString().slice(0, 10); }   // same time, a week later
     var d0 = new Date(Date.now() + 86400000), defDate = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-' + String(d0.getDate()).padStart(2, '0');
@@ -451,13 +455,20 @@
       '<div><label class="field" for="fKind">Type</label><select class="input" id="fKind">' + T.order.map(function (k) { return '<option value="' + k + '"' + ((e ? e.kind : 'workshop') === k ? ' selected' : '') + '>' + KIND[k] + '</option>'; }).join('') + '</select></div></div>' +
       '<div class="grid2"><div><label class="field" for="fAccess">Audience</label><select class="input" id="fAccess">' + Object.keys(ACCESS).map(function (k) { return '<option value="' + k + '"' + ((e ? e.access : 'public') === k ? ' selected' : '') + '>' + ACCESS[k] + '</option>'; }).join('') + '</select></div>' +
       '<div><label class="field">&nbsp;</label><label class="check"><input type="checkbox" id="fKids"' + (e && e.children ? ' checked' : '') + '> 👧 Children’s program available</label></div></div>' +
-      '<p class="small muted"><b>Public</b>: everyone. <b>Satsang</b>: people flagged Satsangi, and Initiates. <b>Initiates</b>: initiates only. Without a children’s program, the event page asks parents to keep children with them. Workshops and satsangs count toward each person’s stage.</p>' +
+      '<p class="small muted"><b>Public</b>: everyone. <b>Community</b>: people flagged Satsangi, and Initiates. <b>Initiates</b>: initiates only. Without a children’s program, the event page asks parents to keep children with them. Workshops and satsangs count toward each person’s stage.</p>' +
       '<div class="grid3"><div><label class="field" for="fDate">Date <span class="muted" id="fDateHint"></span></label><input class="input" id="fDate" type="date" required value="' + (st ? st.date : defDate) + '"></div>' +
       '<div><label class="field" for="fStart">Starts</label><input class="input" id="fStart" type="time" required value="' + (st ? st.time : '18:00') + '"></div>' +
       '<div><label class="field" for="fEnd">Ends</label><input class="input" id="fEnd" type="time" required value="' + (en ? en.time : '19:30') + '"></div></div>' +
       '<p class="small muted">Times are Minneapolis time.</p>' +
-      '<div id="fPlace"><div class="grid2"><div><label class="field" for="fVenue">Place</label><input class="input" id="fVenue" value="' + esc(e ? e.venue || '' : 'Minneapolis Meditation Center') + '"></div>' +
-      '<div><label class="field" for="fAddr">Address</label><input class="input" id="fAddr" value="' + esc(e ? e.address || '' : '4054 Van Buren St NE, Columbia Heights, MN 55421') + '"></div></div></div>' +
+      // v0.46: where it happens (docs/EVENT-MODEL.md). A private home keeps only the city: no street address is asked for or stored.
+      '<div id="fPlace"><div class="grid2"><div><label class="field" for="fLoc">Location</label><select class="input" id="fLoc">' +
+        Object.keys(LOC).map(function (k) { return '<option value="' + k + '"' + (locKind === k ? ' selected' : '') + '>' + LOC[k] + '</option>'; }).join('') + '</select></div>' +
+        '<div id="fSavedW"><label class="field" for="fSaved">Saved place</label><select class="input" id="fSaved"><option value="">New place…</option></select></div>' +
+        '<div id="fCityW"><label class="field" for="fCity">City</label><input class="input" id="fCity" maxlength="60" placeholder="e.g. Plymouth" value="' + esc(e && e.locationKind === 'home' ? e.city || '' : '') + '"></div></div>' +
+      '<p class="small muted" id="fLocHint"></p>' +
+      '<div id="fNewPl" class="grid2"><div><label class="field" for="fVenue">Place name</label><input class="input" id="fVenue" maxlength="120" value="' + esc(e && (e.locationKind === 'partner' || e.locationKind === 'other') ? e.venue || '' : '') + '"></div>' +
+      '<div><label class="field" for="fAddr">Address</label><input class="input" id="fAddr" maxlength="200" value="' + esc(e && (e.locationKind === 'partner' || e.locationKind === 'other') ? e.address || '' : '') + '"></div>' +
+      '<label class="check"><input type="checkbox" id="fKeepPl"> Save this place for next time</label></div></div>' +
       '<div id="fOnline"><label class="field" for="fUrl">Online link (Zoom, Meet…)</label><input class="input" id="fUrl" type="url" placeholder="https://" value="' + esc(e ? e.onlineUrl || '' : '') + '"><p class="small muted">Shown only to signed-in people.</p></div>' +
       '<label class="field" for="fDesc">Description</label><textarea class="input" id="fDesc" rows="5" maxlength="4000">' + esc(e ? e.description || '' : '') + '</textarea>' +
       '<label class="field" for="fFlyer">Flyer image <span class="muted">(optional, JPG or PNG)</span></label><input class="input" id="fFlyer" type="file" accept="image/jpeg,image/png">' +
@@ -467,7 +478,18 @@
         '<div id="fRepeatMore" hidden><label class="field" for="fUntil">Until</label><input class="input" id="fUntil" type="date"><p class="small" id="fRepSum"></p><div class="chips" id="fDates"></div></div>') +
       (ed && e.seriesId ? '<label class="field">Apply changes to</label><div class="radio-row"><label><input type="radio" name="fScope" value="this" checked> This date</label><label><input type="radio" name="fScope" value="future"> This and later</label><label><input type="radio" name="fScope" value="all"> All dates</label></div>' : '') +
       '<p class="error" id="fErr"></p><div class="actions"><button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" type="submit">' + (ed ? 'Save' : 'Create') + '</button></div></form>');
-    function syncFormat() { var f = $('fFormat').value; $('fPlace').hidden = f === 'online'; $('fOnline').hidden = f === 'in_person'; }
+    function syncFormat() { var f = $('fFormat').value; $('fPlace').hidden = f === 'online'; $('fOnline').hidden = f === 'in_person'; syncLoc(); }
+    var places = [];
+    function syncLoc() {
+      var k = $('fLoc').value, named = k === 'partner' || k === 'other';
+      var mine = places.filter(function (p) { return p.kind === k; }), cur = $('fSaved').value || (e && e.placeId) || '';
+      $('fSaved').innerHTML = '<option value="">New place…</option>' + mine.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('');
+      $('fSavedW').hidden = !named || !mine.length; $('fCityW').hidden = k !== 'home';
+      $('fNewPl').hidden = !named || !!$('fSaved').value;
+      $('fLocHint').textContent = k === 'center' ? CENTER_ADDR : k === 'home' ? 'Only “Private home · city” is shown. Never type a street address here; share it with the people you invite. A home program can’t be Public.' : '';
+    }
+    $('fLoc').onchange = syncLoc; $('fSaved').onchange = syncLoc;
+    S.api('GET', '/api/admin/places').then(function (r) { places = r.places || []; syncLoc(); }, function () {});
     $('fFormat').onchange = syncFormat; syncFormat();
     var flyer = null, flyerRemove = false, skipped = {};
     $('fFlyer').onchange = function () {
@@ -515,8 +537,18 @@
       var startsAt = centerTime(d.y, d.m, d.d, s[0], s[1]), endsAt = centerTime(d.y, d.m, d.d, z[0], z[1]);
       if (endsAt <= startsAt) endsAt += 86400000;
       var f = $('fFormat').value;
+      var lk = $('fLoc').value, pid = $('fSaved').value;
+      if (f !== 'in_person' && !/^https:\/\//.test($('fUrl').value.trim())) { $('fErr').textContent = 'Add the join link (https://…) for an online or hybrid event.'; return; }
+      if (f !== 'online' && lk === 'home' && $('fAccess').value === 'public') { $('fErr').textContent = 'A program in a private home can’t be Public. Choose the audience Community or Initiates.'; return; }
+      if (f !== 'online' && lk === 'home' && !$('fCity').value.trim()) { $('fErr').textContent = 'Add the city of the private home.'; return; }
       var payload = { title: $('fTitle').value, format: f, access: $('fAccess').value, kind: $('fKind').value, children: $('fKids').checked, startsAt: startsAt, endsAt: endsAt, timezone: TZ,
-        venue: f === 'online' ? '' : $('fVenue').value, address: f === 'online' ? '' : $('fAddr').value, onlineUrl: f === 'in_person' ? '' : $('fUrl').value, description: $('fDesc').value };
+        onlineUrl: f === 'in_person' ? '' : $('fUrl').value, description: $('fDesc').value };
+      if (f !== 'online') {
+        payload.locationKind = lk;
+        if (lk === 'home') payload.city = $('fCity').value.trim();
+        else if ((lk === 'partner' || lk === 'other') && pid) payload.placeId = pid;
+        else if (lk === 'partner' || lk === 'other') { payload.venue = $('fVenue').value; payload.address = $('fAddr').value; payload.placeId = null; }
+      }
       var freq = !ed && $('fRepeat') && $('fRepeat').value;
       if (freq) {
         var dur = endsAt - startsAt;
@@ -527,7 +559,8 @@
       }
       var scopeEl = b.querySelector('input[name="fScope"]:checked'), scope = scopeEl && scopeEl.value !== 'this' ? '?scope=' + scopeEl.value : '';
       $('fErr').textContent = flyer ? 'Uploading flyer…' : 'Saving…';
-      var up = flyer ? S.api('POST', '/api/admin/flyers', { mime: 'image/jpeg', full: flyer.full, thumb: flyer.thumb, versions: flyer.versions }).then(function (j) { return j.flyerId; }) : Promise.resolve(null);
+      var keep = payload.venue && $('fKeepPl').checked ? S.api('POST', '/api/admin/places', { kind: lk, name: payload.venue, address: payload.address }).then(function (j) { payload.placeId = j.place.id; }) : Promise.resolve();
+      var up = keep.then(function () { return flyer ? S.api('POST', '/api/admin/flyers', { mime: 'image/jpeg', full: flyer.full, thumb: flyer.thumb, versions: flyer.versions }).then(function (j) { return j.flyerId; }) : null; });
       up.then(function (flyerId) {
         if (!ed) { var fid = flyerId || (dup && !flyerRemove && e.flyerId) || null; if (fid) payload.flyerId = fid; return S.api('POST', '/api/admin/events', payload); }
         return S.api('PATCH', '/api/admin/events/' + encodeURIComponent(e.id) + scope, payload).then(function (j) {
@@ -542,6 +575,37 @@
         if (ed) drawEvent(e.id);
       }).catch(function (x) { $('fErr').textContent = x.message; });
     };
+  }
+  /* ---------- saved places (v0.46): partner organizations and other places used again and again ---------- */
+  function placesSheet() {
+    var b = sheet('<h2 class="sheet-title">Saved places</h2><p class="small muted">Partner organizations and other places you use again. The Meditation Center is built in. Private homes are never saved.</p><div id="plList"><p class="muted">Loading…</p></div>' +
+      '<form id="plForm"><input type="hidden" id="plId"><div class="grid2"><div><label class="field" for="plKind">Kind</label><select class="input" id="plKind"><option value="partner">Partner organization</option><option value="other">Other place</option></select></div>' +
+      '<div><label class="field" for="plName">Name</label><input class="input" id="plName" required maxlength="120"></div></div>' +
+      '<label class="field" for="plAddr">Address</label><input class="input" id="plAddr" required maxlength="200">' +
+      '<p class="error" id="plErr"></p><div class="actions"><button class="btn btn-ghost" data-close type="button">Close</button><button class="btn btn-primary" type="submit" id="plSave">Add place</button></div></form>');
+    var list = [];
+    function draw() {
+      S.api('GET', '/api/admin/places').then(function (r) {
+        list = r.places || [];
+        $('plList').innerHTML = list.length ? list.map(function (p) { return '<div class="ad-row"><div><b>' + esc(p.name) + '</b> <span class="muted small">' + (p.kind === 'partner' ? 'Partner' : 'Other') + '</span><div class="small muted">' + esc(p.address) + '</div></div>' +
+          '<span><button class="btn btn-ghost btn-sm" type="button" data-ed="' + esc(p.id) + '">Edit</button> <button class="btn btn-ghost btn-sm" type="button" data-rm="' + esc(p.id) + '">Remove</button></span></div>'; }).join('') : '<p class="muted">No saved places yet.</p>';
+      }, function (x) { $('plList').textContent = x.message; });
+    }
+    $('plList').onclick = function (ev) {
+      var t = ev.target.closest('[data-ed],[data-rm]'); if (!t) return;
+      if (t.dataset.rm) { S.api('DELETE', '/api/admin/places/' + encodeURIComponent(t.dataset.rm)).then(function () { toast('Removed. Events already set there keep their place.'); draw(); }, function (x) { $('plErr').textContent = x.message; }); return; }
+      var p = list.filter(function (x) { return x.id === t.dataset.ed; })[0]; if (!p) return;
+      $('plId').value = p.id; $('plKind').value = p.kind; $('plName').value = p.name; $('plAddr').value = p.address; $('plSave').textContent = 'Save place';
+    };
+    $('plForm').onsubmit = function (ev) {
+      ev.preventDefault();
+      var id = $('plId').value, body = { kind: $('plKind').value, name: $('plName').value, address: $('plAddr').value };
+      S.api(id ? 'PUT' : 'POST', '/api/admin/places' + (id ? '/' + encodeURIComponent(id) : ''), body).then(function () {
+        $('plId').value = ''; $('plName').value = ''; $('plAddr').value = ''; $('plSave').textContent = 'Add place'; $('plErr').textContent = ''; toast('Saved.'); draw();
+      }, function (x) { $('plErr').textContent = x.message; });
+    };
+    draw();
+    return b;
   }
   function prepareFlyer(file) {
     if (file.size > 25 * 1024 * 1024) return Promise.reject(new Error('That image is too large (over 25 MB).'));
@@ -903,7 +967,7 @@
     var ck = function (ok, txt) { return '<li class="' + (ok ? 'ok' : '') + '">' + (ok ? '✓ ' : '○ ') + txt + '</li>'; };
     var O = J.orientation || { workshops: 5, challenges: 2 };
     switch (J.level) {
-      case 'potential': return ck(false, 'Sign up for a Public Intro');
+      case 'potential': return ck(false, 'Come to a Talk or Workshop');
       case 'new': return ck(J.visits > 0, 'First visit to the center');
       case 'seeker': return ck(J.workshops >= O.workshops, 'Orientation workshops: ' + J.workshops + ' of ' + O.workshops) + ck(J.challenges >= O.challenges, 'Challenges finished: ' + J.challenges + ' of ' + O.challenges + ' <small class="muted">(shared from Copilot, or ticked below)</small>') +
         ck(ms.questions_clear, MILESTONE.questions_clear) + ck(J.satsangs90 >= 6, 'Satsangs in the last 3 months: ' + J.satsangs90 + ' (regular attendance → Satsangi)');

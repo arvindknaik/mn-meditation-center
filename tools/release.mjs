@@ -29,6 +29,46 @@ const say = (s) => console.log('\n▶ ' + s);
 const fail = (s) => { console.error('\n✖ ' + s); process.exit(1); };
 async function confirm(q) { if (YES) return true; const a = await ask(`${q} Type yes to continue: `); return /^y(es)?$/i.test(a); }
 const clean = () => git('status', '--porcelain') === '';
+
+/* ---------- Cloudflare sign-in (v0.46) ----------
+ * Every step that talks to Cloudflare (test, prod, rollback, setup-test) first checks the sign-in with `wrangler whoami`.
+ * Signed out or expired: it says so and offers to open the browser to sign in again (`wrangler login`), then checks again.
+ * If a Cloudflare step still fails part-way (for example the sign-in ran out), it checks the sign-in, offers to sign in, and retries that step once. */
+function whoami() {
+  const out = wrangler(['whoami'], { capture: true, allowFail: true, cwd: path.join(ROOT, 'api') }) || '';
+  const ok = /associated with the email|You are logged in/i.test(out) && !/not authenticated|not logged in/i.test(out);
+  const email = (/email\s+(\S+@\S+?)[.!]?(\s|$)/i.exec(out) || [])[1] || '';
+  return { ok, email, token: /API Token/i.test(out) };
+}
+async function ensureCloudflare(why) {
+  for (let tries = 0; tries < 3; tries++) {
+    const w = whoami();
+    if (w.ok) { console.log(`  ✔ Signed in to Cloudflare${w.email ? ' as ' + w.email : ''}${w.token ? ' (API token)' : ''}`); return; }
+    if (process.env.CLOUDFLARE_API_TOKEN) {
+      console.error('\n✖ The CLOUDFLARE_API_TOKEN set on this computer was not accepted (wrong or expired).');
+      if (YES) fail('Fix or remove CLOUDFLARE_API_TOKEN, or sign in with `npx wrangler login`, then run this step again.');
+      if (!(await confirm('Ignore that token for this run and sign in with your Cloudflare login instead?'))) fail('Stopped. Nothing changed. Fix or remove CLOUDFLARE_API_TOKEN (Windows: System → Environment Variables), then run this step again.');
+      delete process.env.CLOUDFLARE_API_TOKEN; delete process.env.CLOUDFLARE_ACCOUNT_ID; continue;
+    }
+    console.error(`\n✖ You are not signed in to Cloudflare${tries ? ' yet' : ' (or the sign-in ran out)'}${why ? ', which is needed to ' + why : ''}.`);
+    if (YES) fail('Sign in with `npx wrangler login` (or set CLOUDFLARE_API_TOKEN), then run this step again.');
+    if (!(await confirm('Open the browser to sign in to Cloudflare now?'))) fail('Stopped. Nothing changed. Sign in with `npx wrangler login`, then run this step again.');
+    say('Opening the browser: sign in to Cloudflare and choose Allow, then come back here');
+    try { wrangler(['login']); } catch { console.error('  The sign-in did not finish.'); }
+  }
+  fail('Still not signed in to Cloudflare. Run `npx wrangler login`, then `npx wrangler whoami` to check, and run this step again.');
+}
+// A Cloudflare command with a second chance: on failure, check the sign-in (and sign in again if needed), then retry once
+async function cf(what, args, opts = {}) {
+  try { return wrangler(args, opts); } catch (x) {
+    const w = whoami();
+    if (w.ok) fail(`${what} failed (you are signed in to Cloudflare, so the message above says why). ${opts.hint || 'Fix it and run this step again.'}`);
+    console.error(`\n✖ ${what} failed: the Cloudflare sign-in ran out.`);
+    await ensureCloudflare(what.toLowerCase());
+    say(what + ' (again)');
+    try { return wrangler(args, opts); } catch { fail(`${what} failed again. ${opts.hint || 'Check the message above and run this step again.'}`); }
+  }
+}
 const branch = () => git('rev-parse', '--abbrev-ref', 'HEAD');
 
 async function build() {
@@ -56,14 +96,15 @@ async function build() {
   console.log(`\n✔ Build ${label(v)} is ready. Next: release test`);
 }
 
-function deployAll(envName, v) {
+async function deployAll(envName, v) {
   const e = envName === 'test' ? ['--env', 'test'] : [];
   const db = envName === 'test' ? 'meditation-copilot-test' : 'meditation-copilot';
   say(`Building the sites for ${envName.toUpperCase()}`); run(process.execPath, ['tools/build.mjs', envName]);
-  say('Applying database changes'); wrangler(['d1', 'migrations', 'apply', db, '--remote', ...e], { cwd: path.join(ROOT, 'api'), input: 'y\n' });
-  say('Deploying the events server'); wrangler(['deploy', ...e, '--var', `APP_VERSION:${label(v)}`], { cwd: path.join(ROOT, 'api') });
-  say('Deploying sosmn.org'); wrangler(['deploy', ...e], { cwd: path.join(ROOT, 'deploy/site') });
-  say('Deploying the admin site'); wrangler(['deploy', ...e], { cwd: path.join(ROOT, 'deploy/admin') });
+  const hint = `Then run \`release ${envName}\` again (steps already done are safe to repeat), or \`release rollback ${envName}\`.`;
+  say('Applying database changes'); await cf('Applying database changes', ['d1', 'migrations', 'apply', db, '--remote', ...e], { cwd: path.join(ROOT, 'api'), input: 'y\n', hint });
+  say('Deploying the events server'); await cf('Deploying the events server', ['deploy', ...e, '--var', `APP_VERSION:${label(v)}`], { cwd: path.join(ROOT, 'api'), hint });
+  say('Deploying sosmn.org'); await cf('Deploying sosmn.org', ['deploy', ...e], { cwd: path.join(ROOT, 'deploy/site'), hint });
+  say('Deploying the admin site'); await cf('Deploying the admin site', ['deploy', ...e], { cwd: path.join(ROOT, 'deploy/admin'), hint });
 }
 async function smoke(envName, v) {
   const conf = readJSON(`deploy/env/${envName}.json`);
@@ -83,8 +124,9 @@ async function toTest() {
   const v = readJSON('version.json');
   if (v.build < 1) fail('No build yet. Run `release build` first.');
   if (fs.readFileSync(path.join(ROOT, 'api', 'wrangler.toml'), 'utf8').includes('REPLACE-WITH-TEST-DATABASE-ID')) fail('The test environment is not set up yet. Choose 6 (First-time set-up of test.sosmn.org) first, then 2 again.');
+  say('Checking the Cloudflare sign-in'); await ensureCloudflare('deploy to test');
   if (!(await confirm(`Deploy ${label(v)} to TEST (test.sosmn.org)?`))) fail('Stopped.');
-  deployAll('test', v); await smoke('test', v);
+  await deployAll('test', v); await smoke('test', v);
   const d = deployments(); d.test = { build: label(v), commit: git('rev-parse', '--short', 'HEAD'), at: new Date().toISOString() }; writeJSON(DEP, d);
   run('git', ['add', DEP]); run('git', ['commit', '-q', '-m', `Deployed ${label(v)} to test`]); run('git', ['push', 'origin', 'main']);
   console.log(`\n✔ ${label(v)} is on https://test.sosmn.org — check it on your phone (acceptance checklists: tests/acceptance/). Next: release prod`);
@@ -130,10 +172,12 @@ function parseNotes(txt, v) {
 
 async function toProd() {
   // Release notes being written (releases/v*.md) are allowed; anything else must be built and tested first
-  const pending = git('status', '--porcelain').split('\n').filter((l) => l.trim() && !/\sreleases\/v[\d.]+\.md$/.test(l));
+  // (releases.json and version.json too: this step writes them, so a run that stopped part-way can be run again)
+  const pending = git('status', '--porcelain').split('\n').filter((l) => l.trim() && !/\s(releases\/v[\d.]+\.md|releases\.json|version\.json)$/.test(l));
   if (pending.length) fail('You have uncommitted changes. Run `release build` first.');
   const v = readJSON('version.json'), d = deployments();
   if (!d.test || d.test.build !== label(v)) fail(`${label(v)} has not been deployed to test yet. Run \`release test\` and check it first.`);
+  say('Checking the Cloudflare sign-in'); await ensureCloudflare('release to production');
   const short = v.version.replace(/\.0$/, ''), notesFile = path.join(ROOT, 'releases', `v${short}.md`);
   fs.mkdirSync(path.dirname(notesFile), { recursive: true });
   if (!fs.existsSync(notesFile)) fs.writeFileSync(notesFile, draftNotes(v));
@@ -154,8 +198,8 @@ async function toProd() {
   v.date = today(); writeJSON('version.json', v);
   say('Backing up the real database (kept on this computer in backups/, never committed)');
   fs.mkdirSync(path.join(ROOT, 'backups'), { recursive: true });
-  wrangler(['d1', 'export', 'meditation-copilot', '--remote', '--output', path.join(ROOT, 'backups', `prod-${new Date().toISOString().replace(/[:.]/g, '-')}.sql`)], { cwd: path.join(ROOT, 'api') });
-  deployAll('prod', v); await smoke('prod', v);
+  await cf('Backing up the real database', ['d1', 'export', 'meditation-copilot', '--remote', '--output', path.join(ROOT, 'backups', `prod-${new Date().toISOString().replace(/[:.]/g, '-')}.sql`)], { cwd: path.join(ROOT, 'api') });
+  await deployAll('prod', v); await smoke('prod', v);
   d.prod = { build: label(v), version: `v${short}`, commit: git('rev-parse', '--short', 'HEAD'), at: new Date().toISOString() }; writeJSON(DEP, d);
   run('git', ['add', '-A']); run('git', ['commit', '-q', '-m', `Release v${short}`]);
   run('git', ['tag', '-a', `v${short}`, '-m', `v${short}: ${rel.summary}`]);
@@ -172,9 +216,7 @@ async function toProd() {
 
 async function setupTest() {
   const api = path.join(ROOT, 'api'), tomlPath = path.join(api, 'wrangler.toml');
-  say('Checking your Cloudflare sign-in');
-  const who = (() => { try { return run(process.execPath, [path.join(ROOT, 'node_modules', 'wrangler', 'bin', 'wrangler.js'), 'whoami'], { capture: true, allowFail: true }) || ''; } catch { return ''; } })();
-  if (!/associated with the email|You are logged in/i.test(who)) { say('Opening the browser to sign in to Cloudflare'); wrangler(['login']); }
+  say('Checking your Cloudflare sign-in'); await ensureCloudflare('set up test.sosmn.org');
   let toml = fs.readFileSync(tomlPath, 'utf8');
   if (toml.includes('REPLACE-WITH-TEST-DATABASE-ID')) {
     say('Creating the test database (meditation-copilot-test)');
@@ -216,12 +258,18 @@ function status() {
 }
 async function rollback(envName) {
   if (!['test', 'prod'].includes(envName)) fail('Use: release rollback test   or   release rollback prod');
+  say('Checking the Cloudflare sign-in'); await ensureCloudflare('roll back ' + envName);
   if (!(await confirm(`Put the PREVIOUS version of the server and both sites back on ${envName.toUpperCase()}? (The database is not changed.)`))) fail('Stopped.');
   const e = envName === 'test' ? ['--env', 'test'] : [];
-  for (const dir of ['api', 'deploy/site', 'deploy/admin']) wrangler(['rollback', ...e, '--message', 'release rollback', '-y'], { cwd: path.join(ROOT, dir) });
+  for (const dir of ['api', 'deploy/site', 'deploy/admin']) await cf('Rolling back ' + dir, ['rollback', ...e, '--message', 'release rollback', '-y'], { cwd: path.join(ROOT, dir) });
   console.log(`\n✔ Rolled back on ${envName}. Database changes stay (they only add things). To restore data, use a file in backups/ or Cloudflare D1 Time Travel.`);
 }
 
 const steps = { 'setup-test': setupTest, build, test: toTest, prod: toProd, status, rollback: () => rollback(rest[0]) };
 if (!steps[step]) { console.log(fs.readFileSync(new URL(import.meta.url), 'utf8').split('*/')[0].replace(/^#!.*\n\/\*\s?/, '').replace(/^ \* ?/gm, '')); process.exit(step ? 1 : 0); }
-await steps[step]();
+try { await steps[step](); }
+catch (x) {   // anything unexpected: a plain message, no stack trace
+  console.error('\n✖ ' + (x && x.message ? x.message.split('\n')[0] : x));
+  console.error('  Nothing after this step was done. Fix what the message above says and run the same step again.' + (['test', 'prod'].includes(step) ? ` If the sites look wrong, \`release rollback ${step}\` puts the previous version back.` : ''));
+  process.exit(1);
+}

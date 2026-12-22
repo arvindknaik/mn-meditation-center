@@ -134,7 +134,7 @@ test('[pictures] v0.37: WebP versions for browsers, JPEG for emails, and convert
   st = await c.call('GET', '/api/admin/flyers/status', owner); assert.ok(!st.pending.includes(old));
 });
 test('[checkin] v0.38: people check themselves in without a code, from 1 hour before the start to the end of the day', async () => {
-  const H = 3600000, mk = async (title, startIn, format) => (await c.call('POST', '/api/admin/events', owner, { title, format: format || 'in_person', access: 'public', kind: 'satsang', startsAt: Date.now() + startIn, endsAt: Date.now() + startIn + H, timezone: 'America/Chicago' })).event;
+  const H = 3600000, mk = async (title, startIn, format) => (await c.call('POST', '/api/admin/events', owner, { title, format: format || 'in_person', onlineUrl: format === 'hybrid' ? 'https://zoom.example.com/j/1' : undefined, access: 'public', kind: 'satsang', startsAt: Date.now() + startIn, endsAt: Date.now() + startIn + H, timezone: 'America/Chicago' })).event;
   const soon = await mk('Satsang in 30 minutes (test)', 30 * 60000), later = await mk('Satsang in 3 hours (test)', 3 * H), hyb = await mk('Hybrid in 10 minutes (test)', 10 * 60000, 'hybrid');
   const kim = await c.login('kim@example.com', 'Kim');
   await c.call('PUT', '/api/me/contact', kim, { phone: '6125550100', zip: '55421' });
@@ -1018,4 +1018,41 @@ test('[events] v0.33: walk-ins are counted (a check-in also records a Going RSVP
   for (const e of ['kim@example.com', 'priya@example.com', 'asha@example.com']) assert.equal((await c.call('POST', `/api/admin/events/${ev.id}/checkin?user=${encodeURIComponent('dev:' + e)}`, owner, {})).ok, true);
   const x = (await c.call('GET', `/api/admin/events/${ev.id}/insight`, owner)).insight;
   assert.equal(x.came, 3); assert.equal(x.walkIns, 2, 'Priya and Asha had no RSVP'); assert.equal(x.going, 1, 'Going counts only those who said Going before');
+});
+
+test('[events] v0.46 event model: types, channel rules, locations (center, private home, partner, other), saved places', async () => {
+  const st = Date.now() + 9 * 86400000, H = 3600000;
+  const base = { title: 'Model (test)', startsAt: st, endsAt: st + H, timezone: 'America/Chicago' };
+  const mk = (b) => c.call('POST', '/api/admin/events', owner, { ...base, ...b });
+  // types: old "intro" is saved as a Talk; the new types are accepted
+  assert.equal((await mk({ format: 'in_person', kind: 'intro' })).event.kind, 'talk');
+  for (const k of ['symposium', 'cooking', 'camp', 'darshan', 'celebration']) assert.equal((await mk({ format: 'in_person', kind: k })).event.kind, k);
+  // channel: online and hybrid need a join link; in person drops one
+  assert.match((await mk({ format: 'online', kind: 'satsang' })).error, /join link/);
+  assert.match((await mk({ format: 'hybrid', kind: 'satsang' })).error, /join link/);
+  const ip = (await mk({ format: 'in_person', kind: 'satsang', onlineUrl: 'https://zoom.example.com/j/9' })).event;
+  assert.equal(ip.onlineUrl, null, 'in person never keeps a link');
+  assert.equal(ip.locationKind, 'center'); assert.equal(ip.venue, 'SOS Minneapolis Meditation Center'); assert.match(ip.address, /Van Buren/);
+  const on = (await mk({ format: 'online', kind: 'satsang', onlineUrl: 'https://zoom.example.com/j/9' })).event;
+  assert.equal(on.locationKind, null); assert.equal(on.venue, null);
+  // private home: city only, never Public, no street address kept
+  assert.match((await mk({ format: 'in_person', kind: 'satsang', access: 'public', locationKind: 'home', city: 'Plymouth' })).error, /can.t be Public/);
+  assert.match((await mk({ format: 'in_person', kind: 'satsang', access: 'satsang', locationKind: 'home' })).error, /city/);
+  const home = (await mk({ format: 'in_person', kind: 'satsang', access: 'satsang', locationKind: 'home', city: 'Plymouth', address: '123 Secret Ln' })).event;
+  assert.equal(home.locationKind, 'home'); assert.equal(home.city, 'Plymouth'); assert.equal(home.venue, 'Private home'); assert.equal(home.address, null);
+  assert.match((await c.call('PATCH', `/api/admin/events/${home.id}`, owner, { access: 'public' })).error, /can.t be Public/, 'changing a home event to Public is refused too');
+  // partner / other: a name and an address; a saved place fills them in
+  assert.match((await mk({ format: 'in_person', kind: 'talk', locationKind: 'partner' })).error, /partner organization/);
+  const pl = (await c.call('POST', '/api/admin/places', owner, { kind: 'partner', name: 'Hindu Temple, Maple Grove (test)', address: '10530 Troy Ln N, Maple Grove, MN' })).place;
+  assert.ok(pl.id);
+  const pe = (await mk({ format: 'hybrid', kind: 'talk', onlineUrl: 'https://zoom.example.com/j/7', placeId: pl.id })).event;
+  assert.equal(pe.locationKind, 'partner'); assert.equal(pe.venue, 'Hindu Temple, Maple Grove (test)'); assert.match(pe.address, /Troy Ln/);
+  const oth = (await mk({ format: 'in_person', kind: 'festival', locationKind: 'other', venue: 'Nokomis Community Center', address: '2401 E Minnehaha Pkwy, Minneapolis' })).event;
+  assert.equal(oth.locationKind, 'other');
+  assert.ok((await c.call('GET', '/api/admin/places', owner)).places.some((p) => p.id === pl.id));
+  // what a visitor gets: no street address for a home event (signed-in Community member)
+  const list = (await c.call('GET', `/api/events?from=${st - H}&to=${st + 2 * H}`, owner)).events;
+  const h2 = list.find((e) => e.id === home.id); assert.equal(h2.address, null); assert.equal(h2.city, 'Plymouth');
+  for (const id of [ip.id, on.id, home.id, pe.id, oth.id]) await c.call('DELETE', `/api/admin/events/${id}`, owner);
+  await c.call('DELETE', `/api/admin/places/${pl.id}`, owner);
 });

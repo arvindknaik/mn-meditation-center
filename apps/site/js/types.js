@@ -4,11 +4,14 @@
 (function () {
   'use strict';
   var I = {
-    intro: { label: 'Public Intro', color: '#0f766e',
-      svg: '<path d="M3 18h18"/><path d="M6.5 18a5.5 5.5 0 0 1 11 0"/><path d="M12 5v3M5.2 9.2l2 2M18.8 9.2l-2 2"/>' },
+    // v0.46: ten program types (docs/EVENT-MODEL.md). "intro" (Public Intro) became Talk.
+    talk: { label: 'Talk', color: '#0f766e',
+      svg: '<rect x="9.5" y="3" width="5" height="9" rx="2.5"/><path d="M6.5 10.5a5.5 5.5 0 0 0 11 0M12 16v4.5M8.5 20.5h7"/>' },
+    symposium: { label: 'Symposium', color: '#0e7490',
+      svg: '<circle cx="6" cy="8" r="2.2"/><circle cx="12" cy="6.5" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M2.5 17.5a3.6 3.6 0 0 1 7 0M8.5 15.5a3.6 3.6 0 0 1 7 0M14.5 17.5a3.6 3.6 0 0 1 7 0"/><path d="M3 20.5h18"/>' },
     workshop: { label: 'Workshop', color: '#1d4ed8',
       svg: '<circle cx="9" cy="8" r="3"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9" r="2.3"/><path d="M15.6 14a4.6 4.6 0 0 1 5.4 5"/>' },
-    satsang: { label: 'Satsang program', color: '#6d28d9',   // v0.45: "Satsang" alone now names the audience (the satsang community)
+    satsang: { label: 'Satsang', color: '#6d28d9',
       svg: '<path d="M12 19.5c-2.6-1.9-3.6-4.6-3.6-7.6 2 .9 3.2 2.6 3.6 4.6.4-2 1.6-3.7 3.6-4.6 0 3-1 5.7-3.6 7.6z"/><path d="M12 16.5c-1.3-2.8-1.3-6.3 0-9.9 1.3 3.6 1.3 7.1 0 9.9"/><path d="M8.4 18.6c-2.9 0-4.9-1.7-5.9-3.7 1.9-.1 3.9.4 5.6 1.8M15.6 18.6c2.9 0 4.9-1.7 5.9-3.7-1.9-.1-3.9.4-5.6 1.8"/>' },
     retreat: { label: 'Retreat', color: '#15803d',
       svg: '<path d="M2.5 19.5l6.5-10 4 6 2.8-3.8 5.7 7.8z"/><circle cx="17" cy="6.5" r="2"/>' },
@@ -16,11 +19,17 @@
       svg: '<circle cx="12" cy="12" r="3.4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>' },
     festival: { label: 'Festival', color: '#c2410c',
       svg: '<path d="M3.5 14h17c0 3-3.8 5.5-8.5 5.5S3.5 17 3.5 14z"/><path d="M12 3.5c1.6 2.1 2.2 3.4 2.2 4.5a2.2 2.2 0 0 1-4.4 0c0-1.1.6-2.4 2.2-4.5z"/><path d="M12 10.5V14"/>' },
+    camp: { label: 'Camp', color: '#4d7c0f',
+      svg: '<path d="M3 20L12 5l9 15z"/><path d="M12 20l-3-6h6z"/><path d="M2 20h20"/>' },
+    cooking: { label: 'Cooking', color: '#a16207',
+      svg: '<path d="M4 11h16v3a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6z"/><path d="M2.5 11h19"/><path d="M9 4.5c0 1.2 1 1.2 1 2.5M13.5 4.5c0 1.2 1 1.2 1 2.5"/>' },
     celebration: { label: 'Celebration', color: '#be185d',
       svg: '<path d="M4 20l4.2-11.3 7.1 7.1z"/><path d="M13.5 4.5l.8 1.8M19.5 7.3l-1.9.7M18.5 12.5h2M10.8 3v2M16.8 3.2l-1 1.7"/>' }
   };
-  var ORDER = ['intro', 'workshop', 'satsang', 'retreat', 'darshan', 'festival', 'celebration'];
-  var AUDIENCE = { 'public': 'Public', satsang: 'Satsang', initiates: 'Initiates' };   // v0.45: the same words as Copilot (was Community)
+  var ORDER = ['talk', 'symposium', 'workshop', 'satsang', 'darshan', 'celebration', 'retreat', 'camp', 'cooking', 'festival'];
+  // v0.46: Public (everyone) · Community (Satsangis and Initiates; stored as "satsang") · Initiates
+  var AUDIENCE = { 'public': 'Public', satsang: 'Community', initiates: 'Initiates' };
+  I.intro = I.talk;   // older events and links
   function type(k) { return I[k] || I.workshop; }
   // A coloured tile with the type's icon; size in px (default 44)
   function icon(kind, size) {
@@ -67,6 +76,25 @@
     var s = size || 16;
     return '<svg class="ui-ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (UI[name] || '') + '</svg>';
   }
-  window.SOS_TYPES = { ui: ui, order: ORDER, label: function (k) { return type(k).label; }, color: function (k) { return type(k).color; }, icon: icon, thumb: thumb, AUDIENCE: AUDIENCE,
+  // v0.46 (option A): where it happens, on a line of its own, only when it isn't at the Meditation Center.
+  // A private home shows only "Private home · City", never a street address.
+  function placeText(e) {
+    if (!e || e.format === 'online' || !e.locationKind || e.locationKind === 'center') return '';
+    if (e.locationKind === 'home') return 'Private home' + (e.city ? ' · ' + e.city : '');
+    return e.venue || '';
+  }
+  function placeLine(e, esc) {
+    var t = placeText(e); return t ? '<span class="evc-place">' + ui('pin', 13) + '<span>' + esc(t) + '</span></span>' : '';
+  }
+  // The "where" block of an event page. A private home: the city only, with no address and no map.
+  function whereBlock(e, esc) {
+    if (e.format === 'online') return '';
+    if (e.locationKind === 'home') return '<p class="ev-where">' + ui('pin', 18) + ' <b>Private home' + (e.city ? ' · ' + esc(e.city) : '') + '</b><br><span class="muted">The host shares the address with the people invited.</span></p>';
+    var name = e.venue || 'SOS Minneapolis Meditation Center', addr = e.address || (!e.locationKind || e.locationKind === 'center' ? '4054 Van Buren St NE, Columbia Heights, MN 55421' : '');
+    var q = encodeURIComponent(addr ? name + ', ' + addr : name);
+    return '<p class="ev-where">' + ui('pin', 18) + ' <b>' + esc(name) + '</b>' + (addr ? '<br>' + esc(addr) : '') +
+      ' · <a href="https://www.google.com/maps/search/?api=1&query=' + q + '" target="_blank" rel="noopener">Map ↗</a></p>';
+  }
+  window.SOS_TYPES = { ui: ui, whereBlock: whereBlock, placeText: placeText, placeLine: placeLine, order: ORDER, label: function (k) { return type(k).label; }, color: function (k) { return type(k).color; }, icon: icon, thumb: thumb, AUDIENCE: AUDIENCE,
     homeUpcoming: homeUpcoming, homeRecent: homeRecent };
 })();

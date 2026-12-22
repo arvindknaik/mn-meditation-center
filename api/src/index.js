@@ -320,12 +320,14 @@ function guestsOf(v) { const n = Math.round(Number(v)); return Number.isFinite(n
 function publicEvent(ev, opts = {}) {
   const out = {
     id: ev.id, centerId: ev.center_id, title: ev.title, description: ev.description, format: ev.format,
-    venue: ev.venue, address: ev.address, startsAt: ev.starts_at, endsAt: ev.ends_at, timezone: ev.timezone,
+    venue: ev.venue, address: ev.location_kind === 'home' ? null : ev.address, startsAt: ev.starts_at, endsAt: ev.ends_at, timezone: ev.timezone,
     access: ev.access || 'public', status: ev.status, going: ev.going || 0, checkedIn: ev.checked_in || 0,
     seriesId: ev.series_id || null, repeats: ev.series_freq || null, flyerId: ev.flyer_id || null,
     likes: ev.likes || 0, messages: 0, hero: !!ev.is_hero, featured: !!ev.is_hero,
-    kind: ev.kind || 'workshop', children: !!ev.children
+    kind: ev.kind === 'intro' ? 'talk' : ev.kind || 'workshop', children: !!ev.children,
+    locationKind: ev.format === 'online' ? null : ev.location_kind || 'center', city: ev.location_kind === 'home' ? ev.place_city || null : null
   };
+  if (opts.admin) out.placeId = ev.place_id || null;
   if (opts.signedIn) out.onlineUrl = ev.online_url || null;
   if (opts.admin) out.checkinCode = ev.checkin_code;
   out.guests = ev.going_guests || 0;                       // people coming with those who said Going
@@ -459,12 +461,51 @@ function validateEvent(b, partial) {
   if (o.starts_at && o.ends_at && o.ends_at <= o.starts_at) throw bad('End time must be after the start time');
   if (b.timezone !== undefined) o.timezone = str(b.timezone, 60) || 'America/Chicago';
   if (b.access !== undefined) { if (!ACCESS_LEVELS.includes(b.access)) throw bad('Access must be public, satsang or initiates'); o.access = b.access; }
-  if (b.kind !== undefined) { if (!EVENT_KINDS.includes(b.kind)) throw bad('Type must be one of: ' + EVENT_KINDS.join(', ')); o.kind = b.kind; }
+  if (b.kind !== undefined) {
+    const k = b.kind === 'intro' ? 'talk' : b.kind;   // v0.46: "Public Intro" is now a Talk
+    if (!EVENT_KINDS.includes(k)) throw bad('Type must be one of: ' + EVENT_KINDS.join(', ')); o.kind = k;
+  }
   if (b.children !== undefined) o.children = b.children ? 1 : 0;
+  if (b.locationKind !== undefined) { if (!LOCATION_KINDS.includes(b.locationKind)) throw bad('Location must be center, home, partner or other'); o.location_kind = b.locationKind; }
+  if (b.city !== undefined) o.place_city = str(b.city, 60);
+  if (b.placeId !== undefined) o.place_id = str(b.placeId, 60) || null;
+  return o;
+}
+/* v0.46: the event model (docs/EVENT-MODEL.md). Applied to the event as it will be after the change (cur = the stored event, if any).
+ * Channel: online and hybrid need a join link; in person never keeps one. Location (in person and hybrid):
+ * center = the center's name and address; home = the city only, never a street address, never Public;
+ * partner / other = a name and an address (copied from a saved place when one is picked). */
+const LOCATION_KINDS = ['center', 'home', 'partner', 'other'];
+const CENTER_PLACE = { name: 'SOS Minneapolis Meditation Center', address: '4054 Van Buren St NE, Columbia Heights, MN 55421' };
+async function applyEventModel(db, o, cur) {
+  const v = (k, d) => (o[k] !== undefined ? o[k] : cur && cur[k] !== undefined && cur[k] !== null ? cur[k] : d);
+  const format = v('format', 'in_person'), access = v('access', 'public');
+  let lk = v('location_kind', 'center');
+  if (format === 'in_person') o.online_url = null;
+  else if (!v('online_url', '')) throw bad(format === 'online' ? 'Add the join link for this online event (https://…).' : 'Add the join link for the online part of this hybrid event (https://…).');
+  if (format === 'online') { o.venue = null; o.address = null; o.place_city = null; o.place_id = null; o.location_kind = 'center'; return o; }
+  if (o.place_id) {   // picked from the saved places: copy its kind, name and address
+    const pl = await db.prepare('SELECT * FROM places WHERE id = ?1').bind(o.place_id).first();
+    if (!pl) throw bad('That saved place was not found. Choose another or type the place.');
+    lk = o.location_kind = pl.kind; o.venue = pl.name; o.address = pl.address;
+  }
+  if (lk === 'center') { o.location_kind = 'center'; o.venue = CENTER_PLACE.name; o.address = CENTER_PLACE.address; o.place_city = null; o.place_id = null; }
+  else if (lk === 'home') {
+    if (access === 'public') throw bad('A program in a private home can\u2019t be Public. Choose the audience Community or Initiates.');
+    const city = v('place_city', '');
+    if (!city) throw bad('Add the city of the private home (only the city is shown; share the address privately).');
+    o.location_kind = 'home'; o.place_city = city; o.venue = 'Private home'; o.address = null; o.place_id = null;
+  } else {
+    const nm = v('venue', ''), ad = v('address', '');
+    if (!nm || nm === CENTER_PLACE.name || nm === 'Private home') throw bad(lk === 'partner' ? 'Add the partner organization\u2019s name.' : 'Add the name of the place.');
+    if (!ad) throw bad('Add the address of ' + nm + '.');
+    o.location_kind = lk; o.place_city = null;
+  }
   return o;
 }
 /* ---------- SRM: event types, people stages and status (see SOSMN-SRM.md) ---------- */
-const EVENT_KINDS = ['intro', 'workshop', 'satsang', 'retreat', 'darshan', 'festival', 'celebration'];
+// v0.46: ten program types (docs/EVENT-MODEL.md). "intro" (Public Intro) became "talk".
+const EVENT_KINDS = ['talk', 'symposium', 'workshop', 'satsang', 'darshan', 'celebration', 'retreat', 'camp', 'cooking', 'festival'];
 const STAGES = ['potential', 'new', 'seeker', 'satsangi', 'initiate'];
 const SET_STAGES = ['potential', 'new', 'seeker'];         // the stages an admin can hand-set; Satsangi / Initiate come from category
 const STATUSES = ['active', 'drifted', 'dropped', 'passive', 'declined'];
@@ -500,7 +541,7 @@ async function journeyRows(db, t, userId) {
       (SELECT COUNT(*) FROM challenge_shares cs WHERE cs.user_id = u.id) AS shares,
       COUNT(c.event_id) AS visits, MIN(c.checked_in_at) AS firstVisitAt, MAX(c.checked_in_at) AS lastVisitAt,
       COALESCE(SUM(c.guests), 0) AS guestsBrought,
-      COALESCE(SUM(e.kind = 'intro'), 0) AS intros, COALESCE(SUM(e.kind = 'workshop'), 0) AS workshops,
+      COALESCE(SUM(e.kind IN ('intro', 'talk', 'workshop')), 0) AS intros, /* v0.46: a Talk or a Workshop counts as an intro */ COALESCE(SUM(e.kind = 'workshop'), 0) AS workshops,
       COALESCE(SUM(e.kind = 'workshop' AND c.checked_in_at >= ?1), 0) AS workshops90,
       COALESCE(SUM(e.kind = 'satsang'), 0) AS satsangs, COALESCE(SUM(e.kind = 'satsang' AND c.checked_in_at >= ?1), 0) AS satsangs90,
       COALESCE(SUM(e.kind = 'darshan'), 0) AS darshans, COALESCE(SUM(e.kind = 'retreat'), 0) AS retreats,
@@ -1120,8 +1161,8 @@ async function handle(request, env) {
   /* ---- Public event pages (sosmn.org/public/...): public events only, no sign-in. RSVP and check in with an email.
      Nothing about a person is ever shown back, and existing people's details are only filled in where empty. ---- */
   if (path.startsWith('/api/public/')) {
-    const pubOut = (e) => ({ id: e.id, title: e.title, description: e.description, format: e.format, venue: e.venue, address: e.address, startsAt: e.starts_at, endsAt: e.ends_at,
-      timezone: e.timezone, status: e.status, kind: e.kind || 'workshop', children: !!e.children, flyerId: e.flyer_id || null, repeats: e.series_freq || null });
+    const pubOut = (e) => ({ id: e.id, title: e.title, description: e.description, format: e.format, venue: e.venue, address: e.location_kind === 'home' ? null : e.address, startsAt: e.starts_at, endsAt: e.ends_at,
+      locationKind: e.format === 'online' ? null : e.location_kind || 'center', timezone: e.timezone, status: e.status, kind: e.kind || 'workshop', children: !!e.children, flyerId: e.flyer_id || null, repeats: e.series_freq || null });
     const pubEvent = async (id) => {
       const e = await db.prepare(`SELECT e.*, (SELECT freq FROM series sr WHERE sr.id = e.series_id) AS series_freq FROM events e WHERE e.id = ?1`).bind(id).first();
       if (!e || (e.access || 'public') !== 'public') throw new HttpError(404, 'Event not found');
@@ -1345,7 +1386,7 @@ async function handle(request, env) {
   if (path === '/api/admin/events' && request.method === 'POST') {
     const s = await requireAdmin(request, env);
     const b = await body(request);
-    const o = validateEvent(b, false);
+    const o = await applyEventModel(db, validateEvent(b, false), null);
     const t = now();
     // Repeating: the app works out the dates in the center's local time (so daylight saving is right)
     // and sends them as `occurrences`; skipped dates are simply left out.
@@ -1359,12 +1400,13 @@ async function handle(request, env) {
       occ.sort((a, z) => a.startsAt - z.startsAt);
       seriesId = crypto.randomUUID();
     }
-    const ins = db.prepare(`INSERT INTO events (id, center_id, title, description, format, venue, address, online_url, starts_at, ends_at, timezone, access, status, checkin_code, created_by, created_at, updated_at, series_id, flyer_id, kind, children)
-      VALUES (?1, 'mpls', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'scheduled', ?12, ?13, ?14, ?14, ?15, ?16, ?17, ?18)`);
+    const ins = db.prepare(`INSERT INTO events (id, center_id, title, description, format, venue, address, online_url, starts_at, ends_at, timezone, access, status, checkin_code, created_by, created_at, updated_at, location_kind, place_city, place_id, series_id, flyer_id, kind, children)
+      VALUES (?1, 'mpls', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'scheduled', ?12, ?13, ?14, ?14, ?19, ?20, ?21, ?15, ?16, ?17, ?18)`);
     const ids = occ.map(() => crypto.randomUUID());
     const flyerId = b.flyerId ? str(b.flyerId, 60) : null;
     const stmts = occ.map((x, i) => ins.bind(ids[i], o.title, o.description || null, o.format, o.venue || null, o.address || null, o.online_url || null,
-      x.startsAt, x.endsAt, o.timezone || 'America/Chicago', o.access || 'public', code4(), s.uid, t, seriesId, flyerId, o.kind || 'workshop', o.children || 0));
+      x.startsAt, x.endsAt, o.timezone || 'America/Chicago', o.access || 'public', code4(), s.uid, t, seriesId, flyerId, o.kind || 'workshop', o.children || 0,
+      o.location_kind || 'center', o.place_city || null, o.place_id || null));
     if (seriesId) stmts.unshift(db.prepare('INSERT INTO series (id, center_id, freq, until_at, created_by, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
       .bind(seriesId, 'mpls', b.repeat.freq, occ[occ.length - 1].startsAt, s.uid, t));
     await db.batch(stmts);
@@ -1373,11 +1415,44 @@ async function handle(request, env) {
     return J({ event: publicEvent(e, { signedIn: true, admin: true }), count: ids.length }, 201);
   }
 
+  // v0.46: saved places (partner organizations and other places) to pick from when adding an event
+  if (path === '/api/admin/places' && request.method === 'GET') {
+    await requireAdmin(request, env);
+    const rows = (await db.prepare('SELECT id, kind, name, address FROM places ORDER BY kind, name').all()).results;
+    return J({ places: rows, center: CENTER_PLACE });
+  }
+  if ((path === '/api/admin/places' && request.method === 'POST') || ((m = /^\/api\/admin\/places\/([\w-]+)$/.exec(path)) && request.method === 'PUT')) {
+    const s = await requireAdmin(request, env), b = await body(request), t = now();
+    const kind = b.kind === 'partner' ? 'partner' : b.kind === 'other' ? 'other' : null;
+    const name = str(b.name, 120), address = str(b.address, 300);
+    if (!kind) throw bad('Choose Partner organization or Other place');
+    if (!name) throw bad('Add the name of the place'); if (!address) throw bad('Add the address');
+    if (request.method === 'POST') {
+      const id = crypto.randomUUID();
+      await db.prepare('INSERT INTO places (id, kind, name, address, created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)').bind(id, kind, name, address, s.uid, t).run();
+      await logAdmin(env, s, 'place_add', id, name);
+      return J({ place: { id, kind, name, address } }, 201);
+    }
+    const r = await db.prepare('UPDATE places SET kind = ?2, name = ?3, address = ?4, updated_at = ?5 WHERE id = ?1').bind(m[1], kind, name, address, t).run();
+    if (!r.meta || !r.meta.changes) throw new HttpError(404, 'Place not found');
+    await logAdmin(env, s, 'place_edit', m[1], name);
+    return J({ place: { id: m[1], kind, name, address } });
+  }
+  if ((m = /^\/api\/admin\/places\/([\w-]+)$/.exec(path)) && request.method === 'DELETE') {
+    const s = await requireAdmin(request, env);
+    await db.prepare('DELETE FROM places WHERE id = ?1').bind(m[1]).run();   // events keep their copied name and address
+    await logAdmin(env, s, 'place_delete', m[1], '');
+    return J({ ok: true });
+  }
+
   if ((m = /^\/api\/admin\/events\/([\w-]+)$/.exec(path)) && request.method === 'PATCH') {
     const sAdm = await requireAdmin(request, env);
-    const o = validateEvent(await body(request), true);
+    const o0 = validateEvent(await body(request), true);
     const cur = await db.prepare('SELECT * FROM events WHERE id = ?1').bind(m[1]).first();
     if (!cur) throw new HttpError(404, 'Event not found');
+    // v0.46: the event model rules, when the change touches the channel, link, place or audience
+    const MODEL_KEYS = ['format', 'online_url', 'venue', 'address', 'location_kind', 'place_city', 'place_id', 'access'];
+    const o = Object.keys(o0).some((k) => MODEL_KEYS.includes(k)) ? await applyEventModel(db, o0, cur) : o0;
     const st = o.starts_at !== undefined ? o.starts_at : cur.starts_at, en = o.ends_at !== undefined ? o.ends_at : cur.ends_at;
     if (en <= st) throw bad('End time must be after the start time');
     // Series scope: same field changes on each event; a time change moves each by the same amount

@@ -1368,3 +1368,80 @@ test('[site+copilot] v0.45: sosmn.org event cards match Copilot (RSVP from the c
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-v045-commit').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
+
+test('[site+copilot+admin] v0.46: event model — place line on cards (option A), private home shows the city only, Community audience label, admin location form and saved places', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const owner = (await api('POST', '/api/session', null, { provider: 'dev', email: 'owner@example.com', name: 'Arvind Owner' })).token;
+  const t = Date.now() + 25 * 60000, H = 3600000;
+  const mk = async (b) => { const r = await api('POST', '/api/admin/events', owner, { startsAt: t, endsAt: t + H, timezone: 'America/Chicago', ...b }); assert.ok(r.event, JSON.stringify(r)); return r.event; };
+  const partner = await mk({ title: 'Talk at the library (v046)', format: 'in_person', access: 'public', kind: 'talk', locationKind: 'partner', venue: 'Columbia Heights Library', address: '3939 Central Ave NE, Columbia Heights, MN' });
+  const home = await mk({ title: 'Home satsang (v046)', format: 'in_person', access: 'satsang', kind: 'satsang', locationKind: 'home', city: 'Plymouth' });
+  try {
+    for (const [dev, name] of [[PHONE, 'phone'], [DESKTOP, 'desktop']]) {
+      const { p, ctx, errors } = await page(dev);
+      try {
+        await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForSelector('.evc', { timeout: 15000 });
+        const card = p.locator('.evc', { hasText: 'Talk at the library (v046)' }).first();
+        assert.match(await card.locator('.evc-place').textContent(), /Columbia Heights Library/, 'the place under the time');
+        assert.match(await card.locator('.ev-type').textContent(), /^Talk$/);
+        const [pl, tl] = await Promise.all([card.locator('.evc-place').boundingBox(), card.locator('.evc-title').boundingBox()]);
+        assert.ok(Math.abs(pl.x - tl.x) < 4 && pl.width > 100, 'the place line sits under the title column, not squeezed under the picture: ' + JSON.stringify([pl, tl]));
+        const onCenter = await p.$$eval('.evc', (l) => l.filter((c) => !/v046/.test(c.textContent)).map((c) => !!c.querySelector('.evc-place')));
+        assert.ok(onCenter.every((x) => !x), 'no place line for events at the center');
+        assert.equal(await p.locator('.evc', { hasText: 'Home satsang (v046)' }).count(), 0, 'a Community event is not shown to visitors');
+        await shot(p, 'v046-site-calendar-' + name);
+        await p.goto(SITE + '/event/?id=' + encodeURIComponent(partner.id), { waitUntil: 'networkidle' }); await p.waitForSelector('.ev-where', { timeout: 15000 });
+        assert.match(await p.textContent('.ev-where'), /Columbia Heights Library[\s\S]*3939 Central Ave NE[\s\S]*Map/);
+        await shot(p, 'v046-site-event-partner-' + name);
+        assert.deepEqual(errors.filter((e) => !/401|Not signed in/.test(e)), []);
+      } catch (e) { await shot(p, 'FAILED-v046-site-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
+    }
+    // Copilot, signed in as an initiate: the home program shows "Private home · Plymouth" and the Community label, never a street
+    {
+      const { p, ctx, errors } = await page(PHONE);
+      try {
+        await api('POST', `/api/admin/events/${home.id}/hero`, owner);   // featured first, so other tests' events can't push it off Today's four
+        await signInCopilot(p, 'kim@example.com');
+        const ok = await p.waitForFunction(() => [...document.querySelectorAll('#homeEvents .evc')].some((c) => /Home satsang \(v046\)/.test(c.textContent)), null, { timeout: 20000 }).then(() => true, () => false);
+        {
+          assert.ok(ok, 'the home program is on Today');
+          const txt = await p.locator('#homeEvents .evc', { hasText: 'Home satsang (v046)' }).first().textContent();
+          assert.match(txt, /Private home · Plymouth/); assert.match(txt, /Community/);
+          await shot(p, 'v046-copilot-home-card');
+        }
+        assert.deepEqual(errors, []);
+      } catch (e) { await shot(p, 'FAILED-v046-copilot').catch(() => {}); throw e; } finally { await ctx.close(); }
+    }
+    // admin: the location picker, the private-home rule and saved places
+    {
+      const { p, ctx, errors } = await page(DESKTOP);
+      try {
+        await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+        await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn');
+        await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
+        await p.goto(ADMIN + '/#events'); await p.waitForSelector('#newEv', { timeout: 15000 });
+        await p.click('#newEv'); await p.waitForSelector('#ef');
+        assert.deepEqual(await p.$$eval('#fLoc option', (l) => l.map((o) => o.textContent)), ['Meditation Center', 'Private home', 'Partner organization', 'Other place']);
+        assert.deepEqual(await p.$$eval('#fKind option', (l) => l.map((o) => o.textContent)), ['Talk', 'Symposium', 'Workshop', 'Satsang', 'Darshan', 'Celebration', 'Retreat', 'Camp', 'Cooking', 'Festival']);
+        assert.deepEqual(await p.$$eval('#fAccess option', (l) => l.map((o) => o.textContent)), ['Public', 'Community', 'Initiates']);
+        await p.selectOption('#fLoc', 'home');
+        assert.equal(await p.isVisible('#fCity'), true); assert.equal(await p.isVisible('#fAddr'), false, 'no street address box for a private home');
+        await p.fill('#fTitle', 'Home rule (v046)'); await p.fill('#fCity', 'Edina'); await p.selectOption('#fAccess', 'public');
+        await p.click('#ef button[type="submit"]');
+        await p.waitForFunction(() => /can’t be Public/.test(document.getElementById('fErr')?.textContent || ''), null, { timeout: 5000 });
+        await p.selectOption('#fLoc', 'partner'); assert.equal(await p.isVisible('#fAddr'), true);
+        await shot(p, 'v046-admin-event-form');
+        await p.click('#ef [data-close]'); await p.waitForTimeout(300);
+        await p.click('#placesBtn'); await p.waitForSelector('#plForm');
+        await p.fill('#plName', 'Temple hall (v046)'); await p.fill('#plAddr', '1 Test Rd, Maple Grove, MN'); await p.click('#plSave');
+        await p.waitForFunction(() => /Temple hall \(v046\)/.test(document.getElementById('plList')?.textContent || ''), null, { timeout: 10000 });
+        await shot(p, 'v046-admin-saved-places');
+        assert.deepEqual(errors, []);
+      } catch (e) { await shot(p, 'FAILED-v046-admin').catch(() => {}); throw e; } finally { await ctx.close(); }
+    }
+  } finally {
+    for (const e of [partner, home]) await api('DELETE', `/api/admin/events/${e.id}`, owner);
+    const pl = (await api('GET', '/api/admin/places', owner)).places || [];
+    for (const x of pl.filter((x) => /v046/.test(x.name))) await api('DELETE', `/api/admin/places/${x.id}`, owner);
+  }
+});

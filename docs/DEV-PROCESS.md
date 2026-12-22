@@ -120,7 +120,7 @@ release prod    (Arvind approves) show draft release notes to edit/approve, back
 ```
 
 - **Contributors:** clone → run locally → pull request. Tests run automatically on GitHub for every pull request. Arvind reviews and merges.
-- **Approvals:** test and prod deploys run as GitHub "environments" that wait for Arvind's approval; the Cloudflare deploy key is stored only there. Arvind can also run them from his own computer with his Cloudflare login.
+- **Approvals:** test and prod deploys run as GitHub "environments" that wait for Arvind's approval; the Cloudflare deploy key is stored only there. Arvind can also run them from his own computer with his Cloudflare login. Since v0.46, `release test`, `release prod`, `release rollback` and `release setup-test` check that login first (`wrangler whoami`); if it is missing or has run out, they say so and offer to open the browser to sign in again, before anything is changed. If the login runs out part-way, the step that failed is retried once after signing in again. A wrong or expired `CLOUDFLARE_API_TOKEN` on the computer is reported, with the choice to ignore it for that run.
 - **Rollback:** one command returns the server or a site to its previous version; database backup taken before every prod release.
 - **Database changes** only add things first; removals come in a later release, so a rollback is always safe.
 
