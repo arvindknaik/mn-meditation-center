@@ -1,6 +1,73 @@
 {
   "releases": [
     {
+      "version": "0.46.0",
+      "date": "2026-12-22",
+      "summary": "",
+      "highlights": [
+        "Events away from the center now show where they are, right on the card.",
+        "Clearer event types: Talk, Symposium, Workshop, Satsang, Darshan, Celebration, Retreat, Camp, Cooking and Festival.",
+        "Programs for the satsang community are labelled \"Community\"."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "Event cards on sosmn.org and in Copilot show the place on its own line when the event isn't at the Meditation Center, for example a partner organization or a park.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Programs in a private home show only \"Private home · city\". The street address is never shown; the hosts share it with the people invited.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "New event types: Talk (was Public Intro), Symposium, Camp and Cooking.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Location for each in-person or hybrid event: Meditation Center, Private home (city only, no address box), Partner organization or Other place.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Saved places: partner organizations and other places you use again, picked from a list in the event form (\"Saved places\" on the Events page).",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "The audience for Satsangis and Initiates is called \"Community\" again, and the event type is \"Satsang\" again (v0.45 had \"Satsang\" and \"Satsang program\").",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Event pages for partner and other places show the name, address and map; calendar files use the same place.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "online and hybrid events need a join link before they can be saved; an in-person event never keeps one.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "a program in a private home can't be Public; choose Community or Initiates.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "on the Roadmap and in people's journeys, attending a Talk or a Workshop counts as an intro.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "existing events away from the center become \"Other place\" with their name and address; check them and switch to Partner organization where it applies.",
+          "audience": "admin"
+        }
+      ]
+    },
+    {
       "version": "0.45.0",
       "date": "2026-12-21",
       "summary": "",
