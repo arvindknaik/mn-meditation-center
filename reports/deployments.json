@@ -7,9 +7,11 @@
     "apiBuild": "v0.47-b3"
   },
   "prod": {
-    "build": "v0.46-b1",
-    "version": "v0.46",
-    "commit": "8fb4055",
-    "at": "2026-12-22T07:38:29.573Z"
+    "build": "v0.47-b3",
+    "version": "v0.47",
+    "commit": "6b26050",
+    "at": "2026-12-22T20:05:47.401Z",
+    "apiFp": "f3d5498f986cc41e",
+    "apiBuild": "v0.47-b3"
   }
 }

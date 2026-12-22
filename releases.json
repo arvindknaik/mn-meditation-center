@@ -1,6 +1,118 @@
 {
   "releases": [
     {
+      "version": "0.47.0",
+      "date": "2026-12-22",
+      "summary": "",
+      "highlights": [
+        "For Host Admins: \"My seekers\" at sosmn.org/srm, with Google sign-in only, for the people you look after.",
+        "The privacy notice says what the volunteer who looks after you sees, and that we note the days you use sosmn.org and Copilot.",
+        "\"OK to contact me by text or WhatsApp\" now says what it covers: event reminders, and now and then a personal note from the center."
+      ],
+      "items": [
+        {
+          "type": "new",
+          "text": "Faster builds: a build whose app code already passed every test doesn't run the tests again; docs and release notes don't count as app code.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "\"Full build\" (menu option 7, or `release build --full`) runs every test again with no shortcuts, for when anything looks wrong.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Follow-ups have a Text button: it opens your phone's Messages app with the number and the message filled in (free, sent from your own phone).",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Done remembers how a follow-up was sent (email, text or WhatsApp), shown in Activity.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "A person's page has a Text link next to WhatsApp.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "sosmn.org/srm (My seekers): Host Admins see only the seekers assigned to them, with their last check-in, upcoming RSVPs, check-ins in 30 and 90 days, and the days they used sosmn.org and Copilot in the last 7, 30 and 90 days.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Reach out by email, text or WhatsApp from your own accounts, with a message filled in. \"Did you send it? Yes, note it\" keeps a contact log, so the team doesn't contact the same person twice in a week.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "A \"How to reach out\" guide for Host Admins.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "\"My seekers (SRM)\" in the account menu on sosmn.org for the center team.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Host Admins on a person's page (one or more), and People → Assign Host Admins for many people at once.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Text and WhatsApp appear only for people who said OK to texts (before, WhatsApp showed for anyone with a phone number).",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Only Super Admins and Admins send follow-ups. Host Admins see the list and can mark items done or skipped, without contact details.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "Follow-ups explains how to send WhatsApp from the center's number (link WhatsApp Business on the computer).",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "The privacy notice says the same about texts and WhatsApp.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "The browser tests run in 3 groups side by side, about half the time they took before.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "A test that waited 30 seconds for a tab that no longer exists now checks the page directly.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "`release test` and `release prod` redeploy the events server only when its code changed (`--full` always redeploys it).",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "In Follow-ups, Host Admins see only their own seekers, with a link to the portal.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "The same ready-to-send messages in admin and the portal; in the portal they're signed with your first name.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "The privacy notice: the days you use sosmn.org and Copilot (just the date), when we contacted you, and what your Host Admin sees. What you do in Copilot stays private.",
+          "audience": "all"
+        }
+      ]
+    },
+    {
       "version": "0.46.0",
       "date": "2026-12-22",
       "summary": "",
