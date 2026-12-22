@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.47-b1 | 2026-12-22 | 5eccd75 | 125/125 | v0.47 Faster builds (reuse passing tests, browser tests in 3 groups, events server redeployed only when changed, Full build option) and Follow-ups texting: Text and WhatsApp buttons only with the person's OK, send buttons for Super Admins and Admins only, and how each follow-up was sent. |
 | v0.46-b1 | 2026-12-22 | ff852cc | 123/123 | v0.46 Event model: ten program types (Public Intro → Talk), Community audience, join link rules, locations (center, private home city-only, partner, other) with saved places, the place line on event cards, a Cloudflare sign-in check in the release script, and tests stop at the first failing suite. |
 | v0.45-b1 | 2026-12-21 | 8c4a528 | 121/121 | v0.45: Matching event cards on sosmn.org and Copilot (RSVP and ☆ on every card, short times in center or local time, type, audience and format labels, going counts, Checked in or Missed), one account button and one theme for both, and a daily commitment that counts your sittings. |
 | v0.44-b1 | 2026-12-21 | 2799cbf | 120/120 | v0.44: …" commit, so this test change is the only file left uncommitted. Please run node tools/release.mjs test again. There's no app change, so a new build description isn't needed. |
