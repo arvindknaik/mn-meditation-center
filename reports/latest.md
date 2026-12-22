@@ -1,12 +1,12 @@
-# Test report — v0.47-b1 — ✅ passed
+# Test report — v0.47-b2 — ✅ passed
 
-Dec 22, 2026, 10:35 AM · commit 5eccd75 · suites: unit, api, e2e
+Dec 22, 2026, 1:05 PM · commit 0d336a2 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 37 | 0 | 8 s |
-| api | 40 | 0 | 51 s |
-| e2e | 48 | 0 | 130 s |
+| unit | 37 | 0 | 5 s |
+| api | 41 | 0 | 119 s |
+| e2e | 49 | 0 | 952 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -29,7 +29,7 @@ Dec 22, 2026, 10:35 AM · commit 5eccd75 · suites: unit, api, e2e
 | seva | 2 | 0 |
 | site | 13 | 0 |
 | smile | 10 | 0 |
-| srm | 8 | 0 |
+| srm | 10 | 0 |
 | start | 1 | 0 |
 | test-as | 1 | 0 |
 | timer | 2 | 0 |
@@ -116,6 +116,7 @@ Dec 22, 2026, 10:35 AM · commit 5eccd75 · suites: unit, api, e2e
 - ✅ [events] v0.33: walk-ins are counted (a check-in also records a Going RSVP, so it is noted at check-in) (api)
 - ✅ [events] v0.46 event model: types, channel rules, locations (center, private home, partner, other), saved places (api)
 - ✅ [srm] v0.47: follow-ups — only Super Admins and Admins get contact details; text and WhatsApp need the person’s OK; Done keeps how it was sent (api)
+- ✅ [srm] v0.48: the SRM portal — Host Admins see only their seekers, with engagement; the contact log; assigning Host Admins (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [library] books: choose a book, tick chapters, finish it; mark an article as read (e2e)
@@ -164,7 +165,8 @@ Dec 22, 2026, 10:35 AM · commit 5eccd75 · suites: unit, api, e2e
 - ✅ [copilot] v0.41: Copilot has the Dawn look: site fonts, saffron main button, line icons instead of emoji (e2e)
 - ✅ [copilot] v0.42: header: full name, icon-only account with a mark, counts on the second line; smaller greeting; one line for short talks (e2e)
 - ✅ [site+copilot] v0.45: sosmn.org event cards match Copilot (RSVP from the card, Checked in / Missed), logo keeps its shape, layout switch in the footer; Copilot favorites RSVP and the daily commitment (e2e)
+- ✅ [srm] v0.48: sosmn.org/srm — a Host Admin signs in with Google only, sees their own seekers with engagement, reaches out and notes it; a seeker is turned away (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (103 files, kept on this computer).
+Screenshots: reports/artifacts/ (110 files, kept on this computer).
