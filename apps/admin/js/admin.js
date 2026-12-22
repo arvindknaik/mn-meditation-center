@@ -576,6 +576,31 @@
       }).catch(function (x) { $('fErr').textContent = x.message; });
     };
   }
+  /* ---------- Host Admins of a person (v0.48): who looks after them in the SRM portal ---------- */
+  function hostsBox(uid, nm) {
+    var draw = function () {
+      S.api('GET', '/api/admin/users/' + encodeURIComponent(uid) + '/hosts').then(function (j) {
+        if (!$('pHosts')) return;
+        var mine = j.hosts.map(function (h) { return h.email; });
+        $('pHosts').innerHTML = (j.hosts.length ? j.hosts.map(function (h) { return '<span class="tag">' + esc(h.name) + '</span>'; }).join(' ') : 'Nobody yet') +
+          ' <button class="btn btn-ghost btn-sm" type="button" id="hEdit">Change</button>';
+        $('hEdit').onclick = function () {
+          var b = sheet('<h2 class="sheet-title">Host Admins for ' + esc(nm) + '</h2><p class="small muted">The center team members who look after ' + esc(nm) + ' in the SRM portal (sosmn.org/srm). One or more.</p>' +
+            '<div id="hList">' + j.choices.map(function (c) { return '<label class="chk block"><input type="checkbox" value="' + esc(c.email) + '"' + (mine.indexOf(c.email) >= 0 ? ' checked' : '') + '> ' + esc(c.name) + ' <span class="muted small">' + esc(c.email) + '</span></label>'; }).join('') + '</div>' +
+            (j.choices.length ? '' : '<p class="muted">Add Host Admins in Team first.</p>') +
+            '<div class="actions"><button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" type="button" id="hSave">Save</button></div>');
+          $('hSave').onclick = function () {
+            var want = [].map.call(b.querySelectorAll('#hList input:checked'), function (c) { return c.value; });
+            var add = want.filter(function (e) { return mine.indexOf(e) < 0; }), rem = mine.filter(function (e) { return want.indexOf(e) < 0; });
+            Promise.all(add.map(function (e) { return S.api('POST', '/api/admin/hosts/assign', { userIds: [uid], host: e }); })
+              .concat(rem.map(function (e) { return S.api('POST', '/api/admin/hosts/assign', { userIds: [uid], host: e, remove: true }); })))
+              .then(function () { closeSheet(); toast('Host Admins saved.'); draw(); }, function (x) { toast(x.message); });
+          };
+        };
+      }, function (x) { if ($('pHosts')) $('pHosts').textContent = x.message; });
+    };
+    draw();
+  }
   /* ---------- saved places (v0.46): partner organizations and other places used again and again ---------- */
   function placesSheet() {
     var b = sheet('<h2 class="sheet-title">Saved places</h2><p class="small muted">Partner organizations and other places you use again. The Meditation Center is built in. Private homes are never saved.</p><div id="plList"><p class="muted">Loading…</p></div>' +
@@ -753,6 +778,7 @@
    * People
    * ===================================================================== */
   var pq = '', pNever = false, pSort = 'new', pPage = 1, pStage = '', pCult = '';
+  var pPick = false, pSel = {}, pHostList = null;   // v0.48: choosing people to assign to a Host Admin
   // Add people by email before they sign in: one person, or a pasted list (from a spreadsheet: name, email, status, culture, team, job role).
   // Status and culture are set here; teams (Seva Coordinator) are added in the Seva section's way, with its rules.
   var ST_IN = { 'new seeker': 'seeker', seeker: 'seeker', satsangi: 'satsangi', initiate: 'initiate' };
@@ -814,7 +840,11 @@
   }
   function drawPeople() { personFrom = 'people';
     var cm = isAdmin() || role === 'comms';
-    app.innerHTML = '<div class="sec-head page-head"><h1>People</h1><span class="adm-actions">' + (cm ? '<button class="btn btn-primary btn-sm" id="pAdd" type="button">+ Add people</button><button class="btn btn-soft btn-sm" id="pCsv" type="button">⬇ Download all (CSV)</button>' : '') + '</span></div>' +
+    app.innerHTML = '<div class="sec-head page-head"><h1>People</h1><span class="adm-actions">' + (cm ? '<button class="btn btn-primary btn-sm" id="pAdd" type="button">+ Add people</button><button class="btn btn-soft btn-sm" id="pCsv" type="button">⬇ Download all (CSV)</button>' : '') +
+      (isAdmin() ? '<button class="btn btn-soft btn-sm" id="pHostsBtn" type="button">' + (pPick ? 'Done assigning' : 'Assign Host Admins') + '</button>' : '') + '</span></div>' +
+      (pPick ? '<div class="card notice" id="pPickBar"><p class="small"><b>Assign Host Admins:</b> tick people (on any page), choose a Host Admin, then Assign. <span id="pSelN">' + Object.keys(pSel).length + ' chosen</span></p>' +
+        '<div class="filters"><select class="input" id="pHost" style="max-width:280px"><option value="">Choose a Host Admin…</option>' + (pHostList || []).map(function (h) { return '<option value="' + esc(h.email) + '">' + esc(h.name) + '</option>'; }).join('') + '</select>' +
+        '<button class="btn btn-primary btn-sm" id="pAssign" type="button">Assign</button><button class="btn btn-ghost btn-sm" id="pUnassign" type="button">Remove from them</button><button class="btn btn-ghost btn-sm" id="pClear" type="button">Clear choice</button></div></div>' : '') +
       '<div class="card"><div class="filters"><input type="search" class="input" id="pFind" placeholder="Search by name, email or phone" value="' + esc(pq) + '" autocomplete="off">' +
       '<select class="input" id="pSort" aria-label="Sort by" style="max-width:220px">' + [['new', 'Newest first'], ['old', 'Oldest first'], ['name', 'Name A–Z'], ['seen', 'Last seen']].map(function (o) {
         return '<option value="' + o[0] + '"' + (pSort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
@@ -828,6 +858,24 @@
     $('pStage').onchange = function () { pStage = this.value; pPage = 1; search(); };
     $('pCult').onchange = function () { pCult = this.value; pPage = 1; search(); };
     if ($('pAdd')) $('pAdd').onclick = addPeople;
+    if ($('pHostsBtn')) $('pHostsBtn').onclick = function () {
+      if (pPick) { pPick = false; pSel = {}; drawPeople(); return; }
+      S.api('GET', '/api/admin/hosts').then(function (j) { pHostList = j.hosts; pPick = true; drawPeople(); }, function (x) { toast(x.message); });
+    };
+    if (pPick) {
+      var bulk = function (remove) {
+        var ids = Object.keys(pSel), host = $('pHost').value;
+        if (!ids.length) { toast('Tick the people first.'); return; }
+        if (!host) { toast('Choose a Host Admin.'); return; }
+        S.api('POST', '/api/admin/hosts/assign', { userIds: ids, host: host, remove: remove }).then(function (j) {
+          toast((remove ? 'Removed from ' : 'Assigned to ') + $('pHost').selectedOptions[0].textContent + ': ' + j.count + (j.count === 1 ? ' person.' : ' people.'));
+          pSel = {}; search(); $('pSelN').textContent = '0 chosen';
+        }, function (x) { toast(x.message); });
+      };
+      $('pAssign').onclick = function () { bulk(false); };
+      $('pUnassign').onclick = function () { bulk(true); };
+      $('pClear').onclick = function () { pSel = {}; search(); $('pSelN').textContent = '0 chosen'; };
+    }
     var t = null;
     $('pFind').oninput = function () { clearTimeout(t); t = setTimeout(function () { pq = $('pFind').value.trim(); pPage = 1; search(); }, 250); };
     if ($('pCsv')) $('pCsv').onclick = function () {
@@ -858,11 +906,13 @@
           : '<p class="small muted">' + total + (total === 1 ? ' person' : ' people') + (pStage ? ' · ' + LEVEL[pStage] : '') + (pCult ? ' · ' + (pCult === 'none' ? 'culture not set' : CULTURE[pCult]) : '') + (pq ? ' found' : '') + '</p>') +
         (u.length ? u.map(function (x) {
           var never = x.provider === 'manual';
+          if (pPick) return '<label class="ad-row link-row pick-row"><input type="checkbox" data-pick="' + esc(x.userId) + '"' + (pSel[x.userId] ? ' checked' : '') + '> <span class="ag-main"><span class="ag-line"><b>' + esc(x.name || '(no name)') + '</b><span class="tag">' + esc(LEVEL[x.stage] || CATEGORY[x.category] || '') + '</span></span><small>' + esc(x.email || '') + ' · ' + x.visits + (x.visits === 1 ? ' check-in' : ' check-ins') + '</small></span></label>';
           return '<a class="ad-row link-row" href="#person/' + encodeURIComponent(x.userId) + '"><span class="ag-main"><span class="ag-line"><b>' + esc(x.name || '(no name)') + '</b><span class="tag">' + esc(LEVEL[x.stage] || CATEGORY[x.category] || 'Seeker') + '</span>' +
             (never ? '<span class="tag warn">Never signed in</span>' : '') + (x.culture ? '<span class="tag">' + esc(CULTURE[x.culture]) + '</span>' : '') +
             (x.blockedAt ? '<span class="tag cx">Blocked</span>' : '') + '</span><small>' + esc(x.email || '') + ' · ' + x.visits + (x.visits === 1 ? ' check-in' : ' check-ins') + '</small>' +
             '<small>' + (never ? 'Added ' : 'First signed in ') + esc(when(x.createdAt)) + (never ? '' : ' · last seen ' + esc(day(x.lastSeenAt))) + '</small></span><span class="muted">›</span></a>';
         }).join('') + pager : '<p class="muted">Nobody found.</p>');
+      $('pList').querySelectorAll('[data-pick]').forEach(function (c) { c.onchange = function () { if (c.checked) pSel[c.dataset.pick] = 1; else delete pSel[c.dataset.pick]; if ($('pSelN')) $('pSelN').textContent = Object.keys(pSel).length + ' chosen'; }; });
       $('pList').querySelectorAll('[data-pg]').forEach(function (b) { b.onclick = function () { pPage = Number(b.dataset.pg); search(); $('pList').scrollIntoView({ block: 'start' }); }; });
     }).catch(function (x) { if ($('pList')) $('pList').innerHTML = '<p>' + esc(x.message) + '</p>'; });
   }
@@ -872,22 +922,9 @@
   function first(name) { return String(name || '').trim().split(/\s+/)[0] || 'friend'; }
   function lvTag(lv) { return '<span class="tag lv lv-' + esc(lv) + '">' + esc(LEVEL[lv] || lv) + '</span>'; }
   function ago(ms) { if (!ms) return '—'; var d = Math.round((Date.now() - ms) / 86400000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 60 ? d + ' days ago' : Math.round(d / 30) + ' months ago'; }
-  var SIGN = '\n\nWarm regards,\nScience of Spirituality Minneapolis Meditation Center\n';
-  // Ready-to-send messages: the admin always reads and edits them in their own email or WhatsApp before sending
-  function message(it) {
-    var nm = first(it.name), ev = it.eventTitle || 'our program', up = HOME + '/';
-    switch (it.kind) {
-      case 'first_visit': return { subject: 'Thank you for coming to ' + ev, body: 'Hi ' + nm + ',\n\nThank you for joining us at ' + ev + '. It was lovely to have you at the center.\n\nIf you would like to go a little deeper, our weekly workshops are a good next step. You can see what’s coming up here: ' + up + '\n\nPlease feel free to reply with any questions about meditation.' + SIGN };
-      case 'no_show': return { subject: 'We missed you at ' + ev, body: 'Hi ' + nm + ',\n\nWe missed you at ' + ev + ', and hope all is well. Here is what’s coming up next: ' + up + '\n\nHope to see you soon.' + SIGN };
-      case 'drifting': return { subject: 'We’ve missed you at the center', body: 'Hi ' + nm + ',\n\nWe haven’t seen you at the center for a while and wanted to say hello. Here is what’s coming up: ' + up + '\n\nIf anything would make it easier to join us, or if you have questions about your meditation, just reply.' + SIGN };
-      case 'orientation': return { subject: 'Congratulations, and a next step', body: 'Hi ' + nm + ',\n\nCongratulations on completing your workshops and challenges. It has been wonderful to see you at the center so regularly.\n\nYou may enjoy our regular satsangs (group meditation and talks) as a next step: ' + up + '\n\nPlease reply if you have any questions.' + SIGN };
-      case 'satsangi': return { subject: 'Thank you for being part of our satsangs', body: 'Hi ' + nm + ',\n\nIt is wonderful to see you at satsang so regularly. We would love to keep you informed about community programs, seva at the center, and upcoming programs with Sant Rajinder Singh Ji Maharaj.' + SIGN };
-      default: return null;
-    }
-  }
-  var FU = { first_visit: ['First visit', 'Say thank you'], no_show: ['Said Going, didn’t come', 'Sorry we missed you'],
-    orientation: ['Orientation done', '5+ workshops and 2 challenges: congratulate, suggest satsang'], satsangi: ['Ready to be Satsangi?', 'Comes to satsang regularly (6+ in 3 months). Flag them on their page if right'],
-    mentor: ['No mentor yet', 'Comes regularly; pair them with a mentor'], drifting: ['Drifted', 'Came often, not seen in 60+ days (Passive and Declined people are left out)'] };
+  // v0.48: the ready-to-send messages and follow-up kinds are shared with the SRM portal (sosmn.org/srm): js/types.js → SOS_TYPES.srm
+  function message(it) { return T.srm.message(it, HOME); }
+  var FU = T.srm.FU;
 
   function drawFollowups() { personFrom = 'followups';
     loading();
@@ -911,7 +948,7 @@
         }).join('') + '</div>';
       }).join('');
       app.innerHTML = '<div class="sec-head page-head"><h1>Follow-ups</h1><span class="small muted">Admins only</span></div>' +
-        '<p class="small muted page-intro">People to reach out to, worked out from what they did. ' + (send ? 'Messages open in your own email, Messages app or WhatsApp so you can make them personal before sending. Text and WhatsApp appear only for people who said OK to texts. Mark each one done (or skip it) and it drops off.' : 'Super Admins and Admins send the messages; you can mark one done (or skip it) when it has been handled.') + '</p>' +
+        '<p class="small muted page-intro">People to reach out to, worked out from what they did. ' + (send ? 'Messages open in your own email, Messages app or WhatsApp so you can make them personal before sending. Text and WhatsApp appear only for people who said OK to texts. Mark each one done (or skip it) and it drops off.' : 'These are the people assigned to you. To reach out to them, with email, text or WhatsApp, use <a href="' + SITE + '/srm/" target="_blank" rel="noopener"><b>My seekers</b> on sosmn.org/srm ↗</a> (Google sign-in only). You can mark one done (or skip it) here when it has been handled.') + '</p>' +
         (send ? '<p class="small muted page-intro">WhatsApp opens on this device. To send from the center’s number, link WhatsApp Business (612-216-4444) on this computer: in WhatsApp Business on the center phone, Settings → Linked devices → Link a device, and scan the code at web.whatsapp.com.</p>' : '') +
         (groups || '<div class="card"><p class="muted">Nothing to follow up right now. 🙏</p></div>');
       app.querySelectorAll('.fu-row').forEach(function (row) {
@@ -1018,6 +1055,7 @@
           (J.level === 'initiate' ? '<p class="small" style="margin:10px 0 0">' + (J.initiateConfirmed ? '✓ Initiate status <b>confirmed</b> ' + esc(day(J.initiateConfirmedAt)) + ' · <a href="#" id="pIniUn">undo</a>' :
             'Initiate status is <b>self-declared</b> in Copilot (trusted). <button class="btn btn-soft btn-sm" id="pIniOk" type="button">✓ Confirm</button>') +
             ' · <a href="#" id="pIniRev" class="danger">Revoke</a></p>' : J.initiateRevoked ? '<p class="small notice warn" style="margin-top:10px">Initiate status was <b>revoked</b>. They can’t declare it again in Copilot; set the stage to Initiate if that was a mistake.</p>' : '') +
+          (isAdmin() ? '<div style="margin-top:12px"><label class="field">Host Admins <small class="muted">(see this person in the SRM portal, sosmn.org/srm)</small></label><div id="pHosts" class="small muted">Loading…</div></div>' : '') +
           '<div class="flags"><label class="chk block"><input type="checkbox" id="pSev"' + (J.sevadar ? ' checked' : '') + '> <b>Sevadar</b>: contributes to running the center</label>' +
           '<label class="chk block"><input type="checkbox" id="pPas"' + (J.status === 'passive' ? ' checked' : '') + (J.declined ? ' disabled' : '') + '> <b>Passive</b>: away for a known reason, staying gently in touch (left out of “Drifted” follow-ups)</label>' +
           '<label class="chk block"><input type="checkbox" id="pDec"' + (J.declined ? ' checked' : '') + '> <b>Declined</b>: no messages at all (they can also choose this in their details)</label></div></div>' +
@@ -1074,6 +1112,7 @@
         var t; $('mq').oninput = function () { clearTimeout(t); t = setTimeout(go, 250); }; go(); $('mq').focus();
         if ($('mNone')) $('mNone').onclick = function () { closeSheet(); patch({ mentorId: null }, 'Mentor removed.'); };
       };
+      if ($('pHosts')) hostsBox(uid, first(p.name));
       if ($('mPick')) $('mPick').onclick = pick;
       if ($('mClear')) $('mClear').onclick = pick;
       $('nForm').onsubmit = function (ev) { ev.preventDefault(); var v = $('nBody').value.trim(); if (!v) return;

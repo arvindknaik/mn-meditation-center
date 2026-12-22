@@ -563,6 +563,85 @@ async function journeyRows(db, t, userId) {
     return r;
   });
 }
+/* ---------- v0.48: the SRM portal (sosmn.org/srm) for Host Admins. Spec: docs/SRM-PORTAL.md ---------- */
+// The seekers assigned to a Host Admin (a Set of user ids)
+async function hostSeekers(db, email) {
+  return new Set((await db.prepare('SELECT user_id FROM user_hosts WHERE host_email = ?1').bind(String(email).toLowerCase()).all()).results.map((x) => x.user_id));
+}
+// Who may open a seeker in the portal: their own Host Admins; Admins and Super Admins anyone
+async function srmCanSee(db, s, uid) {
+  if (ADMIN_ROLES.includes(s.role)) return true;
+  return !!(await db.prepare('SELECT 1 FROM user_hosts WHERE user_id = ?1 AND host_email = ?2').bind(uid, s.email.toLowerCase()).first());
+}
+// A day someone used sosmn.org or Copilot (one row a day per app)
+function noteDay(db, uid, app, t) { return db.prepare('INSERT OR IGNORE INTO user_days (user_id, day, app) VALUES (?1, ?2, ?3)').bind(uid, centerDay(t), app); }
+// Engagement for a set of seekers: check-ins, upcoming RSVPs, days active, the last contact, their Host Admins
+async function engagement(db, rows, t) {
+  const ids = new Set(rows.map((r) => r.userId)), mine = (x) => ids.has(x.user_id);
+  const d = (n) => centerDay(t - n * DAY_MS);
+  const [ci, last, up, days, con, hosts] = await Promise.all([
+    db.prepare('SELECT user_id, SUM(checked_in_at >= ?1) AS c30, COUNT(*) AS c90 FROM checkins WHERE checked_in_at >= ?2 GROUP BY user_id').bind(t - 30 * DAY_MS, t - 90 * DAY_MS).all(),
+    db.prepare(`SELECT c.user_id, c.checked_in_at AS at, e.title, e.kind FROM checkins c JOIN events e ON e.id = c.event_id
+      WHERE c.checked_in_at = (SELECT MAX(c2.checked_in_at) FROM checkins c2 WHERE c2.user_id = c.user_id)`).all(),
+    db.prepare(`SELECT r.user_id, r.status, e.id AS eventId, e.title, e.starts_at AS startsAt FROM rsvps r JOIN events e ON e.id = r.event_id
+      WHERE r.status IN ('going', 'maybe') AND e.ends_at >= ?1 AND e.status != 'cancelled' ORDER BY e.starts_at`).bind(t).all(),
+    db.prepare(`SELECT user_id, app, SUM(day >= ?1) AS d7, SUM(day >= ?2) AS d30, COUNT(*) AS d90 FROM user_days WHERE day >= ?3 GROUP BY user_id, app`).bind(d(6), d(29), d(89)).all(),
+    db.prepare(`SELECT c.user_id, c.by_email, c.via, c.at, u.name FROM contacts c LEFT JOIN users u ON lower(u.email) = c.by_email
+      WHERE c.at = (SELECT MAX(c2.at) FROM contacts c2 WHERE c2.user_id = c.user_id)`).all(),
+    db.prepare(`SELECT h.user_id, h.host_email, u.name FROM user_hosts h LEFT JOIN users u ON lower(u.email) = h.host_email`).all()]);
+  const E = {};
+  rows.forEach((r) => { E[r.userId] = { checkins30: 0, checkins90: 0, lastCheckin: null, upcoming: [], days: { site: { d7: 0, d30: 0, d90: 0 }, copilot: { d7: 0, d30: 0, d90: 0 } }, lastContact: null, hosts: [] }; });
+  ci.results.filter(mine).forEach((x) => { E[x.user_id].checkins30 = x.c30 || 0; E[x.user_id].checkins90 = x.c90 || 0; });
+  last.results.filter(mine).forEach((x) => { E[x.user_id].lastCheckin = { at: x.at, title: x.title, kind: x.kind === 'intro' ? 'talk' : x.kind }; });
+  up.results.filter(mine).forEach((x) => { E[x.user_id].upcoming.push({ eventId: x.eventId, title: x.title, startsAt: x.startsAt, status: x.status }); });
+  days.results.filter(mine).forEach((x) => { if (E[x.user_id].days[x.app]) E[x.user_id].days[x.app] = { d7: x.d7 || 0, d30: x.d30 || 0, d90: x.d90 || 0 }; });
+  con.results.filter(mine).forEach((x) => { E[x.user_id].lastContact = { at: x.at, via: x.via, byEmail: x.by_email, byName: x.name || x.by_email }; });
+  hosts.results.filter(mine).forEach((x) => { E[x.user_id].hosts.push({ email: x.host_email, name: x.name || x.host_email }); });
+  return E;
+}
+// The people who can be a seeker's Host Admin: the center team (Host Admins, Admins, Super Admins)
+async function hostChoices(env, db) {
+  const st = (await db.prepare(`SELECT s.email, s.role, u.name FROM staff s LEFT JOIN users u ON lower(u.email) = s.email WHERE s.role IN ('host', 'admin')`).all()).results;
+  const owners = (env.ADMIN_EMAILS || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean).filter((e) => !st.some((x) => x.email === e));
+  const on = owners.length ? (await Promise.all(owners.map((e) => db.prepare('SELECT name FROM users WHERE lower(email) = ?1').bind(e).first()))) : [];
+  return st.map((x) => ({ email: x.email, name: x.name || x.email, role: x.role })).concat(owners.map((e, i) => ({ email: e, name: (on[i] && on[i].name) || e, role: 'owner' })))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+const VIA = ['email', 'text', 'whatsapp'];
+
+// The follow-ups list (admin → Follow-ups, and the SRM portal for the seekers assigned to a Host Admin)
+async function buildFollowups(db, t, canSend, onlyUids) {
+    const rows = (await journeyRows(db, t)).filter((r) => !r.blockedAt && (!onlyUids || onlyUids.has(r.userId))), by = Object.fromEntries(rows.map((r) => [r.userId, r]));
+    const handled = new Set((await db.prepare('SELECT user_id, kind, ref FROM followups').all()).results.map((x) => x.user_id + '|' + x.kind + '|' + x.ref));
+    const items = [];
+    const add = (kind, ref, uid, extra) => { const r = by[uid]; if (!r || handled.has(uid + '|' + kind + '|' + ref)) return;
+      items.push({ kind, ref: String(ref), userId: uid, name: r.name, email: canSend ? r.email : null, phone: canSend ? r.phone || null : null, smsOk: canSend && !!r.smsOk, level: r.level, status: r.status, visits: r.visits, lastVisitAt: r.lastVisitAt, mentorName: r.mentorName || null,
+        workshops: r.workshops, challenges: r.challenges, satsangs90: r.satsangs90, ...extra }); };
+    // 1. First visit in the last 14 days → thank them
+    (await db.prepare(`SELECT c.user_id, c.event_id, c.checked_in_at, e.title, e.kind FROM checkins c JOIN events e ON e.id = c.event_id
+        WHERE c.checked_in_at >= ?1 AND c.checked_in_at = (SELECT MIN(c2.checked_in_at) FROM checkins c2 WHERE c2.user_id = c.user_id)`).bind(t - 14 * DAY_MS).all()).results
+      .forEach((x) => add('first_visit', x.event_id, x.user_id, { eventId: x.event_id, eventTitle: x.title, at: x.checked_in_at }));
+    // 2. Said Going but didn't come (events that ended in the last 14 days)
+    (await db.prepare(`SELECT r.user_id, e.id AS event_id, e.title, e.starts_at FROM rsvps r JOIN events e ON e.id = r.event_id
+        LEFT JOIN checkins c ON c.event_id = r.event_id AND c.user_id = r.user_id
+        WHERE r.status = 'going' AND c.user_id IS NULL AND e.status != 'cancelled' AND e.ends_at < ?1 AND e.ends_at >= ?2`).bind(t, t - 14 * DAY_MS).all()).results
+      .forEach((x) => add('no_show', x.event_id, x.user_id, { eventId: x.event_id, eventTitle: x.title, at: x.starts_at }));
+    rows.forEach((r) => {
+      // 3. Drifted: came 2+ times, nothing for 60 days to 12 months (Passive and Declined people are left alone)
+      if (r.status === 'drifted' && r.visits >= 2) add('drifting', r.lastVisitAt, r.userId, { at: r.lastVisitAt });
+      // 4. Finished the Seeker orientation (5 workshops, 2 challenges) → congratulate, talk about satsang
+      if (r.level === 'seeker' && r.orientationDone && r.status === 'active') add('orientation', '', r.userId, { at: r.lastVisitAt });
+      // 5. Comes to satsang regularly but isn't flagged Satsangi yet → an admin decides
+      if (r.level === 'seeker' && r.satsangs90 >= SATSANGI_HINT) add('satsangi', '', r.userId, { at: r.lastVisitAt });
+      // 6. Coming regularly but has no mentor yet
+      if (r.visits >= 2 && !r.mentorId && r.level !== 'initiate' && r.status === 'active') add('mentor', '', r.userId, { at: r.lastVisitAt });
+    });
+    for (let i = items.length - 1; i >= 0; i--) { const r = by[items[i].userId]; if (r.declinedAt || (r.passiveAt && items[i].kind !== 'first_visit')) items.splice(i, 1); }
+    const order = { first_visit: 0, no_show: 1, orientation: 2, satsangi: 3, mentor: 4, drifting: 5 };
+    items.sort((a, b) => order[a.kind] - order[b.kind] || (b.at || 0) - (a.at || 0));
+    const counts = {}; items.forEach((x) => { counts[x.kind] = (counts[x.kind] || 0) + 1; });
+    return { items, counts, at: t };
+}
 function validateChallenge(b, partial) {
   const o = {};
   const int = (v, lo, hi, name) => { const n = Math.round(Number(v)); if (!Number.isFinite(n) || n < lo || n > hi) throw bad(name + ' must be between ' + lo + ' and ' + hi); return n; };
@@ -913,6 +992,88 @@ async function handle(request, env) {
   if (path === '/api/presence/counts' && request.method === 'GET') {
     return new Response(JSON.stringify(await presenceCounts(db)), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=30', ...cors(request, env) } });
   }
+  // v0.48: sosmn.org says once a day that a signed-in person used it (for "days active" in the SRM portal)
+  if (path === '/api/visit' && request.method === 'POST') {
+    const s = await requireUser(request, env), t = now();
+    await db.batch([noteDay(db, s.uid, 'site', t), db.prepare('UPDATE users SET last_seen_at = ?2 WHERE id = ?1').bind(s.uid, t)]);
+    return J({ ok: true });
+  }
+  /* ---- v0.48: the SRM portal (sosmn.org/srm): Host Admins see and reach out to the seekers assigned to them ---- */
+  if (path === '/api/srm/me' && request.method === 'GET') {
+    const s = await requireRole(request, env, FOLLOWUP_ROLES, 'The SRM portal is for the center’s Host Admins');
+    const n = (await hostSeekers(db, s.email)).size;
+    return J({ role: s.role, email: s.email, canSeeAll: ADMIN_ROLES.includes(s.role), assigned: n });
+  }
+  if (path === '/api/srm/seekers' && request.method === 'GET') {
+    const s = await requireRole(request, env, FOLLOWUP_ROLES, 'The SRM portal is for the center’s Host Admins');
+    const all = url.searchParams.get('all') === '1' && ADMIN_ROLES.includes(s.role), t = now();
+    const only = all ? null : await hostSeekers(db, s.email);
+    const rows = (await journeyRows(db, t)).filter((r) => !r.blockedAt && (all ? r.level !== 'potential' || r.visits > 0 : only.has(r.userId)));
+    const E = await engagement(db, rows, t);
+    const seekers = rows.map((r) => ({ userId: r.userId, name: r.name, email: r.email, phone: r.phone || null, smsOk: !!r.smsOk && !r.declinedAt, declined: !!r.declinedAt,
+      stage: r.level, status: r.status, visits: r.visits, lastVisitAt: r.lastVisitAt, lastSeenAt: r.lastSeenAt || null, ...E[r.userId] }))
+      .sort((a, b) => (b.lastVisitAt || 0) - (a.lastVisitAt || 0) || String(a.name).localeCompare(String(b.name)));
+    return J({ seekers, all, at: t });
+  }
+  if (path === '/api/srm/followups' && request.method === 'GET') {
+    const s = await requireRole(request, env, FOLLOWUP_ROLES, 'The SRM portal is for the center’s Host Admins');
+    const all = url.searchParams.get('all') === '1' && ADMIN_ROLES.includes(s.role), t = now();
+    const f = await buildFollowups(db, t, true, all ? null : await hostSeekers(db, s.email));
+    f.items = f.items.filter((x) => x.kind !== 'mentor');   // pairing a mentor is an admin's job
+    const last = Object.fromEntries((await db.prepare(`SELECT c.user_id, c.by_email, c.via, c.at, u.name FROM contacts c LEFT JOIN users u ON lower(u.email) = c.by_email
+      WHERE c.at = (SELECT MAX(c2.at) FROM contacts c2 WHERE c2.user_id = c.user_id)`).all()).results.map((x) => [x.user_id, { at: x.at, via: x.via, byEmail: x.by_email, byName: x.name || x.by_email }]));
+    f.items.forEach((x) => { x.lastContact = last[x.userId] || null; });
+    delete f.counts.mentor;
+    return J(f);
+  }
+  // The contact log: a Host Admin notes that they reached out (after sending from their own email or phone)
+  if (path === '/api/srm/contacts' && request.method === 'POST') {
+    const s = await requireRole(request, env, FOLLOWUP_ROLES, 'The SRM portal is for the center’s Host Admins');
+    const b = await body(request);
+    if (!b.userId || !VIA.includes(b.via)) throw bad('Say who you contacted and how (email, text or WhatsApp)');
+    if (!(await srmCanSee(db, s, b.userId))) throw new HttpError(403, 'This person isn’t assigned to you');
+    const u = await db.prepare('SELECT declined_at, sms_ok FROM users WHERE id = ?1').bind(b.userId).first();
+    if (!u) throw new HttpError(404, 'Person not found');
+    if (u.declined_at) throw bad('They asked for no messages');
+    if (b.via !== 'email' && !u.sms_ok) throw bad('They haven’t said OK to texts or WhatsApp');
+    const t = now(), kind = str(b.kind || '', 30) || null;
+    await db.prepare('INSERT INTO contacts (user_id, by_email, via, kind, at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(b.userId, s.email.toLowerCase(), b.via, kind, t).run();
+    await logAdmin(env, s, 'contact_' + b.via, b.userId, kind || '');
+    return J({ ok: true, at: t });
+  }
+  if (path === '/api/srm/contacts' && request.method === 'GET') {
+    const s = await requireRole(request, env, FOLLOWUP_ROLES, 'The SRM portal is for the center’s Host Admins');
+    const uid = url.searchParams.get('userId') || '';
+    if (!(await srmCanSee(db, s, uid))) throw new HttpError(403, 'This person isn’t assigned to you');
+    const list = (await db.prepare(`SELECT c.via, c.kind, c.at, c.by_email AS byEmail, u.name AS byName FROM contacts c LEFT JOIN users u ON lower(u.email) = c.by_email
+      WHERE c.user_id = ?1 ORDER BY c.at DESC LIMIT 50`).bind(uid).all()).results;
+    return J({ contacts: list });
+  }
+  /* ---- v0.48: assigning Host Admins (Super Admins and Admins) ---- */
+  if (path === '/api/admin/hosts' && request.method === 'GET') {
+    await requireAdmin(request, env);
+    return J({ hosts: await hostChoices(env, db) });
+  }
+  if (path === '/api/admin/hosts/assign' && request.method === 'POST') {
+    const s = await requireAdmin(request, env);
+    const b = await body(request), host = String(b.host || '').toLowerCase().trim();
+    const ids = Array.isArray(b.userIds) ? b.userIds.filter((x) => typeof x === 'string').slice(0, 500) : [];
+    if (!ids.length) throw bad('Choose the people first');
+    if (!(await hostChoices(env, db)).some((h) => h.email === host)) throw bad('Choose someone on the center team (Host Admin, Admin or Super Admin)');
+    const t = now();
+    await db.batch(ids.map((uid) => b.remove
+      ? db.prepare('DELETE FROM user_hosts WHERE user_id = ?1 AND host_email = ?2').bind(uid, host)
+      : db.prepare('INSERT OR IGNORE INTO user_hosts (user_id, host_email, assigned_by, assigned_at) VALUES (?1, ?2, ?3, ?4)').bind(uid, host, s.email, t)));
+    await logAdmin(env, s, b.remove ? 'hosts_unassign' : 'hosts_assign', host, ids.length + (ids.length === 1 ? ' person' : ' people'));
+    return J({ ok: true, count: ids.length });
+  }
+  if ((m = /^\/api\/admin\/users\/([^/]+)\/hosts$/.exec(path)) && request.method === 'GET') {
+    await requireAdmin(request, env);
+    const uid = decodeURIComponent(m[1]);
+    const list = (await db.prepare('SELECT h.host_email AS email, u.name, h.assigned_at AS assignedAt FROM user_hosts h LEFT JOIN users u ON lower(u.email) = h.host_email WHERE h.user_id = ?1').bind(uid).all()).results;
+    return J({ hosts: list.map((x) => ({ ...x, name: x.name || x.email })), choices: await hostChoices(env, db) });
+  }
+
   if (path === '/api/presence' && request.method === 'POST') {
     const { s, u } = await requireMember(request, env, db);
     const pb = await body(request);
@@ -924,7 +1085,7 @@ async function handle(request, env) {
     await db.batch([...ptsStmt,
       db.prepare(`INSERT INTO presence (user_id, state, seen_at, meditated_on) VALUES (?1, ?2, ?3, ?4)
         ON CONFLICT(user_id) DO UPDATE SET state = ?2, seen_at = ?3, meditated_on = COALESCE(?4, meditated_on)`).bind(s.uid, st, t, st === 'meditating' ? centerDay(t) : null),
-      db.prepare('UPDATE users SET last_seen_at = ?2 WHERE id = ?1').bind(s.uid, t),
+      db.prepare('UPDATE users SET last_seen_at = ?2 WHERE id = ?1').bind(s.uid, t), noteDay(db, s.uid, 'copilot', t),
       db.prepare('DELETE FROM presence WHERE seen_at < ?1 AND (meditated_on IS NULL OR meditated_on < ?2)').bind(t - 7 * 86400000, centerDay(t))   // tidy old rows
     ]);
     const counts = await presenceCounts(db);
@@ -2022,47 +2183,21 @@ async function handle(request, env) {
   if (path === '/api/admin/followups' && request.method === 'GET') {
     const fs0 = await requireRole(request, env, FOLLOWUP_ROLES, 'Admins and hosts only');
     const canSend = ADMIN_ROLES.includes(fs0.role);   // v0.47: Host Admins see the list; only Super Admins and Admins send (and get contact details)
-    const t = now(), rows = (await journeyRows(db, t)).filter((r) => !r.blockedAt), by = Object.fromEntries(rows.map((r) => [r.userId, r]));
-    const handled = new Set((await db.prepare('SELECT user_id, kind, ref FROM followups').all()).results.map((x) => x.user_id + '|' + x.kind + '|' + x.ref));
-    const items = [];
-    const add = (kind, ref, uid, extra) => { const r = by[uid]; if (!r || handled.has(uid + '|' + kind + '|' + ref)) return;
-      items.push({ kind, ref: String(ref), userId: uid, name: r.name, email: canSend ? r.email : null, phone: canSend ? r.phone || null : null, smsOk: canSend && !!r.smsOk, level: r.level, status: r.status, visits: r.visits, lastVisitAt: r.lastVisitAt, mentorName: r.mentorName || null,
-        workshops: r.workshops, challenges: r.challenges, satsangs90: r.satsangs90, ...extra }); };
-    // 1. First visit in the last 14 days → thank them
-    (await db.prepare(`SELECT c.user_id, c.event_id, c.checked_in_at, e.title, e.kind FROM checkins c JOIN events e ON e.id = c.event_id
-        WHERE c.checked_in_at >= ?1 AND c.checked_in_at = (SELECT MIN(c2.checked_in_at) FROM checkins c2 WHERE c2.user_id = c.user_id)`).bind(t - 14 * DAY_MS).all()).results
-      .forEach((x) => add('first_visit', x.event_id, x.user_id, { eventId: x.event_id, eventTitle: x.title, at: x.checked_in_at }));
-    // 2. Said Going but didn't come (events that ended in the last 14 days)
-    (await db.prepare(`SELECT r.user_id, e.id AS event_id, e.title, e.starts_at FROM rsvps r JOIN events e ON e.id = r.event_id
-        LEFT JOIN checkins c ON c.event_id = r.event_id AND c.user_id = r.user_id
-        WHERE r.status = 'going' AND c.user_id IS NULL AND e.status != 'cancelled' AND e.ends_at < ?1 AND e.ends_at >= ?2`).bind(t, t - 14 * DAY_MS).all()).results
-      .forEach((x) => add('no_show', x.event_id, x.user_id, { eventId: x.event_id, eventTitle: x.title, at: x.starts_at }));
-    rows.forEach((r) => {
-      // 3. Drifted: came 2+ times, nothing for 60 days to 12 months (Passive and Declined people are left alone)
-      if (r.status === 'drifted' && r.visits >= 2) add('drifting', r.lastVisitAt, r.userId, { at: r.lastVisitAt });
-      // 4. Finished the Seeker orientation (5 workshops, 2 challenges) → congratulate, talk about satsang
-      if (r.level === 'seeker' && r.orientationDone && r.status === 'active') add('orientation', '', r.userId, { at: r.lastVisitAt });
-      // 5. Comes to satsang regularly but isn't flagged Satsangi yet → an admin decides
-      if (r.level === 'seeker' && r.satsangs90 >= SATSANGI_HINT) add('satsangi', '', r.userId, { at: r.lastVisitAt });
-      // 6. Coming regularly but has no mentor yet
-      if (r.visits >= 2 && !r.mentorId && r.level !== 'initiate' && r.status === 'active') add('mentor', '', r.userId, { at: r.lastVisitAt });
-    });
-    for (let i = items.length - 1; i >= 0; i--) { const r = by[items[i].userId]; if (r.declinedAt || (r.passiveAt && items[i].kind !== 'first_visit')) items.splice(i, 1); }
-    const order = { first_visit: 0, no_show: 1, orientation: 2, satsangi: 3, mentor: 4, drifting: 5 };
-    items.sort((a, b) => order[a.kind] - order[b.kind] || (b.at || 0) - (a.at || 0));
-    const counts = {}; items.forEach((x) => { counts[x.kind] = (counts[x.kind] || 0) + 1; });
-    return J({ items, counts, at: t });
+    // v0.48: a Host Admin only ever gets their own seekers (they work in the SRM portal now)
+    return J(await buildFollowups(db, now(), canSend, canSend ? null : await hostSeekers(db, fs0.email)));
   }
-  if (path === '/api/admin/followups' && (request.method === 'POST' || request.method === 'DELETE')) {
+  if ((path === '/api/admin/followups' || path === '/api/srm/followups') && (request.method === 'POST' || request.method === 'DELETE')) {   // v0.48: also from the SRM portal
     const s = await requireRole(request, env, FOLLOWUP_ROLES, 'Admins and hosts only');
     const b = request.method === 'POST' ? await body(request) : { userId: url.searchParams.get('userId'), kind: url.searchParams.get('kind'), ref: url.searchParams.get('ref') };
     const kinds = ['first_visit', 'no_show', 'drifting', 'orientation', 'satsangi', 'mentor', 'level_up'];
     if (!kinds.includes(b.kind) || !b.userId) throw bad('Unknown follow-up');
     const ref = str(b.ref == null ? '' : String(b.ref), 100) || '';
+    if (!(await srmCanSee(db, s, b.userId))) throw new HttpError(403, 'This person isn’t assigned to you');
     if (request.method === 'DELETE') { await db.prepare('DELETE FROM followups WHERE user_id = ?1 AND kind = ?2 AND ref = ?3').bind(b.userId, b.kind, ref).run(); return J({ ok: true }); }
     const st = b.status === 'skipped' ? 'skipped' : 'done';
-    const via = st === 'done' && ADMIN_ROLES.includes(s.role) && ['email', 'text', 'whatsapp'].includes(b.via) ? b.via : null;
-    await db.prepare('INSERT OR REPLACE INTO followups (user_id, kind, ref, status, at, by_email, via) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(b.userId, b.kind, ref, st, now(), s.email, via).run();
+    const via = st === 'done' && VIA.includes(b.via) ? b.via : null, t = now();
+    await db.batch([db.prepare('INSERT OR REPLACE INTO followups (user_id, kind, ref, status, at, by_email, via) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(b.userId, b.kind, ref, st, t, s.email, via),
+      ...(via && !b.logged ? [db.prepare('INSERT INTO contacts (user_id, by_email, via, kind, at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(b.userId, s.email.toLowerCase(), via, b.kind, t)] : [])]);
     await logAdmin(env, s, 'followup_' + st, b.userId, b.kind + (via ? ' by ' + via : ''));
     return J({ ok: true });
   }

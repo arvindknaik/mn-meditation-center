@@ -1487,12 +1487,93 @@ test('[admin] v0.47: follow-ups — Text and WhatsApp for people who said OK; Ho
   {
     const { p, ctx, errors } = await page(DESKTOP);
     try {
+      await api('POST', '/api/admin/hosts/assign', owner, { userIds: [yes.userId, no.userId], host: 'host@example.com' });   // v0.48: hosts see only their own seekers
       await signIn(p, 'host@example.com');
       assert.equal(await p.locator('.fu-row [data-act="mail"], .fu-row [data-act="sms"], .fu-row [data-act="wa"], .fu-row [data-act="copy"]').count(), 0, 'hosts get no send buttons');
       assert.ok(await p.locator('.fu-row [data-act="done"]').count() > 0, 'hosts can still tick Done');
-      assert.match(await p.textContent('#app'), /Super Admins and Admins send the messages/);
+      assert.match(await p.textContent('#app'), /sosmn\.org\/srm/, 'points to the SRM portal');
       await shot(p, 'v047-followups-host');
       assert.deepEqual(errors, []);
-    } catch (e) { await shot(p, 'FAILED-v047-followups-host').catch(() => {}); throw e; } finally { await ctx.close(); }
+    } catch (e) { await shot(p, 'FAILED-v047-followups-host').catch(() => {}); throw e; } finally { await ctx.close(); await api('POST', '/api/admin/hosts/assign', owner, { userIds: [yes.userId, no.userId], host: 'host@example.com', remove: true }); }
+  }
+});
+
+test('[srm] v0.48: sosmn.org/srm — a Host Admin signs in with Google only, sees their own seekers with engagement, reaches out and notes it; a seeker is turned away', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: SITE, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const tok = async (email, name) => (await api('POST', '/api/session', null, { provider: 'dev', email, name })).token;
+  const owner = await tok('owner@example.com', 'Arvind Owner');
+  const people = (await api('GET', '/api/admin/journey', owner)).people;
+  const mine = people.filter((x) => ['priya@example.com', 'mark@example.com'].includes(x.email));
+  assert.equal(mine.length, 2);
+  const priya = mine.find((x) => x.email === 'priya@example.com'), pt = await tok('priya@example.com', 'Priya Test');
+  assert.ok(!(await api('PUT', '/api/me/contact', pt, { phone: '612-555-0147', smsOk: true })).error);
+  await api('POST', '/api/visit', pt);
+  await api('POST', '/api/admin/hosts/assign', owner, { userIds: mine.map((x) => x.userId), host: 'host@example.com' });
+  try {
+    for (const [dev, name] of [[PHONE, 'phone'], [DESKTOP, 'desktop']]) {
+      const { p, ctx, errors } = await page(dev);
+      try {
+        await p.goto(SITE + '/srm/', { waitUntil: 'networkidle' });
+        await p.waitForSelector('#srmSign', { timeout: 15000 });
+        await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'host@example.com'); await p.click('#tBtn');
+        if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
+        await p.waitForSelector('.srm-tabs', { timeout: 15000 });
+        await shot(p, 'v048-srm-followups-' + name);
+        await p.goto(SITE + '/srm/#seekers'); await p.waitForSelector('.srm-seeker', { timeout: 15000 });
+        const names = await p.$$eval('.srm-seeker h2', (l) => l.map((x) => x.textContent));
+        assert.deepEqual(names.sort(), ['Mark Test', 'Priya Test'], 'only their own seekers');
+        const card = p.locator('.srm-seeker', { hasText: 'Priya Test' });
+        const txt = await card.textContent();
+        assert.match(txt, /Last check-in/); assert.match(txt, /Days active\s*sosmn\.org 1 \/ 1 \/ 1/); assert.match(txt, /in 90 days/);
+        assert.match(await card.locator('[data-via="text"]').getAttribute('href'), /^sms:\+16125550147\?&body=Hi%20Priya/);
+        // send by email → "Did you send it?" → noted
+        await card.locator('[data-via="email"]').evaluate((a) => a.addEventListener('click', (e) => e.preventDefault()));   // don't open a mail app in the test
+        await card.locator('[data-via="email"]').click();
+        if (name === 'desktop') { await card.locator('[data-anyway]').click(); }   // the phone run already contacted Priya today: a gentle check first
+        await card.locator('[data-yes]').click();
+        await p.waitForFunction(() => /Last contacted today by you \(email\)/.test(document.querySelector('.srm-seeker')?.parentElement?.textContent || ''), null, { timeout: 10000 });
+        // a second message within a week: a gentle check first, never a block
+        await card.locator('[data-via="whatsapp"]').evaluate((a) => a.addEventListener('click', (e) => e.preventDefault()));
+        await card.locator('[data-via="whatsapp"]').click();
+        await p.waitForFunction(() => /about one message a week/.test(document.body.textContent), null, { timeout: 5000 });
+        assert.ok(await card.locator('[data-anyway]').count(), 'Send anyway');
+        await shot(p, 'v048-srm-seekers-' + name);
+        await p.goto(SITE + '/srm/#guide'); await p.waitForFunction(() => /How to reach out/.test(document.body.textContent));
+        assert.match(await p.textContent('.srm-guide'), /about once a week/i);
+        await shot(p, 'v048-srm-guide-' + name);
+        assert.deepEqual(errors, []);
+      } catch (e) { await shot(p, 'FAILED-v048-srm-' + name).catch(() => {}); throw e; } finally { await ctx.close(); }
+    }
+    // a seeker can't use it
+    {
+      const { p, ctx } = await page(PHONE);
+      try {
+        await p.goto(SITE + '/srm/', { waitUntil: 'networkidle' }); await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: 15000 });
+        await p.fill('#tEmail', 'sara@example.com'); await p.click('#tBtn');
+        if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
+        await p.waitForFunction(() => /for the center’s Host Admins/.test(document.getElementById('srmBody')?.textContent || '') && !document.getElementById('srmSign'), null, { timeout: 15000 });
+        assert.equal(await p.$('.srm-tabs'), null);
+      } finally { await ctx.close(); }
+    }
+    // admin: a person's Host Admins, and Assign Host Admins on People
+    {
+      const { p, ctx, errors } = await page(DESKTOP);
+      try {
+        await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+        await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn');
+        await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
+        await p.goto(ADMIN + '/#person/' + encodeURIComponent(priya.userId));
+        await p.waitForFunction(() => /Change/.test(document.getElementById('pHosts')?.textContent || ''), null, { timeout: 15000 });
+        assert.match(await p.textContent('#pHosts'), /host/i, 'the Host Admin is listed');
+        await p.goto(ADMIN + '/#people'); await p.waitForSelector('#pHostsBtn', { timeout: 15000 });
+        await p.click('#pHostsBtn'); await p.waitForSelector('#pPickBar');
+        await p.waitForSelector('[data-pick]', { timeout: 10000 });
+        assert.ok(await p.locator('#pHost option[value="host@example.com"]').count());
+        await shot(p, 'v048-admin-assign-hosts');
+        assert.deepEqual(errors, []);
+      } catch (e) { await shot(p, 'FAILED-v048-admin').catch(() => {}); throw e; } finally { await ctx.close(); }
+    }
+  } finally {
+    await api('POST', '/api/admin/hosts/assign', owner, { userIds: mine.map((x) => x.userId), host: 'host@example.com', remove: true });
   }
 });

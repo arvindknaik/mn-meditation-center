@@ -95,6 +95,26 @@
     return '<p class="ev-where">' + ui('pin', 18) + ' <b>' + esc(name) + '</b>' + (addr ? '<br>' + esc(addr) : '') +
       ' · <a href="https://www.google.com/maps/search/?api=1&query=' + q + '" target="_blank" rel="noopener">Map ↗</a></p>';
   }
-  window.SOS_TYPES = { ui: ui, whereBlock: whereBlock, placeText: placeText, placeLine: placeLine, order: ORDER, label: function (k) { return type(k).label; }, color: function (k) { return type(k).color; }, icon: icon, thumb: thumb, AUDIENCE: AUDIENCE,
+  /* ---------- v0.48: follow-ups (admin.sosmn.org → Follow-ups, and the SRM portal sosmn.org/srm) ---------- */
+  function first(name) { return String(name || '').trim().split(/\s+/)[0] || 'friend'; }
+
+  // Ready-to-send messages: the admin always reads and edits them in their own email or WhatsApp before sending
+  function srmMessage(it, home, signer) {
+    var nm = first(it.name), ev = it.eventTitle || 'our program', up = home + '/';
+    var SIGN = '\n\nWarm regards,\n' + (signer ? signer + '\n' : '') + 'Science of Spirituality Minneapolis Meditation Center\n';
+    switch (it.kind) {
+      case 'first_visit': return { subject: 'Thank you for coming to ' + ev, body: 'Hi ' + nm + ',\n\nThank you for joining us at ' + ev + '. It was lovely to have you at the center.\n\nIf you would like to go a little deeper, our weekly workshops are a good next step. You can see what’s coming up here: ' + up + '\n\nPlease feel free to reply with any questions about meditation.' + SIGN };
+      case 'no_show': return { subject: 'We missed you at ' + ev, body: 'Hi ' + nm + ',\n\nWe missed you at ' + ev + ', and hope all is well. Here is what’s coming up next: ' + up + '\n\nHope to see you soon.' + SIGN };
+      case 'drifting': return { subject: 'We’ve missed you at the center', body: 'Hi ' + nm + ',\n\nWe haven’t seen you at the center for a while and wanted to say hello. Here is what’s coming up: ' + up + '\n\nIf anything would make it easier to join us, or if you have questions about your meditation, just reply.' + SIGN };
+      case 'orientation': return { subject: 'Congratulations, and a next step', body: 'Hi ' + nm + ',\n\nCongratulations on completing your workshops and challenges. It has been wonderful to see you at the center so regularly.\n\nYou may enjoy our regular satsangs (group meditation and talks) as a next step: ' + up + '\n\nPlease reply if you have any questions.' + SIGN };
+      case 'satsangi': return { subject: 'Thank you for being part of our satsangs', body: 'Hi ' + nm + ',\n\nIt is wonderful to see you at satsang so regularly. We would love to keep you informed about community programs, seva at the center, and upcoming programs with Sant Rajinder Singh Ji Maharaj.' + SIGN };
+      default: return null;
+    }
+  }
+  var SRM_FU = { first_visit: ['First visit', 'Say thank you'], no_show: ['Said Going, didn’t come', 'Sorry we missed you'],
+    orientation: ['Orientation done', '5+ workshops and 2 challenges: congratulate, suggest satsang'], satsangi: ['Ready to be Satsangi?', 'Comes to satsang regularly (6+ in 3 months). Flag them on their page if right'],
+    mentor: ['No mentor yet', 'Comes regularly; pair them with a mentor'], drifting: ['Drifted', 'Came often, not seen in 60+ days (Passive and Declined people are left out)'] };
+
+  window.SOS_TYPES = { srm: { message: srmMessage, FU: SRM_FU, first: first }, ui: ui, whereBlock: whereBlock, placeText: placeText, placeLine: placeLine, order: ORDER, label: function (k) { return type(k).label; }, color: function (k) { return type(k).color; }, icon: icon, thumb: thumb, AUDIENCE: AUDIENCE,
     homeUpcoming: homeUpcoming, homeRecent: homeRecent };
 })();

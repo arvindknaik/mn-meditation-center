@@ -1062,12 +1062,70 @@ test('[srm] v0.47: follow-ups — only Super Admins and Admins get contact detai
   assert.ok(!r.error, JSON.stringify(r));
   const mine = (await c.call('GET', '/api/admin/followups', owner)).items.filter((i) => i.email === 'priya@example.com');
   assert.ok(mine.length && mine.every((i) => i.smsOk && /5550147/.test(i.phone)), 'admins see the phone and the OK');
+  const priyaId = mine[0].userId;
+  await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [priyaId], host: 'host@example.com' });   // v0.48: hosts see only their own seekers
   const hostItems = (await c.call('GET', '/api/admin/followups', host)).items;
-  assert.ok(hostItems.length, 'hosts still see the list');
+  assert.ok(hostItems.length && hostItems.every((i) => i.userId === priyaId), 'hosts see the list, of their own seekers only');
+  await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [priyaId], host: 'host@example.com', remove: true });
   assert.ok(hostItems.every((i) => i.email === null && i.phone === null && i.smsOk === false), 'hosts get no contact details');
   await c.call('PUT', '/api/me/contact', seeker, { phone: '612-555-0147', smsOk: false });
   assert.ok((await c.call('GET', '/api/admin/followups', owner)).items.filter((i) => i.email === 'priya@example.com').every((i) => !i.smsOk), 'no OK, no texts');
   const it = (await c.call('GET', '/api/admin/followups', owner)).items.find((i) => i.kind === 'no_show');
   await c.call('POST', '/api/admin/followups', owner, { userId: it.userId, kind: it.kind, ref: it.ref, status: 'done', via: 'text' });
   await c.call('DELETE', `/api/admin/followups?userId=${encodeURIComponent(it.userId)}&kind=${it.kind}&ref=${encodeURIComponent(it.ref)}`, owner);
+});
+
+test('[srm] v0.48: the SRM portal — Host Admins see only their seekers, with engagement; the contact log; assigning Host Admins', async () => {
+  assert.equal((await c.call('GET', '/api/srm/me', seeker)).status, 403, 'not for seekers');
+  assert.equal((await c.call('GET', '/api/srm/me', host)).assigned, 0);
+  assert.deepEqual((await c.call('GET', '/api/srm/seekers', host)).seekers, [], 'nobody until assigned');
+  assert.deepEqual((await c.call('GET', '/api/srm/seekers?all=1', host)).seekers, [], '"everyone" is for admins only');
+  assert.ok((await c.call('GET', '/api/srm/seekers?all=1', owner)).seekers.length > 3, 'admins can see everyone');
+  // assign two people (one or more Host Admins each)
+  const people = (await c.call('GET', '/api/admin/journey', owner)).people;
+  const priya = people.find((p) => p.email === 'priya@example.com').userId, sara = people.find((p) => p.email === 'sara@example.com').userId;
+  assert.ok((await c.call('GET', '/api/admin/hosts', owner)).hosts.some((h) => h.email === 'host@example.com'));
+  assert.equal((await c.call('POST', '/api/admin/hosts/assign', host, { userIds: [priya], host: 'host@example.com' })).status, 403, 'only admins assign');
+  assert.match((await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [priya], host: 'priya@example.com' })).error, /center team/);
+  assert.equal((await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [priya, sara], host: 'host@example.com' })).count, 2);
+  await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [priya], host: 'owner@example.com' });
+  assert.deepEqual((await c.call('GET', `/api/admin/users/${encodeURIComponent(priya)}/hosts`, owner)).hosts.map((h) => h.email).sort(), ['host@example.com', 'owner@example.com']);
+  // days active: sosmn.org once a day, Copilot through its presence
+  await c.call('POST', '/api/visit', seeker); await c.call('POST', '/api/visit', seeker);
+  await c.call('POST', '/api/presence', seeker, { state: 'active' });
+  const list = (await c.call('GET', '/api/srm/seekers', host)).seekers;
+  assert.deepEqual(list.map((x) => x.userId).sort(), [priya, sara].sort(), 'only their own seekers');
+  const P = list.find((x) => x.userId === priya);
+  assert.deepEqual(P.days.site, { d7: 1, d30: 1, d90: 1 }); assert.deepEqual(P.days.copilot, { d7: 1, d30: 1, d90: 1 });
+  assert.ok(P.lastCheckin && P.lastCheckin.title, 'last check-in'); assert.ok(P.checkins90 >= 1); assert.ok(Array.isArray(P.upcoming));
+  assert.ok(P.hosts.some((h) => h.email === 'owner@example.com'), 'also looked after by');
+  assert.equal(P.email, 'priya@example.com', 'contact details for their own seekers');
+  assert.equal(P.notes, undefined); assert.equal(P.milestones, undefined, 'no notes or milestones');
+  // follow-ups: their seekers only, no "assign a mentor"
+  const f = await c.call('GET', '/api/srm/followups', host);
+  assert.ok(f.items.length && f.items.every((i) => [priya, sara].includes(i.userId) && i.kind !== 'mentor'));
+  // the contact log
+  const other = people.find((p) => p.email === 'omar@example.com').userId;
+  assert.equal((await c.call('POST', '/api/srm/contacts', host, { userId: other, via: 'email' })).status, 403, 'not assigned to them');
+  await c.call('PUT', '/api/me/contact', seeker, { phone: '612-555-0147', smsOk: false });
+  assert.match((await c.call('POST', '/api/srm/contacts', host, { userId: priya, via: 'whatsapp' })).error, /OK to texts/);
+  const nContacts = async (uid) => (await c.call('GET', `/api/srm/contacts?userId=${encodeURIComponent(uid)}`, host)).contacts.length;
+  const before = await nContacts(priya);
+  assert.ok((await c.call('POST', '/api/srm/contacts', host, { userId: priya, via: 'email', kind: 'first_visit' })).ok);
+  const P2 = (await c.call('GET', '/api/srm/seekers', host)).seekers.find((x) => x.userId === priya);
+  assert.equal(P2.lastContact.via, 'email'); assert.equal(P2.lastContact.byEmail, 'host@example.com');
+  assert.equal(await nContacts(priya), before + 1);
+  // a follow-up done after sending is logged once
+  const it = f.items.find((i) => i.userId === sara);
+  if (it) {
+    const b2 = await nContacts(sara);
+    await c.call('POST', '/api/srm/followups', host, { userId: sara, kind: it.kind, ref: it.ref, status: 'done', via: 'email' });
+    assert.equal(await nContacts(sara), b2 + 1, 'logged once');
+    await c.call('DELETE', `/api/admin/followups?userId=${encodeURIComponent(sara)}&kind=${it.kind}&ref=${encodeURIComponent(it.ref)}`, owner);
+  }
+  assert.equal((await c.call('POST', '/api/srm/followups', host, { userId: other, kind: 'drifting', ref: '1', status: 'done' })).status, 403);
+  // unassign
+  await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [priya, sara], host: 'host@example.com', remove: true });
+  await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [priya], host: 'owner@example.com', remove: true });
+  assert.deepEqual((await c.call('GET', '/api/srm/seekers', host)).seekers, []);
 });

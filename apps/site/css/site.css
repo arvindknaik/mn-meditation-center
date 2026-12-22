@@ -697,3 +697,27 @@ html.mc-desktop .cal-dg-cards .evc { margin: 0; }
 .evc:has(.evc-place) { grid-template-areas: "pic title rsvp" "pic meta meta" "pic place place"; }
 .evc .evc-place { grid-area: place; margin-top: -2px; }
 .ev-hero .evc-place { margin: 0 0 4px; }
+
+/* v0.48: the SRM portal (sosmn.org/srm) for Host Admins */
+.srm-page { max-width: 900px; }
+.srm-page .card { margin: 0 0 14px; }
+.srm-page h2 { font-family: var(--serif); font-weight: 400; color: var(--navy); margin: 0 0 6px; font-size: 1.25rem; }
+.srm-page .page-intro { margin: -4px 0 14px; max-width: 70ch; }
+.srm-page .count { display: inline-block; min-width: 1.6em; padding: 0 .45em; border-radius: 99px; background: var(--navy); color: var(--card, #fff); font-size: .78rem; text-align: center; vertical-align: middle; }
+.srm-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+.srm-tab { padding: 6px 14px; border-radius: 99px; border: 1px solid var(--line); text-decoration: none; color: inherit; font-size: .9rem; }
+.srm-tab.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+.srm-row { padding: 12px 0; border-top: 1px solid var(--line); }
+.srm-page section.srm-row { border-top: 0; padding: 18px; }
+.srm-row:first-of-type { border-top: 0; }
+.srm-who h2 { display: inline; margin-right: 6px; }
+.srm-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.srm-why { margin-left: 4px; }
+.srm-warn, .srm-ask { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--ok-soft, #eef6ee); }
+.srm-warn { background: #fff4d6; }
+.srm-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 10px 0 6px; font-size: .92rem; }
+.srm-facts dt { color: var(--muted); }
+.srm-facts dd { margin: 0; }
+.srm-find { margin: 0 0 14px; }
+.srm-guide li { margin: 0 0 8px; }
+@media (max-width: 560px) { .srm-facts { grid-template-columns: 1fr; } .srm-facts dt { margin-top: 6px; } }

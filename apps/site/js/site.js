@@ -146,11 +146,20 @@
     var s = S.session(); if (!s) return;
     sheet('<h2 class="sheet-title">' + esc(s.user.name || 'Your account') + '</h2><p class="small muted">' + esc(s.user.email) + ' · signed in with ' + (s.provider === 'microsoft' ? 'Microsoft' : 'Google') + '</p>' +
       '<div class="stack"><button class="btn btn-ghost btn-block" id="aContact" type="button">Your details</button><a class="btn btn-ghost btn-block" href="/calendar/?mine=1">My events</a>' +
+        (S.user() && S.user().isStaff ? '<a class="btn btn-ghost btn-block" href="/srm/">My seekers (SRM)</a>' : '') +   // v0.48
       '<button class="btn btn-ghost btn-block" id="aOut" type="button">Sign out</button></div><div class="actions"><button class="btn btn-ghost" data-close type="button">Close</button></div>');
     $('aContact').onclick = function () { contactSheet(false).catch(function () {}); };
     $('aOut').onclick = function () { S.signOut(); closeSheet(); toast('Signed out.'); if (page === 'event') loadEvent(); else if (page === 'home') loadHome(); };
   }
   S.onChange(paintAccount);
+  // v0.48: once a day, note that a signed-in person used sosmn.org ("days active" for their Host Admin; no pages or times are kept)
+  function noteVisit() {
+    if (!S.valid()) return;
+    var d = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }), k = 'visit:' + (S.user() || {}).id;
+    if (S.store.get(k) === d) return;
+    S.api('POST', '/api/visit').then(function () { S.store.set(k, d); }, function () {});
+  }
+  setTimeout(noteVisit, 1500); S.onChange(function () { setTimeout(noteVisit, 1500); });
   S.editContact = function () { return contactSheet(false); };   // used by the welcome page
 
   /* ---------- data ---------- */
