@@ -1,5 +1,5 @@
 // [site] [challenges] [srm] [release] [library] real browser at phone and desktop sizes, against a throw-away local server
-import { test, before, after } from 'node:test';
+import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,17 +8,25 @@ import zlib from 'node:zlib';
 import { ROOT, run, serveStatic } from '../../tools/lib.mjs';
 import { startServer } from '../api/_server.mjs';
 
-const SITE = 'http://127.0.0.1:8800', ADMIN = 'http://127.0.0.1:8801';
+// v0.47: the browser tests can run in groups side by side (tools/test.mjs sets E2E_SHARD="2/3" = group 2 of 3).
+// Each group has its own ports, server and database, and runs every third test; the sites are built once beforehand (E2E_PREBUILT).
+const [SHARD_I, SHARD_N] = (process.env.E2E_SHARD || '1/1').split('/').map(Number);
+const OFF = (SHARD_I - 1) * 10;
+let testNo = 0, lastMine = false;
+function test(name, fn) { lastMine = (testNo++ % SHARD_N) === SHARD_I - 1; if (lastMine) nodeTest(name, fn); }
+// A test that uses what the test before it set up runs in the same group, right after it
+function testAfterPrevious(name, fn) { if (lastMine) nodeTest(name, fn); }
+const SITE = `http://127.0.0.1:${8800 + OFF}`, ADMIN = `http://127.0.0.1:${8801 + OFF}`;
 const SHOTS = path.join(ROOT, 'reports/artifacts'); fs.mkdirSync(SHOTS, { recursive: true });
 let srv, site, admin, browser;
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' };
 const DESKTOP = { viewport: { width: 1366, height: 900 } };
 
 before(async () => {
-  srv = await startServer(8797, [SITE, ADMIN]);
-  run(process.execPath, ['tools/build.mjs', 'local'], { capture: true });
-  site = await serveStatic(path.join(ROOT, 'dist/site'), 8800);
-  admin = await serveStatic(path.join(ROOT, 'dist/admin'), 8801, { spa: true });
+  srv = await startServer(8797 + OFF, [SITE, ADMIN]);
+  if (!process.env.E2E_PREBUILT) run(process.execPath, ['tools/build.mjs', 'local'], { capture: true });
+  site = await serveStatic(path.join(ROOT, 'dist/site'), 8800 + OFF);
+  admin = await serveStatic(path.join(ROOT, 'dist/admin'), 8801 + OFF, { spa: true });
   try { browser = await chromium.launch({ channel: 'chrome' }); } catch { browser = await chromium.launch(); }
 });
 after(async () => { if (browser) await browser.close(); site && site.close(); admin && admin.close(); srv && srv.stop(); });
@@ -306,8 +314,8 @@ test('[copilot] an initiate begins the 10,000-hour journey (target year, recomme
     await p.fill('#goalYear', String(new Date().getFullYear() + 20)); await p.click('#s-q5 [data-next]');
     await p.waitForSelector('#s-results.active');
     const t = await p.textContent('#s-results'); assert.match(t, /Recommended/); assert.match(t, /Goal Year/); assert.doesNotMatch(t, /Age/);
-    await p.click('#tabs [href="#home"], a[href="#home"]').catch(() => {}); await p.goto(SITE + '/copilot/#home'); await p.waitForTimeout(500);
-    assert.match(await p.textContent('#journeyCard'), /10,000-hour journey/);
+    await p.goto(SITE + '/copilot/#home');   // v0.47: was a click on a tab that no longer exists, which waited 30 s before giving up
+    await p.waitForFunction(() => /10,000-hour journey/.test(document.getElementById('journeyCard')?.textContent || ''), null, { timeout: 10000 });
     // Account: no old admin, no events status, no "Your practice"
     await p.click('#accountBtn'); await p.waitForTimeout(300);
     const a = await p.textContent('#accountBody'); assert.doesNotMatch(a, /Open Admin|Events status|Your practice/); assert.match(a, /Contact details/); assert.match(a, /Send a suggestion/);
@@ -488,7 +496,7 @@ test('[seva] Seva Coordinator sets up a team in admin; the team coordinator tick
 });
 
 
-test('[people] admin adds someone by email and puts them on a team; they sign in at /welcome, confirm their details and accept the seva role', async () => {
+testAfterPrevious('[people] admin adds someone by email and puts them on a team; they sign in at /welcome, confirm their details and accept the seva role', async () => {
   const a = await page(DESKTOP);
   a.p.on('dialog', (d) => d.accept());
   try {
@@ -1443,5 +1451,48 @@ test('[site+copilot+admin] v0.46: event model — place line on cards (option A)
     for (const e of [partner, home]) await api('DELETE', `/api/admin/events/${e.id}`, owner);
     const pl = (await api('GET', '/api/admin/places', owner)).places || [];
     for (const x of pl.filter((x) => /v046/.test(x.name))) await api('DELETE', `/api/admin/places/${x.id}`, owner);
+  }
+});
+
+test('[admin] v0.47: follow-ups — Text and WhatsApp for people who said OK; Host Admins see the list without send buttons', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const owner = (await api('POST', '/api/session', null, { provider: 'dev', email: 'owner@example.com', name: 'Arvind Owner' })).token;
+  const items = (await api('GET', '/api/admin/followups', owner)).items.filter((i) => i.email);
+  assert.ok(items.length >= 2, 'follow-ups to work with');
+  const yes = items[0], no = items.find((i) => i.userId !== yes.userId);
+  const tokYes = (await api('POST', '/api/session', null, { provider: 'dev', email: yes.email, name: yes.name })).token;
+  const tokNo = (await api('POST', '/api/session', null, { provider: 'dev', email: no.email, name: no.name })).token;
+  assert.ok(!(await api('PUT', '/api/me/contact', tokYes, { phone: '612-555-0147', smsOk: true })).error);
+  assert.ok(!(await api('PUT', '/api/me/contact', tokNo, { phone: '612-555-0148', smsOk: false })).error);
+  const signIn = async (p, email) => {
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.fill('#tEmail', email); await p.click('#tBtn');
+    await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
+    await p.goto(ADMIN + '/#followups'); await p.waitForSelector('.fu-row', { timeout: 20000 });
+  };
+  {
+    const { p, ctx, errors } = await page(DESKTOP);
+    try {
+      await signIn(p, 'owner@example.com');
+      const rowYes = p.locator('.fu-row', { hasText: yes.name }).first(), rowNo = p.locator('.fu-row', { hasText: no.name }).first();
+      assert.match(await rowYes.locator('[data-act="sms"]').getAttribute('href'), /^sms:\+16125550147\?&body=/);
+      assert.match(await rowYes.locator('[data-act="wa"]').getAttribute('href'), /^https:\/\/wa\.me\/16125550147\?text=/);
+      assert.equal(await rowNo.locator('[data-act="sms"], [data-act="wa"]').count(), 0, 'no text or WhatsApp without the OK');
+      assert.equal(await rowNo.locator('[data-act="mail"]').count(), 1, 'email still there');
+      assert.match(await p.textContent('#app'), /Linked devices/);
+      await shot(p, 'v047-followups-admin');
+      assert.deepEqual(errors, []);
+    } catch (e) { await shot(p, 'FAILED-v047-followups-admin').catch(() => {}); throw e; } finally { await ctx.close(); }
+  }
+  {
+    const { p, ctx, errors } = await page(DESKTOP);
+    try {
+      await signIn(p, 'host@example.com');
+      assert.equal(await p.locator('.fu-row [data-act="mail"], .fu-row [data-act="sms"], .fu-row [data-act="wa"], .fu-row [data-act="copy"]').count(), 0, 'hosts get no send buttons');
+      assert.ok(await p.locator('.fu-row [data-act="done"]').count() > 0, 'hosts can still tick Done');
+      assert.match(await p.textContent('#app'), /Super Admins and Admins send the messages/);
+      await shot(p, 'v047-followups-host');
+      assert.deepEqual(errors, []);
+    } catch (e) { await shot(p, 'FAILED-v047-followups-host').catch(() => {}); throw e; } finally { await ctx.close(); }
   }
 });

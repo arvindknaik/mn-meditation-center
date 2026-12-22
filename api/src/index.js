@@ -534,7 +534,7 @@ function calcStatus(r, t) {
 }
 const calcJourney = calcStage;   // older name, kept for tests and callers
 async function journeyRows(db, t, userId) {
-  const res = await db.prepare(`SELECT u.id AS userId, u.name, u.email, u.phone, u.category, u.created_at AS createdAt, u.last_seen_at AS lastSeenAt,
+  const res = await db.prepare(`SELECT u.id AS userId, u.name, u.email, u.phone, u.sms_ok AS smsOk, u.category, u.created_at AS createdAt, u.last_seen_at AS lastSeenAt,
       u.blocked_at AS blockedAt, u.journey_level AS override, u.mentor_id AS mentorId, (SELECT m.name FROM users m WHERE m.id = u.mentor_id) AS mentorName,
       u.provider_name AS providerName, u.name_edited AS nameEdited, u.zip, u.declined_at AS declinedAt, u.passive_at AS passiveAt, u.passive_reason AS passiveReason, u.sevadar,
       u.initiate_confirmed_at AS initiateConfirmedAt, u.initiate_revoked_at AS initiateRevokedAt,
@@ -2020,12 +2020,13 @@ async function handle(request, env) {
 
   // Follow-ups: who to reach out to, worked out from what people did; handled ones drop off
   if (path === '/api/admin/followups' && request.method === 'GET') {
-    await requireRole(request, env, FOLLOWUP_ROLES, 'Admins and hosts only');
+    const fs0 = await requireRole(request, env, FOLLOWUP_ROLES, 'Admins and hosts only');
+    const canSend = ADMIN_ROLES.includes(fs0.role);   // v0.47: Host Admins see the list; only Super Admins and Admins send (and get contact details)
     const t = now(), rows = (await journeyRows(db, t)).filter((r) => !r.blockedAt), by = Object.fromEntries(rows.map((r) => [r.userId, r]));
     const handled = new Set((await db.prepare('SELECT user_id, kind, ref FROM followups').all()).results.map((x) => x.user_id + '|' + x.kind + '|' + x.ref));
     const items = [];
     const add = (kind, ref, uid, extra) => { const r = by[uid]; if (!r || handled.has(uid + '|' + kind + '|' + ref)) return;
-      items.push({ kind, ref: String(ref), userId: uid, name: r.name, email: r.email, phone: r.phone || null, level: r.level, status: r.status, visits: r.visits, lastVisitAt: r.lastVisitAt, mentorName: r.mentorName || null,
+      items.push({ kind, ref: String(ref), userId: uid, name: r.name, email: canSend ? r.email : null, phone: canSend ? r.phone || null : null, smsOk: canSend && !!r.smsOk, level: r.level, status: r.status, visits: r.visits, lastVisitAt: r.lastVisitAt, mentorName: r.mentorName || null,
         workshops: r.workshops, challenges: r.challenges, satsangs90: r.satsangs90, ...extra }); };
     // 1. First visit in the last 14 days → thank them
     (await db.prepare(`SELECT c.user_id, c.event_id, c.checked_in_at, e.title, e.kind FROM checkins c JOIN events e ON e.id = c.event_id
@@ -2060,8 +2061,9 @@ async function handle(request, env) {
     const ref = str(b.ref == null ? '' : String(b.ref), 100) || '';
     if (request.method === 'DELETE') { await db.prepare('DELETE FROM followups WHERE user_id = ?1 AND kind = ?2 AND ref = ?3').bind(b.userId, b.kind, ref).run(); return J({ ok: true }); }
     const st = b.status === 'skipped' ? 'skipped' : 'done';
-    await db.prepare('INSERT OR REPLACE INTO followups (user_id, kind, ref, status, at, by_email) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(b.userId, b.kind, ref, st, now(), s.email).run();
-    await logAdmin(env, s, 'followup_' + st, b.userId, b.kind);
+    const via = st === 'done' && ADMIN_ROLES.includes(s.role) && ['email', 'text', 'whatsapp'].includes(b.via) ? b.via : null;
+    await db.prepare('INSERT OR REPLACE INTO followups (user_id, kind, ref, status, at, by_email, via) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)').bind(b.userId, b.kind, ref, st, now(), s.email, via).run();
+    await logAdmin(env, s, 'followup_' + st, b.userId, b.kind + (via ? ' by ' + via : ''));
     return J({ ok: true });
   }
 

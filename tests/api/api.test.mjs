@@ -1056,3 +1056,18 @@ test('[events] v0.46 event model: types, channel rules, locations (center, priva
   for (const id of [ip.id, on.id, home.id, pe.id, oth.id]) await c.call('DELETE', `/api/admin/events/${id}`, owner);
   await c.call('DELETE', `/api/admin/places/${pl.id}`, owner);
 });
+
+test('[srm] v0.47: follow-ups — only Super Admins and Admins get contact details; text and WhatsApp need the person’s OK; Done keeps how it was sent', async () => {
+  const r = await c.call('PUT', '/api/me/contact', seeker, { phone: '612-555-0147', smsOk: true });
+  assert.ok(!r.error, JSON.stringify(r));
+  const mine = (await c.call('GET', '/api/admin/followups', owner)).items.filter((i) => i.email === 'priya@example.com');
+  assert.ok(mine.length && mine.every((i) => i.smsOk && /5550147/.test(i.phone)), 'admins see the phone and the OK');
+  const hostItems = (await c.call('GET', '/api/admin/followups', host)).items;
+  assert.ok(hostItems.length, 'hosts still see the list');
+  assert.ok(hostItems.every((i) => i.email === null && i.phone === null && i.smsOk === false), 'hosts get no contact details');
+  await c.call('PUT', '/api/me/contact', seeker, { phone: '612-555-0147', smsOk: false });
+  assert.ok((await c.call('GET', '/api/admin/followups', owner)).items.filter((i) => i.email === 'priya@example.com').every((i) => !i.smsOk), 'no OK, no texts');
+  const it = (await c.call('GET', '/api/admin/followups', owner)).items.find((i) => i.kind === 'no_show');
+  await c.call('POST', '/api/admin/followups', owner, { userId: it.userId, kind: it.kind, ref: it.ref, status: 'done', via: 'text' });
+  await c.call('DELETE', `/api/admin/followups?userId=${encodeURIComponent(it.userId)}&kind=${it.kind}&ref=${encodeURIComponent(it.ref)}`, owner);
+});

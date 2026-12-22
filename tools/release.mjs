@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 /* One script from check-in to production.  (Windows: release.bat · Mac: release.command · or `npm run release -- <step>`)
  *
- *   release build  [-m "message"]   commit your changes, run all tests, number the build, save the test report, push to GitHub
- *   release test   [--yes]          (Arvind) apply database changes to TEST and deploy the current build there, then smoke-test it
- *   release prod   [--yes]          (Arvind) approve release notes, back up the real database, apply its changes, deploy everything,
+ *   release build  [-m "message"] [--full]
+ *                                   commit your changes, run all tests, number the build, save the test report, push to GitHub.
+ *                                   Shortcuts (v0.47): tests are not run again for the same app code as a run that passed, and the
+ *                                   browser tests run in groups side by side. --full runs everything with no shortcuts.
+ *   release test   [--yes] [--full] (Arvind) apply database changes to TEST and deploy the current build there, then smoke-test it.
+ *                                   The events server is redeployed only when its code changed (--full: always).
+ *   release prod   [--yes] [--full] (Arvind) approve release notes, back up the real database, apply its changes, deploy everything,
  *                                    tag the GitHub release, publish "What's new", start the next version
  *   release setup-test              (Arvind, once) create the test database and server settings for test.sosmn.org
  *   release status                  what is built, what is on test, what is live
@@ -20,6 +24,7 @@ import { seedSQL } from './seed.mjs';
 
 const [step, ...rest] = process.argv.slice(2);
 const YES = rest.includes('--yes') || process.env.CI === 'true';
+const FULL = rest.includes('--full');
 const msgArg = rest.includes('-m') ? rest[rest.indexOf('-m') + 1] : null;
 const DEP = 'reports/deployments.json';
 const deployments = () => (fs.existsSync(path.join(ROOT, DEP)) ? readJSON(DEP) : {});
@@ -78,8 +83,8 @@ async function build() {
     if (!m) fail('A description is needed.');
     say('Committing your changes'); run('git', ['add', '-A']); run('git', ['commit', '-q', '-m', m]);
   }
-  say('Running all tests');
-  const ok = run(process.execPath, ['tools/test.mjs'], { allowFail: true }) === 0;
+  say(FULL ? 'Running all tests (full: no shortcuts)' : 'Running all tests');
+  const ok = run(process.execPath, ['tools/test.mjs', ...(FULL ? ['--full'] : [])], { allowFail: true }) === 0;
   if (!ok) fail('Tests failed — nothing was numbered or pushed. See reports/latest.md, fix, and run `release build` again.');
   const v = readJSON('version.json'); v.build += 1; v.date = today(); writeJSON('version.json', v);
   const summary = readJSON('reports/artifacts/summary.json');
@@ -89,20 +94,32 @@ async function build() {
   if (!fs.existsSync(log)) fs.writeFileSync(log, '# Builds\n\nNewest first. Each build passed all tests before it was numbered.\n\n| Build | Date | Commit | Tests | Changes |\n|---|---|---|---|---|\n');
   const subj = git('log', '-1', '--pretty=%s').replace(/\|/g, '/');
   const lines = fs.readFileSync(log, 'utf8').split('\n'); const at = lines.findIndex((l) => l.startsWith('|---')) + 1;
-  lines.splice(at, 0, `| ${label(v)} | ${v.date} | ${git('rev-parse', '--short', 'HEAD')} | ${summary.passed}/${summary.total} | ${subj} |`);
+  lines.splice(at, 0, `| ${label(v)} | ${v.date} | ${git('rev-parse', '--short', 'HEAD')} | ${summary.passed}/${summary.total}${summary.reused ? ' (same code as the last pass)' : ''} | ${subj} |`);
   fs.writeFileSync(log, lines.join('\n'));
   run('git', ['add', 'version.json', 'reports/latest.md', 'reports/BUILDS.md']); run('git', ['commit', '-q', '-m', `Build ${label(v)}`]);
   say('Pushing to GitHub'); run('git', ['push', 'origin', 'main']);
   console.log(`\n✔ Build ${label(v)} is ready. Next: release test`);
 }
 
+// What the events server is made of: its code and settings, the database changes and the installed packages
+function apiFingerprint() {
+  const files = git('ls-files', 'api/src', 'api/migrations', 'api/wrangler.toml', 'api/package.json', 'package-lock.json').split('\n').filter(Boolean).sort();
+  const h = crypto.createHash('sha256');
+  for (const f of files) { h.update(f + '\0'); h.update(fs.readFileSync(path.join(ROOT, f))); }
+  return h.digest('hex').slice(0, 16);
+}
 async function deployAll(envName, v) {
   const e = envName === 'test' ? ['--env', 'test'] : [];
   const db = envName === 'test' ? 'meditation-copilot-test' : 'meditation-copilot';
   say(`Building the sites for ${envName.toUpperCase()}`); run(process.execPath, ['tools/build.mjs', envName]);
   const hint = `Then run \`release ${envName}\` again (steps already done are safe to repeat), or \`release rollback ${envName}\`.`;
   say('Applying database changes'); await cf('Applying database changes', ['d1', 'migrations', 'apply', db, '--remote', ...e], { cwd: path.join(ROOT, 'api'), input: 'y\n', hint });
-  say('Deploying the events server'); await cf('Deploying the events server', ['deploy', ...e, '--var', `APP_VERSION:${label(v)}`], { cwd: path.join(ROOT, 'api'), hint });
+  // v0.47: the events server is redeployed only when its code changed since the last deploy to this environment (--full: always).
+  // When it is skipped, /api/health keeps reporting the build that last changed it.
+  const apiFp = apiFingerprint(), prev = deployments()[envName];
+  if (!FULL && prev && prev.apiFp === apiFp) console.log(`\n▶ Events server: no changes since ${prev.apiBuild || prev.build}, not redeployed`);
+  else { say('Deploying the events server'); await cf('Deploying the events server', ['deploy', ...e, '--var', `APP_VERSION:${label(v)}`], { cwd: path.join(ROOT, 'api'), hint }); }
+  return { apiFp, apiBuild: !FULL && prev && prev.apiFp === apiFp ? prev.apiBuild || prev.build : label(v) };
   say('Deploying sosmn.org'); await cf('Deploying sosmn.org', ['deploy', ...e], { cwd: path.join(ROOT, 'deploy/site'), hint });
   say('Deploying the admin site'); await cf('Deploying the admin site', ['deploy', ...e], { cwd: path.join(ROOT, 'deploy/admin'), hint });
 }
@@ -126,8 +143,8 @@ async function toTest() {
   if (fs.readFileSync(path.join(ROOT, 'api', 'wrangler.toml'), 'utf8').includes('REPLACE-WITH-TEST-DATABASE-ID')) fail('The test environment is not set up yet. Choose 6 (First-time set-up of test.sosmn.org) first, then 2 again.');
   say('Checking the Cloudflare sign-in'); await ensureCloudflare('deploy to test');
   if (!(await confirm(`Deploy ${label(v)} to TEST (test.sosmn.org)?`))) fail('Stopped.');
-  await deployAll('test', v); await smoke('test', v);
-  const d = deployments(); d.test = { build: label(v), commit: git('rev-parse', '--short', 'HEAD'), at: new Date().toISOString() }; writeJSON(DEP, d);
+  const api = await deployAll('test', v); await smoke('test', v);
+  const d = deployments(); d.test = { build: label(v), commit: git('rev-parse', '--short', 'HEAD'), at: new Date().toISOString(), ...api }; writeJSON(DEP, d);
   run('git', ['add', DEP]); run('git', ['commit', '-q', '-m', `Deployed ${label(v)} to test`]); run('git', ['push', 'origin', 'main']);
   console.log(`\n✔ ${label(v)} is on https://test.sosmn.org — check it on your phone (acceptance checklists: tests/acceptance/). Next: release prod`);
 }
@@ -199,8 +216,8 @@ async function toProd() {
   say('Backing up the real database (kept on this computer in backups/, never committed)');
   fs.mkdirSync(path.join(ROOT, 'backups'), { recursive: true });
   await cf('Backing up the real database', ['d1', 'export', 'meditation-copilot', '--remote', '--output', path.join(ROOT, 'backups', `prod-${new Date().toISOString().replace(/[:.]/g, '-')}.sql`)], { cwd: path.join(ROOT, 'api') });
-  await deployAll('prod', v); await smoke('prod', v);
-  d.prod = { build: label(v), version: `v${short}`, commit: git('rev-parse', '--short', 'HEAD'), at: new Date().toISOString() }; writeJSON(DEP, d);
+  const api = await deployAll('prod', v); await smoke('prod', v);
+  d.prod = { build: label(v), version: `v${short}`, commit: git('rev-parse', '--short', 'HEAD'), at: new Date().toISOString(), ...api }; writeJSON(DEP, d);
   run('git', ['add', '-A']); run('git', ['commit', '-q', '-m', `Release v${short}`]);
   run('git', ['tag', '-a', `v${short}`, '-m', `v${short}: ${rel.summary}`]);
   // Next version starts here

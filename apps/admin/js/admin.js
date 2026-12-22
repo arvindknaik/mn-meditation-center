@@ -892,7 +892,7 @@
   function drawFollowups() { personFrom = 'followups';
     loading();
     S.api('GET', '/api/admin/followups').then(function (j) {
-      var items = j.items || [];
+      var items = j.items || [], send = isAdmin();
       var groups = Object.keys(FU).map(function (k) {
         var list = items.filter(function (x) { return x.kind === k; }); if (!list.length) return '';
         return '<div class="card"><div class="sec-head"><h2>' + esc(FU[k][0]) + ' <span class="count">' + list.length + '</span></h2><span class="small muted">' + esc(FU[k][1]) + '</span></div>' + list.map(function (it, i) {
@@ -902,22 +902,26 @@
             : it.visits + ' visits · last ' + esc(ago(it.lastVisitAt));
           return '<div class="ad-row fu-row" data-i="' + items.indexOf(it) + '"><span class="ag-main">' + (tabSeen('people') ? '<a href="#person/' + encodeURIComponent(it.userId) + '"><b>' + esc(it.name || '(no name)') + '</b></a> ' : '<b>' + esc(it.name || '(no name)') + '</b> ') + lvTag(it.level) +
             '<small>' + detail + (it.mentorName ? ' · mentor ' + esc(it.mentorName) : '') + '</small></span><span class="fu-acts">' +
-            (m && it.email ? '<a class="btn btn-ghost btn-sm" data-act="mail" href="mailto:' + esc(it.email) + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body) + '">✉ Email</a>' : '') +
-            (m && digits ? '<a class="btn btn-ghost btn-sm" data-act="wa" target="_blank" rel="noopener" href="https://wa.me/' + digits + '?text=' + encodeURIComponent(m.body) + '">WhatsApp</a>' : '') +
-            (m ? '<button class="btn btn-ghost btn-sm" type="button" data-act="copy">Copy</button>' : '') + (tabSeen('people') && (it.kind === 'mentor' || it.kind === 'satsangi') ? '<a class="btn btn-ghost btn-sm" href="#person/' + encodeURIComponent(it.userId) + '">' + (it.kind === 'mentor' ? 'Assign mentor ›' : 'Open their page ›') + '</a>' : '') +
+            // v0.47: only Super Admins and Admins send (the server gives hosts no contact details); text and WhatsApp only with the person's OK
+            (send && m && it.email ? '<a class="btn btn-ghost btn-sm" data-act="mail" href="mailto:' + esc(it.email) + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body) + '">✉ Email</a>' : '') +
+            (send && m && digits && it.smsOk ? '<a class="btn btn-ghost btn-sm" data-act="sms" href="sms:+' + digits + '?&body=' + encodeURIComponent(m.body) + '">Text</a>' : '') +
+            (send && m && digits && it.smsOk ? '<a class="btn btn-ghost btn-sm" data-act="wa" target="_blank" rel="noopener" href="https://wa.me/' + digits + '?text=' + encodeURIComponent(m.body) + '">WhatsApp</a>' : '') +
+            (send && m ? '<button class="btn btn-ghost btn-sm" type="button" data-act="copy">Copy</button>' : '') + (tabSeen('people') && (it.kind === 'mentor' || it.kind === 'satsangi') ? '<a class="btn btn-ghost btn-sm" href="#person/' + encodeURIComponent(it.userId) + '">' + (it.kind === 'mentor' ? 'Assign mentor ›' : 'Open their page ›') + '</a>' : '') +
             '<button class="btn btn-soft btn-sm" type="button" data-act="done">✓ Done</button><button class="btn btn-ghost btn-sm" type="button" data-act="skip" title="Not needed">Skip</button></span></div>';
         }).join('') + '</div>';
       }).join('');
       app.innerHTML = '<div class="sec-head page-head"><h1>Follow-ups</h1><span class="small muted">Admins only</span></div>' +
-        '<p class="small muted page-intro">People to reach out to, worked out from what they did. Messages open in your own email or WhatsApp so you can make them personal before sending. Mark each one done (or skip it) and it drops off.</p>' +
+        '<p class="small muted page-intro">People to reach out to, worked out from what they did. ' + (send ? 'Messages open in your own email, Messages app or WhatsApp so you can make them personal before sending. Text and WhatsApp appear only for people who said OK to texts. Mark each one done (or skip it) and it drops off.' : 'Super Admins and Admins send the messages; you can mark one done (or skip it) when it has been handled.') + '</p>' +
+        (send ? '<p class="small muted page-intro">WhatsApp opens on this device. To send from the center’s number, link WhatsApp Business (612-216-4444) on this computer: in WhatsApp Business on the center phone, Settings → Linked devices → Link a device, and scan the code at web.whatsapp.com.</p>' : '') +
         (groups || '<div class="card"><p class="muted">Nothing to follow up right now. 🙏</p></div>');
       app.querySelectorAll('.fu-row').forEach(function (row) {
-        var it = items[Number(row.dataset.i)];
-        var mark = function (st) { S.api('POST', '/api/admin/followups', { userId: it.userId, kind: it.kind, ref: it.ref, status: st }).then(function () {
+        var it = items[Number(row.dataset.i)], via = null;   // how it was sent (the last send button used), kept with Done
+        var mark = function (st) { S.api('POST', '/api/admin/followups', { userId: it.userId, kind: it.kind, ref: it.ref, status: st, via: st === 'done' ? via : null }).then(function () {
           row.classList.add('gone'); toast(st === 'done' ? 'Marked done.' : 'Skipped.'); setTimeout(drawFollowups, 500); }).catch(function (x) { toast(x.message); }); };
         row.querySelectorAll('[data-act]').forEach(function (b) {
           b.addEventListener('click', function () {
             var act = b.dataset.act, m = message(it);
+            if (act === 'mail' || act === 'sms' || act === 'wa') via = { mail: 'email', sms: 'text', wa: 'whatsapp' }[act];
             if (act === 'copy') copy(m.body, 'Message copied.');
             if (act === 'done') mark('done');
             if (act === 'skip') mark('skipped');
@@ -995,7 +999,7 @@
         (J.declined ? '<p class="small notice warn">Asked for <b>no messages</b> from the center. Don’t send announcements or reminders.</p>' : '') +
         '<div class="kv"><span>Email</span><a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' +
         '<span>ZIP code</span><span>' + esc(J.zip || '—') + '</span>' +
-        '<span>Phone</span><span>' + (p.phone ? '<a href="tel:' + esc(p.phone) + '">' + esc(phone(p.phone)) + '</a>' + (p.smsOk ? ' · <a href="https://wa.me/' + digits + '" target="_blank" rel="noopener">WhatsApp</a> <small class="muted">(allowed messages)</small>' : ' <small class="muted">(no messages)</small>') : '—') + '</span>' +
+        '<span>Phone</span><span>' + (p.phone ? '<a href="tel:' + esc(p.phone) + '">' + esc(phone(p.phone)) + '</a>' + (p.smsOk ? ' · <a href="sms:+' + digits + '">Text</a> · <a href="https://wa.me/' + digits + '" target="_blank" rel="noopener">WhatsApp</a> <small class="muted">(allowed messages)</small>' : ' <small class="muted">(no messages)</small>') : '—') + '</span>' +
 
         '<span>Account</span><span>' + esc({ google: 'Google', microsoft: 'Microsoft', manual: 'Added by an admin: never signed in' }[p.provider] || p.provider) +
           (p.provider === 'manual' ? ' <button class="btn btn-ghost btn-sm" id="pMerge" type="button">Signed in with another email? Merge…</button>' : '') + '</span>' +
