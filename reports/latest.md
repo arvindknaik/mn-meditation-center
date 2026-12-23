@@ -1,12 +1,12 @@
-# Test report — v0.47-b3 — ✅ passed
+# Test report — v0.48-b1 — ✅ passed
 
-Dec 22, 2026, 1:20 PM · commit a411766 · suites: unit, api, e2e
+Dec 22, 2026, 11:51 PM · commit 57ceb2d · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 39 | 0 | 6 s |
-| api | 41 | 0 | 46 s |
-| e2e | 49 | 0 | 147 s |
+| unit | 39 | 0 | 8 s |
+| api | 43 | 0 | 55 s |
+| e2e | 50 | 0 | 537 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -20,7 +20,7 @@ Dec 22, 2026, 1:20 PM · commit a411766 · suites: unit, api, e2e
 | library | 15 | 0 |
 | newsletter | 3 | 0 |
 | other | 4 | 0 |
-| people | 4 | 0 |
+| people | 5 | 0 |
 | pictures | 1 | 0 |
 | privacy | 1 | 0 |
 | public | 2 | 0 |
@@ -29,7 +29,7 @@ Dec 22, 2026, 1:20 PM · commit a411766 · suites: unit, api, e2e
 | seva | 2 | 0 |
 | site | 13 | 0 |
 | smile | 10 | 0 |
-| srm | 10 | 0 |
+| srm | 12 | 0 |
 | start | 1 | 0 |
 | test-as | 1 | 0 |
 | timer | 2 | 0 |
@@ -119,6 +119,8 @@ Dec 22, 2026, 1:20 PM · commit a411766 · suites: unit, api, e2e
 - ✅ [events] v0.46 event model: types, channel rules, locations (center, private home, partner, other), saved places (api)
 - ✅ [srm] v0.47: follow-ups — only Super Admins and Admins get contact details; text and WhatsApp need the person’s OK; Done keeps how it was sent (api)
 - ✅ [srm] v0.48: the SRM portal — Host Admins see only their seekers, with engagement; the contact log; assigning Host Admins (api)
+- ✅ [srm] v0.48: check-in from the portal (in person, until 7 days after), contact history with notes (90 days) (api)
+- ✅ [people] v0.48: possible duplicates; a Super Admin merges two signed-in accounts and the old sign-in opens the main account (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [library] books: choose a book, tick chapters, finish it; mark an article as read (e2e)
@@ -135,6 +137,7 @@ Dec 22, 2026, 1:20 PM · commit a411766 · suites: unit, api, e2e
 - ✅ [timer] v0.42: simpler lengths (no 120 or Open), up to 999 minutes, and the end-of-sitting voice file (e2e)
 - ✅ [copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card (e2e)
 - ✅ [site+copilot+admin] v0.46: event model — place line on cards (option A), private home shows the city only, Community audience label, admin location form and saved places (e2e)
+- ✅ [srm] v0.48: the Check in tab (search anyone, check in, undo, add a walk-in); check in and History from a seeker card; Possible duplicates in admin (e2e)
 - ✅ [site] the header stays in the same place on every page (e2e)
 - ✅ [srm] admin: local test sign-in, follow-ups and journey (e2e)
 - ✅ [library] Learn hub: top 5 of each type, search with quotes, Saved, and a quiz (e2e)
@@ -171,4 +174,4 @@ Dec 22, 2026, 1:20 PM · commit a411766 · suites: unit, api, e2e
 
 </details>
 
-Screenshots: reports/artifacts/ (110 files, kept on this computer).
+Screenshots: reports/artifacts/ (113 files, kept on this computer).
