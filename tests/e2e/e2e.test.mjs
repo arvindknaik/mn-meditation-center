@@ -1577,3 +1577,77 @@ test('[srm] v0.48: sosmn.org/srm — a Host Admin signs in with Google only, see
     await api('POST', '/api/admin/hosts/assign', owner, { userIds: mine.map((x) => x.userId), host: 'host@example.com', remove: true });
   }
 });
+
+test('[srm] v0.48: the Check in tab (search anyone, check in, undo, add a walk-in); check in and History from a seeker card; Possible duplicates in admin', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: SITE, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const tok = async (email, name) => (await api('POST', '/api/session', null, { provider: 'dev', email, name })).token;
+  const owner = await tok('owner@example.com', 'Arvind Owner'), t = Date.now(), H = 3600000;
+  const ev = (await api('POST', '/api/admin/events', owner, { title: 'Door check-in (v048)', kind: 'satsang', access: 'public', format: 'in_person', startsAt: t - H, endsAt: t + H, timezone: 'America/Chicago' })).event;
+  const people = (await api('GET', '/api/admin/journey', owner)).people;
+  const omar = people.find((x) => x.email === 'omar@example.com'), mark = people.find((x) => x.email === 'mark@example.com');
+  await api('POST', '/api/admin/hosts/assign', owner, { userIds: [mark.userId], host: 'host@example.com' });
+  await api('POST', '/api/srm/contacts', owner, { userId: mark.userId, via: 'email', note: 'Asked about the Sunday program' });
+  const d1 = await tok('dup.one.v048@example.com', 'Riya Twin'), d2 = await tok('dup.two.v048@example.com', 'Riya Twin'); void d1; void d2;
+  try {
+    const { p, ctx, errors } = await page(PHONE);
+    try {
+      await p.goto(SITE + '/srm/', { waitUntil: 'networkidle' });
+      await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'host@example.com'); await p.click('#tBtn');
+      if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
+      await p.waitForSelector('.srm-tabs', { timeout: 15000 });
+      // Check in tab: anyone
+      await p.goto(SITE + '/srm/#checkin'); await p.waitForSelector('#ciEv', { timeout: 15000 });
+      await p.selectOption('#ciEv', ev.id);
+      await p.fill('#ciQ', 'omar'); await p.waitForSelector('#ciL .srm-ev', { timeout: 10000 });
+      const row = p.locator('#ciL .srm-ev', { hasText: omar.name });
+      assert.match(await row.textContent(), /om•••@example\.com/, 'only part of the email');
+      await row.locator('button').click(); await row.locator('.srm-done').waitFor({ timeout: 10000 });
+      await row.locator('[data-undo]').click(); await row.locator('button', { hasText: 'Check in' }).waitFor({ timeout: 10000 });
+      await row.locator('button', { hasText: 'Check in' }).click(); await row.locator('.srm-done').waitFor({ timeout: 10000 });
+      await shot(p, 'v048-srm-checkin-tab');
+      // a walk-in
+      await p.click('.srm-add summary'); await p.fill('#ciN', 'Walk In Door'); await p.fill('#ciE', 'walkin.door.v048@example.com'); await p.click('#ciAdd');
+      await p.waitForFunction(() => /Walk In Door/.test(document.getElementById('ciL')?.textContent || '') && /Checked in/.test(document.getElementById('ciL').textContent), null, { timeout: 10000 });
+      // seeker card: check in + history
+      await p.goto(SITE + '/srm/#seekers'); await p.waitForSelector('.srm-seeker', { timeout: 15000 });
+      const card = p.locator('.srm-seeker', { hasText: mark.name });
+      await card.locator('[data-hist]').click();
+      await card.locator('.srm-hist').waitFor({ timeout: 10000 });
+      assert.match(await card.locator('.srm-hist').textContent(), /Asked about the Sunday program/);
+      await card.locator('[data-ci]').click();
+      const evRow = card.locator('.srm-ev', { hasText: 'Door check-in (v048)' });
+      await evRow.locator('button').click(); await evRow.locator('.srm-done').waitFor({ timeout: 10000 });
+      // noting a contact with a note
+      await card.locator('[data-via="email"]').evaluate((a) => a.addEventListener('click', (e) => e.preventDefault()));
+      await card.locator('[data-via="email"]').click();
+      if (await card.locator('[data-anyway]').isVisible().catch(() => false)) await card.locator('[data-anyway]').click();
+      await card.locator('.srm-note').fill('Checked in at the door; very welcome');
+      await card.locator('[data-yes]').click();
+      await p.waitForFunction(() => /by you \(email\)/.test(document.body.textContent), null, { timeout: 10000 });
+      await shot(p, 'v048-srm-seeker-card');
+      assert.deepEqual(errors, []);
+    } catch (e) { await shot(p, 'FAILED-v048b-srm').catch(() => {}); throw e; } finally { await ctx.close(); }
+    const hist = (await api('GET', `/api/srm/contacts?userId=${encodeURIComponent(mark.userId)}`, owner)).contacts;
+    assert.ok(hist.some((x) => x.note === 'Checked in at the door; very welcome'));
+    // admin: Possible duplicates
+    {
+      const { p, ctx, errors } = await page(DESKTOP);
+      try {
+        await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+        await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn');
+        await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
+        await p.goto(ADMIN + '/#people'); await p.waitForSelector('#pDupBtn', { timeout: 15000 });
+        await p.click('#pDupBtn'); await p.waitForSelector('.dup-row', { timeout: 10000 });
+        const pr = p.locator('.dup-row', { hasText: 'Riya Twin' });
+        assert.equal(await pr.locator('[data-keep]').count(), 2, 'a Super Admin can merge either way');
+        await shot(p, 'v048-admin-duplicates');
+        await pr.locator('[data-not]').click();
+        await p.waitForFunction(() => !/Riya Twin/.test(document.getElementById('dupL')?.textContent || ''), null, { timeout: 10000 });
+        assert.deepEqual(errors, []);
+      } catch (e) { await shot(p, 'FAILED-v048b-admin').catch(() => {}); throw e; } finally { await ctx.close(); }
+    }
+  } finally {
+    await api('POST', '/api/admin/hosts/assign', owner, { userIds: [mark.userId], host: 'host@example.com', remove: true });
+    await api('DELETE', `/api/admin/events/${ev.id}`, owner);
+  }
+});

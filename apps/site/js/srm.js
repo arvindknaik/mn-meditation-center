@@ -1,5 +1,7 @@
 /* sosmn.org/srm — the SRM portal for Host Admins (v0.48). Spec: docs/SRM-PORTAL.md (project doc SOSMN-SRM-PORTAL.md)
- * Pages (after #):  (none) Follow-ups · seekers · guide
+ * Pages (after #):  (none) Follow-ups · seekers · checkin · guide
+ * v0.48: Check in (anyone, by search, at in-person and hybrid events until 7 days after); Check in and History (90 days) on each seeker card;
+ *        an optional "what about" note when noting a contact.
  * A Host Admin sees only the seekers assigned to them (admin.sosmn.org → a person's page, or People → Assign Host Admins).
  * Messages open in the Host Admin's own email, Messages app or WhatsApp; they note it here when they've sent it (the contact log).
  * Same sign-in as sosmn.org and Copilot (Google or Microsoft, no Cloudflare Access). The server checks every request.
@@ -50,12 +52,14 @@
           return;
         }
         var via = a.dataset.via, ask = row.querySelector('.srm-ask');
-        ask.innerHTML = '<p class="small">Did you send it by ' + esc(VIA[via]) + '? <button class="btn btn-primary btn-sm" type="button" data-yes>Yes, note it</button> <button class="btn btn-ghost btn-sm" type="button" data-no>Not sent</button></p>';
+        ask.innerHTML = '<p class="small">Did you send it by ' + esc(VIA[via]) + '?</p>' +
+          '<input class="input srm-note" maxlength="140" placeholder="What about? (optional, e.g. invited to Sunday satsang; nothing personal)" aria-label="What about (optional)">' +
+          '<p class="small"><button class="btn btn-primary btn-sm" type="button" data-yes>Yes, note it</button> <button class="btn btn-ghost btn-sm" type="button" data-no>Not sent</button></p>';
         ask.hidden = false;
         ask.querySelector('[data-no]').onclick = function () { ask.hidden = true; };
         ask.querySelector('[data-yes]').onclick = function () {
           this.disabled = true;
-          S.api('POST', '/api/srm/contacts', { userId: x.userId, via: via, kind: x.kind || null }).then(function (j) {
+          S.api('POST', '/api/srm/contacts', { userId: x.userId, via: via, kind: x.kind || null, note: ask.querySelector('.srm-note').value.trim() || null }).then(function (j) {
             x.lastContact = { at: j.at, via: via, byName: (S.user() || {}).name, byEmail: String(me.email).toLowerCase() };
             ask.hidden = true; row.querySelector('.srm-last').textContent = 'Last contacted today by you (' + VIA[via] + ')';
             toast('Noted. Thank you!'); if (after) after(via);
@@ -70,7 +74,7 @@
   function head(active, counts) {
     var tab = function (k, label) { return '<a class="srm-tab' + (active === k ? ' on' : '') + '" href="#' + k + '">' + label + '</a>'; };
     return '<div class="sec-head page-head"><h1>My seekers</h1>' + (me.canSeeAll ? '<label class="chk small"><input type="checkbox" id="srmAll"' + (everyone ? ' checked' : '') + '> Everyone (admins)</label>' : '') + '</div>' +
-      '<nav class="srm-tabs" aria-label="SRM">' + tab('', 'Follow-ups' + (counts != null ? ' <span class="count">' + counts + '</span>' : '')) + tab('seekers', 'Seekers') + tab('guide', 'How to reach out') + '</nav>';
+      '<nav class="srm-tabs" aria-label="SRM">' + tab('', 'Follow-ups' + (counts != null ? ' <span class="count">' + counts + '</span>' : '')) + tab('seekers', 'Seekers') + tab('checkin', 'Check in') + tab('guide', 'How to reach out') + '</nav>';
   }
   function bindAll() { var a = $('srmAll'); if (a) a.onchange = function () { everyone = a.checked; route(); }; }
   function q() { return everyone ? '?all=1' : ''; }
@@ -131,12 +135,101 @@
             '<dt>Last seen</dt><dd>' + esc(ago(x.lastSeenAt)) + '</dd>' +
             (others.length ? '<dt>Also looked after by</dt><dd>' + others.map(function (o) { return esc(o.name); }).join(', ') + '</dd>' : '') +
           '</dl><p class="small muted srm-last">' + lastLine(x.lastContact) + '</p>' +
-          '<div class="srm-acts">' + sendButtons(x, hello(x)) + '</div><div class="srm-warn" hidden></div><div class="srm-ask" hidden></div></section>';
+          '<div class="srm-acts">' + sendButtons(x, hello(x)) + '</div><div class="srm-warn" hidden></div><div class="srm-ask" hidden></div>' +
+          '<div class="srm-acts srm-more"><button class="btn btn-soft btn-sm" type="button" data-ci>✓ Check in</button><button class="btn btn-ghost btn-sm" type="button" data-hist>History (90 days)</button></div>' +
+          '<div class="srm-panel" data-p="ci" hidden></div><div class="srm-panel" data-p="hist" hidden></div></section>';
       }).join('');
       box.innerHTML = h; bindAll();
-      box.querySelectorAll('.srm-seeker').forEach(function (row) { var x = list[Number(row.dataset.i)]; wire(row, x, hello(x)); });
+      box.querySelectorAll('.srm-seeker').forEach(function (row) {
+        var x = list[Number(row.dataset.i)]; wire(row, x, hello(x));
+        row.querySelector('[data-ci]').onclick = function () { toggle(row, 'ci', function (pn) { cardCheckin(pn, x); }); };
+        row.querySelector('[data-hist]').onclick = function () { toggle(row, 'hist', function (pn) { history(pn, x); }); };
+      });
       if ($('srmFind')) $('srmFind').oninput = function () { var v = this.value.trim().toLowerCase(); box.querySelectorAll('.srm-seeker').forEach(function (r) { r.hidden = v && r.dataset.name.indexOf(v) < 0; }); };
     }).catch(fail);
+  }
+
+  function toggle(row, k, fill) {
+    var pn = row.querySelector('[data-p="' + k + '"]'); pn.hidden = !pn.hidden;
+    if (!pn.hidden) { pn.innerHTML = '<p class="small muted">Loading…</p>'; fill(pn); }
+  }
+  function evLine(e) { return esc(day(e.startsAt)) + ' · ' + esc(e.title); }
+  // Check in one of my seekers: today's and last week's in-person and hybrid events they haven't checked in to
+  function cardCheckin(pn, x) {
+    S.api('GET', '/api/srm/checkin/events?userId=' + encodeURIComponent(x.userId)).then(function (j) {
+      var evs = (j.events || []).filter(function (e) { return !e.checkedIn; });
+      pn.innerHTML = '<p class="small muted">Check ' + esc(T.srm.first(x.name)) + ' in to a program from today or the last 7 days:</p>' + (evs.length ? evs.map(function (e) {
+        return '<div class="srm-ev"><span>' + evLine(e) + '</span><button class="btn btn-primary btn-sm" type="button" data-e="' + esc(e.id) + '">Check in</button></div>'; }).join('')
+        : '<p class="small">Nothing to check in to: they’re checked in to every in-person program of the last 7 days, or there were none.</p>');
+      pn.querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { doCheckin(b, b.dataset.e, x.userId, x.name); }; });
+    }).catch(function (e) { pn.textContent = e.message; });
+  }
+  function doCheckin(btn, eventId, userId, name) {
+    btn.disabled = true;
+    S.api('POST', '/api/srm/checkin', { eventId: eventId, userId: userId }).then(function () {
+      var w = btn.parentNode;
+      w.querySelector('button').outerHTML = '<span class="srm-done">✓ Checked in</span> <button class="btn btn-ghost btn-sm" type="button" data-undo>Undo</button>';
+      toast(T.srm.first(name) + ' is checked in.');
+      w.querySelector('[data-undo]').onclick = function () {
+        S.api('DELETE', '/api/srm/checkin', { eventId: eventId, userId: userId }).then(function () {
+          w.querySelector('.srm-done').outerHTML = '';
+          var u = w.querySelector('[data-undo]'); u.outerHTML = '<button class="btn btn-primary btn-sm" type="button">Check in</button>';
+          var nb = w.querySelector('button'); nb.onclick = function () { doCheckin(nb, eventId, userId, name); };
+          toast('Check-in undone.');
+        }).catch(function (e) { toast(e.message); });
+      };
+    }).catch(function (e) { btn.disabled = false; toast(e.message); });
+  }
+  // Every contact with this person in the last 90 days, by anyone on the team
+  function history(pn, x) {
+    S.api('GET', '/api/srm/contacts?userId=' + encodeURIComponent(x.userId)).then(function (j) {
+      var c = j.contacts || [], FU = T.srm.FU;
+      pn.innerHTML = c.length ? '<ul class="srm-hist">' + c.map(function (h) {
+        return '<li><b>' + esc(day(h.at)) + '</b> · ' + esc(who(h)) + ' · ' + esc(VIA[h.via] || h.via) + (h.kind && FU[h.kind] ? ' · <span class="muted">' + esc(FU[h.kind][0]) + '</span>' : '') + (h.note ? '<br><span class="small">“' + esc(h.note) + '”</span>' : '') + '</li>';
+      }).join('') + '</ul>' : '<p class="small muted">No contacts noted in the last 90 days.</p>';
+    }).catch(function (e) { pn.textContent = e.message; });
+  }
+
+  /* ---------- Check in: anyone, at the door or afterwards (until 7 days after the event day) ---------- */
+  var ciEvent = '';
+  function drawCheckin() {
+    box.innerHTML = '<div class="card skeleton"></div>';
+    S.api('GET', '/api/srm/checkin/events').then(function (j) {
+      var evs = j.events || [];
+      if (!evs.some(function (e) { return e.id === ciEvent; })) ciEvent = evs.length ? (evs.filter(function (e) { return e.startsAt <= Date.now() + 12 * 3600000; })[0] || evs[evs.length - 1]).id : '';
+      var h = head('checkin') + '<p class="small muted page-intro">Check anyone in to an in-person or hybrid program, from the start of its day until 7 days after. Search by name or email; only part of each email is shown.</p>';
+      if (!evs.length) { box.innerHTML = h + '<div class="card"><p>No in-person programs from today or the last 7 days.</p></div>'; bindAll(); return; }
+      h += '<section class="card srm-ci"><label class="field" for="ciEv">Program</label><select class="input" id="ciEv">' + evs.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === ciEvent ? ' selected' : '') + '>' + evLine(e) + '</option>'; }).join('') + '</select>' +
+        '<label class="field" for="ciQ">Find the person</label><input type="search" class="input" id="ciQ" placeholder="Name or email (2 letters or more)" autocomplete="off">' +
+        '<div id="ciL" class="srm-ci-list"></div>' +
+        '<details class="srm-add"><summary>Not found? Add them by email</summary><div class="grid2"><div><label class="field" for="ciN">Name</label><input class="input" id="ciN" maxlength="80" autocomplete="off"></div>' +
+        '<div><label class="field" for="ciE">Email</label><input class="input" id="ciE" type="email" autocomplete="off"></div></div>' +
+        '<label class="field" for="ciP">Phone (optional)</label><input class="input" id="ciP" type="tel" autocomplete="off">' +
+        '<p><button class="btn btn-primary" type="button" id="ciAdd">Add and check in</button></p><p class="small muted">If they sign in later with this email, everything joins their account.</p></details></section>';
+      box.innerHTML = h; bindAll();
+      $('ciEv').onchange = function () { ciEvent = this.value; find(); };
+      var tm; $('ciQ').oninput = function () { clearTimeout(tm); tm = setTimeout(find, 250); };
+      $('ciAdd').onclick = function () {
+        var nm = $('ciN').value.trim(), em = $('ciE').value.trim();
+        if (!nm || !em) { toast('Add their name and email.'); return; }
+        S.api('POST', '/api/srm/checkin', { eventId: ciEvent, email: em, name: nm, phone: $('ciP').value.trim() || null }).then(function (r) {
+          toast(T.srm.first(r.name || nm) + ' is added and checked in.'); $('ciN').value = ''; $('ciE').value = ''; $('ciP').value = ''; $('ciQ').value = nm; find();
+        }).catch(function (e) { toast(e.message); });
+      };
+      $('ciQ').focus();
+    }).catch(fail);
+    function find() {
+      var q = $('ciQ').value.trim(), L = $('ciL');
+      if (q.length < 2) { L.innerHTML = ''; return; }
+      S.api('GET', '/api/srm/checkin/search?event=' + encodeURIComponent(ciEvent) + '&q=' + encodeURIComponent(q)).then(function (j) {
+        if ($('ciQ').value.trim() !== q) return;
+        L.innerHTML = (j.people || []).map(function (x) {
+          return '<div class="srm-ev" data-u="' + esc(x.userId) + '" data-n="' + esc(x.name || '') + '"><span><b>' + esc(x.name || '(no name)') + '</b> <span class="small muted">' + esc(x.email) + (x.rsvp ? ' · RSVP ' + esc(RS[x.rsvp] || x.rsvp) : '') + '</span></span>' +
+            (x.checkedInAt ? '<span class="srm-done">✓ Checked in</span>' : '<button class="btn btn-primary btn-sm" type="button">Check in</button>') + '</div>';
+        }).join('') || '<p class="small muted">Nobody found. Add them by email below.</p>';
+        L.querySelectorAll('.srm-ev button').forEach(function (b) { var w = b.parentNode; b.onclick = function () { doCheckin(b, ciEvent, w.dataset.u, w.dataset.n); }; });
+      }).catch(function (e) { L.textContent = e.message; });
+    }
   }
 
   /* ---------- How to reach out (our own guidance until the official SOS version) ---------- */
@@ -168,7 +261,7 @@
     }
     (me ? Promise.resolve(me) : S.api('GET', '/api/srm/me').then(function (j) { me = j; return j; })).then(function () {
       window.scrollTo(0, 0);
-      if (h === 'seekers') drawSeekers(); else if (h === 'guide') drawGuide(); else drawFollowups();
+      if (h === 'seekers') drawSeekers(); else if (h === 'checkin') drawCheckin(); else if (h === 'guide') drawGuide(); else drawFollowups();
     }).catch(function (x) {
       box.innerHTML = '<div class="sec-head page-head"><h1>My seekers</h1></div><div class="card"><p>' + (x.status === 403 ? 'This page is for the center’s Host Admins. If you’d like to help look after newcomers, please speak to an admin at the center.' : esc(x.message)) + '</p></div>';
     });

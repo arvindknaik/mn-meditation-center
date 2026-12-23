@@ -218,3 +218,8 @@ html.mc-desktop .nl-preview { position: sticky; top: 12px; max-height: calc(100v
 .sm-lvl summary { cursor: pointer; }
 .sm-lvl .sm-pillar { font-size: 1rem; margin: 14px 0 4px; }
 .sm-mlist { margin: 0 0 6px; padding-left: 18px; } .sm-mlist li { margin: 4px 0; } .sm-mlist .input { width: calc(100% - 90px); }
+
+/* v0.48: Possible duplicates */
+.dup-row { display: block; }
+.dup-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 4px; }
+.dup-row .actions-inline { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

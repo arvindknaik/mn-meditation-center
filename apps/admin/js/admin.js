@@ -50,7 +50,7 @@
     note_review: 'Reviewed a visitor note', suggestion_review: 'Reviewed a suggestion', library_create: 'Added to the library', library_edit: 'Changed the library', library_delete: 'Removed from the library',
     newsletter_draft: 'Made newsletter drafts', newsletter_edit: 'Changed a newsletter', newsletter_publish: 'Published a newsletter', newsletter_unpublish: 'Unpublished a newsletter',
     newsletter_rebuild: 'Started a newsletter over', newsletter_delete: 'Removed a newsletter draft', news_create: 'Added a news story', news_edit: 'Changed a news story', news_delete: 'Removed a news story',
-    people_export: 'Downloaded everyone (CSV)', people_add: 'Added people by email', people_merge: 'Merged two people',
+    people_export: 'Downloaded everyone (CSV)', people_add: 'Added people by email', people_merge: 'Merged two people', people_not_duplicate: 'Marked two people as not the same person', hosts_assign: 'Assigned people to a Host Admin', hosts_unassign: 'Removed people from a Host Admin', contact_email: 'Contacted someone by email', contact_text: 'Contacted someone by text', contact_whatsapp: 'Contacted someone on WhatsApp',
     seva_tasks_add: 'Seva: created a task', seva_tasks_edit: 'Seva: changed a task', seva_tasks_cancel: 'Seva: cancelled a task', seva_task_assign: 'Seva: assigned a task',
     seva_task_unassign: 'Seva: took someone off a task', seva_task_confirm: 'Seva: confirmed a task (hours)', seva_task_notdone: 'Seva: closed a task as not done',
     seva_join: 'Seva: joined a team', seva_decline: 'Seva: declined an invitation', seva_invite: 'Seva: invited someone', seva_invite_cancel: 'Seva: cancelled an invitation', seva_interest: 'Seva: offered to help',
@@ -576,6 +576,34 @@
       }).catch(function (x) { $('fErr').textContent = x.message; });
     };
   }
+  /* ---------- Possible duplicates (v0.48): same name or same phone; a Super Admin merges, anyone can say "not the same person" ---------- */
+  function dupSheet() {
+    var b = sheet('<h2 class="sheet-title">Possible duplicates</h2><p class="small muted">People with the same name or the same phone number. Merging moves everything into the account you keep; the other sign-in then opens it. ' +
+      (role === 'owner' ? '' : 'Only a Super Admin can merge two accounts that have both signed in.') + '</p><div id="dupL"><p class="muted">Looking…</p></div><div class="actions"><button class="btn btn-ghost" data-close type="button">Close</button></div>');
+    var one = function (x) { return '<b>' + esc(x.name || '(no name)') + '</b><br><small>' + esc(x.email || '') + '<br>' + (x.signedIn ? 'Signed in · last seen ' + esc(day(x.lastSeenAt)) : 'Never signed in') + ' · ' + x.visits + (x.visits === 1 ? ' check-in' : ' check-ins') + '</small>'; };
+    var draw = function () {
+      S.api('GET', '/api/admin/people/duplicates').then(function (j) {
+        var pairs = j.pairs || [];
+        $('dupL').innerHTML = pairs.length ? pairs.map(function (d, i) {
+          var can = function (from) { return !from.signedIn || role === 'owner'; };
+          return '<div class="ad-row dup-row" data-i="' + i + '"><div class="dup-pair"><div>' + one(d.a) + '</div><div>' + one(d.b) + '</div></div><small class="muted">' + esc(d.why) + '</small>' +
+            '<div class="actions-inline">' + (can(d.b) ? '<button class="btn btn-ghost btn-sm" data-keep="a">Keep the first, merge the second</button>' : '') +
+            (can(d.a) ? '<button class="btn btn-ghost btn-sm" data-keep="b">Keep the second, merge the first</button>' : '') +
+            '<button class="btn btn-ghost btn-sm" data-not>Not the same person</button></div></div>';
+        }).join('') : '<p class="muted">No possible duplicates. 🙏</p>';
+        b.querySelectorAll('.dup-row').forEach(function (row) {
+          var d = pairs[Number(row.dataset.i)];
+          row.querySelectorAll('[data-keep]').forEach(function (k) { k.onclick = function () {
+            var keep = d[k.dataset.keep], from = d[k.dataset.keep === 'a' ? 'b' : 'a'];
+            if (!window.confirm('Merge ' + from.name + ' (' + from.email + ') into ' + keep.name + ' (' + keep.email + ')? This can’t be undone.')) return;
+            S.api('POST', '/api/admin/people/merge', { from: from.userId, into: keep.userId, confirm: true }).then(function () { toast('Merged.'); draw(); }, function (x) { toast(x.message); });
+          }; });
+          row.querySelector('[data-not]').onclick = function () { S.api('POST', '/api/admin/people/duplicates', { a: d.a.userId, b: d.b.userId }).then(function () { row.remove(); }, function (x) { toast(x.message); }); };
+        });
+      }, function (x) { $('dupL').textContent = x.message; });
+    };
+    draw();
+  }
   /* ---------- Host Admins of a person (v0.48): who looks after them in the SRM portal ---------- */
   function hostsBox(uid, nm) {
     var draw = function () {
@@ -841,6 +869,7 @@
   function drawPeople() { personFrom = 'people';
     var cm = isAdmin() || role === 'comms';
     app.innerHTML = '<div class="sec-head page-head"><h1>People</h1><span class="adm-actions">' + (cm ? '<button class="btn btn-primary btn-sm" id="pAdd" type="button">+ Add people</button><button class="btn btn-soft btn-sm" id="pCsv" type="button">⬇ Download all (CSV)</button>' : '') +
+      (isAdmin() ? '<button class="btn btn-ghost btn-sm" id="pDupBtn" type="button">Possible duplicates</button>' : '') +
       (isAdmin() ? '<button class="btn btn-soft btn-sm" id="pHostsBtn" type="button">' + (pPick ? 'Done assigning' : 'Assign Host Admins') + '</button>' : '') + '</span></div>' +
       (pPick ? '<div class="card notice" id="pPickBar"><p class="small"><b>Assign Host Admins:</b> tick people (on any page), choose a Host Admin, then Assign. <span id="pSelN">' + Object.keys(pSel).length + ' chosen</span></p>' +
         '<div class="filters"><select class="input" id="pHost" style="max-width:280px"><option value="">Choose a Host Admin…</option>' + (pHostList || []).map(function (h) { return '<option value="' + esc(h.email) + '">' + esc(h.name) + '</option>'; }).join('') + '</select>' +
@@ -858,6 +887,7 @@
     $('pStage').onchange = function () { pStage = this.value; pPage = 1; search(); };
     $('pCult').onchange = function () { pCult = this.value; pPage = 1; search(); };
     if ($('pAdd')) $('pAdd').onclick = addPeople;
+    if ($('pDupBtn')) $('pDupBtn').onclick = dupSheet;
     if ($('pHostsBtn')) $('pHostsBtn').onclick = function () {
       if (pPick) { pPick = false; pSel = {}; drawPeople(); return; }
       S.api('GET', '/api/admin/hosts').then(function (j) { pHostList = j.hosts; pPick = true; drawPeople(); }, function (x) { toast(x.message); });
@@ -1035,11 +1065,13 @@
         (J.providerName ? '<p class="small muted" style="margin-top:-6px">Name from sign-in: ' + esc(J.providerName) + '</p>' : '') +
         (J.declined ? '<p class="small notice warn">Asked for <b>no messages</b> from the center. Don’t send announcements or reminders.</p>' : '') +
         '<div class="kv"><span>Email</span><a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' +
+        ((p.aliases || []).length ? '<span>Also signs in with</span><span>' + p.aliases.map(function (a) { return esc(a.email) + ' <small class="muted">(merged ' + esc(day(a.mergedAt)) + ')</small>'; }).join('<br>') + '</span>' : '') +   // v0.48
         '<span>ZIP code</span><span>' + esc(J.zip || '—') + '</span>' +
         '<span>Phone</span><span>' + (p.phone ? '<a href="tel:' + esc(p.phone) + '">' + esc(phone(p.phone)) + '</a>' + (p.smsOk ? ' · <a href="sms:+' + digits + '">Text</a> · <a href="https://wa.me/' + digits + '" target="_blank" rel="noopener">WhatsApp</a> <small class="muted">(allowed messages)</small>' : ' <small class="muted">(no messages)</small>') : '—') + '</span>' +
 
         '<span>Account</span><span>' + esc({ google: 'Google', microsoft: 'Microsoft', manual: 'Added by an admin: never signed in' }[p.provider] || p.provider) +
-          (p.provider === 'manual' ? ' <button class="btn btn-ghost btn-sm" id="pMerge" type="button">Signed in with another email? Merge…</button>' : '') + '</span>' +
+          (p.provider === 'manual' ? ' <button class="btn btn-ghost btn-sm" id="pMerge" type="button">Signed in with another email? Merge…</button>' :
+            role === 'owner' ? ' <button class="btn btn-ghost btn-sm" id="pMerge" type="button">Same person as another account? Merge…</button>' : '') + '</span>' +
         '<span>Primary culture</span><span><select class="input sv-sel" id="pCult" aria-label="Primary culture"><option value="">—</option>' + Object.keys(CULTURE).map(function (k) { return '<option value="' + k + '"' + (p.culture === k ? ' selected' : '') + '>' + CULTURE[k] + '</option>'; }).join('') + '</select></span>' +
         '<span>Privacy notice</span><span>' + (p.privacyAgreedAt ? 'Read and agreed ' + esc(day(p.privacyAgreedAt)) : p.privacyOlderAt ? 'Agreed to an earlier version (' + esc(day(p.privacyOlderAt)) + '); asked again at next sign-in' : 'Not yet (asked at sign-in)') + '</span>' +
         '<span>Joined</span><span>' + esc(day(p.createdAt)) + '</span><span>Last seen</span><span>' + esc(when(p.lastSeenAt)) + '</span>' +
@@ -1082,14 +1114,17 @@
       $('pCult').onchange = function () { patch({ culture: this.value || null }, 'Culture saved.'); };
       // Someone added by email signed in with a different email: move everything to the account they use
       if ($('pMerge')) $('pMerge').onclick = function () {
-        var b = sheet('<h2 class="sheet-title">Merge ' + esc(p.name) + ' into…</h2><p class="small muted">If ' + esc(first(p.name)) + ' signed in with another email, find that account. Their status, culture, seva teams, RSVPs and check-ins move there, and this entry (' + esc(p.email) + ') goes away.</p>' +
+        var signed = p.provider !== 'manual';   // v0.48: two signed-in accounts (Super Admin): this one becomes a way in to the main one
+        var b = sheet('<h2 class="sheet-title">Merge ' + esc(p.name) + ' into…</h2><p class="small muted">' + (signed
+          ? 'Find ' + esc(first(p.name)) + '’s main account (usually the one they use most). Everything moves there: RSVPs, check-ins, follow-ups, contacts, Host Admins, seva, status. From then on, signing in with ' + esc(p.email) + ' opens the main account. Copilot keeps their practice in the cloud drive of the account they use in Copilot, so ask them to keep using one account there.'
+          : 'If ' + esc(first(p.name)) + ' signed in with another email, find that account. Their status, culture, seva teams, RSVPs and check-ins move there, and this entry (' + esc(p.email) + ') goes away.') + '</p>' +
           '<input type="search" class="input" id="mgQ" placeholder="Search by name or email" autocomplete="off"><div id="mgL" style="margin-top:10px"></div><div class="actions"><button class="btn btn-ghost" data-close type="button">Cancel</button></div>');
         var go = function () { S.api('GET', '/api/admin/users?q=' + encodeURIComponent($('mgQ').value.trim())).then(function (j) {
           $('mgL').innerHTML = (j.users || []).filter(function (u) { return u.userId !== uid && u.provider !== 'manual'; }).slice(0, 12).map(function (u) {
             return '<button type="button" class="ad-row link-row pick" data-u="' + esc(u.userId) + '"><span class="ag-main"><b>' + esc(u.name || '(no name)') + '</b><small>' + esc(u.email || '') + ' · last seen ' + esc(day(u.lastSeenAt)) + '</small></span></button>'; }).join('') || '<p class="small muted">Nobody who has signed in matches.</p>';
           b.querySelectorAll('[data-u]').forEach(function (x) { x.onclick = function () {
             if (!window.confirm('Merge ' + p.name + ' (' + p.email + ') into ' + x.querySelector('b').textContent + '? This can’t be undone.')) return;
-            S.api('POST', '/api/admin/people/merge', { from: uid, into: x.dataset.u }).then(function () { closeSheet(); toast('Merged.'); location.hash = '#person/' + encodeURIComponent(x.dataset.u); }).catch(function (e) { toast(e.message); }); }; });
+            S.api('POST', '/api/admin/people/merge', { from: uid, into: x.dataset.u, confirm: true }).then(function () { closeSheet(); toast('Merged.'); location.hash = '#person/' + encodeURIComponent(x.dataset.u); }).catch(function (e) { toast(e.message); }); }; });
         }); };
         var t; $('mgQ').oninput = function () { clearTimeout(t); t = setTimeout(go, 250); }; $('mgQ').value = first(p.name); go(); $('mgQ').focus();
       };

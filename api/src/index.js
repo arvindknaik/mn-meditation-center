@@ -410,8 +410,8 @@ async function mergeUser(db, from, into) {
   const a = await db.prepare('SELECT * FROM users WHERE id = ?1').bind(from).first(), b = await db.prepare('SELECT * FROM users WHERE id = ?1').bind(into).first();
   if (!a || !b) return;
   const keyed = ['rsvps', 'checkins', 'likes', 'event_views', 'milestones', 'followups', 'challenge_shares', 'favorites', 'event_notes', 'presence',
-    'seva_members', 'seva_interest', 'seva_limits', 'seva_task_people'];   // tables where a person has at most one row per thing: theirs wins if both have one
-  const plain = ['messages', 'feedback', 'person_notes', 'seva_invites'];
+    'seva_members', 'seva_interest', 'seva_limits', 'seva_task_people', 'user_hosts', 'user_days'];   // v0.48: + Host Admins, days active   // tables where a person has at most one row per thing: theirs wins if both have one
+  const plain = ['messages', 'feedback', 'person_notes', 'seva_invites', 'contacts'];
   const up = (CATEGORY_RANK[a.category] || 0) > (CATEGORY_RANK[b.category] || 0) && !(a.category === 'initiate' && b.initiate_revoked_at);
   await db.batch([
     ...keyed.map((x) => db.prepare(`UPDATE OR IGNORE ${x} SET user_id = ?2 WHERE user_id = ?1`).bind(from, into)),
@@ -421,6 +421,7 @@ async function mergeUser(db, from, into) {
     db.prepare('UPDATE buddies SET inviter_id = ?2 WHERE inviter_id = ?1').bind(from, into),
     db.prepare('UPDATE buddies SET invitee_id = ?2 WHERE invitee_id = ?1').bind(from, into),
     db.prepare('UPDATE users SET mentor_id = ?2 WHERE mentor_id = ?1').bind(from, into),
+    db.prepare('UPDATE user_aliases SET user_id = ?2 WHERE user_id = ?1').bind(from, into),
     db.prepare(`UPDATE users SET phone = COALESCE(phone, ?2), zip = COALESCE(zip, ?3), culture = COALESCE(culture, ?4), mentor_id = COALESCE(mentor_id, ?5),
       journey_level = COALESCE(journey_level, ?6), sevadar = MAX(sevadar, ?7), declined_at = COALESCE(declined_at, ?8), created_at = MIN(created_at, ?9),
       initiate_confirmed_at = COALESCE(initiate_confirmed_at, ?10) WHERE id = ?1`)
@@ -608,6 +609,31 @@ async function hostChoices(env, db) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 const VIA = ['email', 'text', 'whatsapp'];
+// Host Admins check people in from the start of the event day until 7 days after the event day (as in admin since v0.38)
+function srmCheckinOpen(ev, t) { return t >= hostWindowFor(ev)[0] && t <= centerDayStart(ev.ends_at) + 8 * DAY_MS; }
+function maskEmail(e) { const [a, d] = String(e || '').split('@'); return d ? a.slice(0, 2) + '•••@' + d : ''; }
+// Possible duplicates (v0.48): same name, or the same phone number (last 10 digits)
+async function possibleDuplicates(db) {
+  const rows = (await db.prepare(`SELECT id, name, email, provider, phone, last_seen_at, created_at, (SELECT COUNT(*) FROM checkins c WHERE c.user_id = users.id) AS visits FROM users`).all()).results;
+  const gone = new Set((await db.prepare('SELECT a, b FROM dup_dismissed').all()).results.map((x) => x.a + '|' + x.b));
+  const by = {}, pairs = [], seen = new Set();
+  rows.forEach((x) => {
+    const n = String(x.name || '').trim().toLowerCase().replace(/\s+/g, ' '), p = String(x.phone || '').replace(/\D/g, '').slice(-10);
+    if (n.length >= 4 && n.includes(' ')) (by['n:' + n] = by['n:' + n] || []).push(x);
+    if (p.length === 10) (by['p:' + p] = by['p:' + p] || []).push(x);
+  });
+  Object.keys(by).forEach((k) => {
+    const g = by[k]; if (g.length < 2 || g.length > 5) return;
+    for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
+      const [a, b] = [g[i], g[j]].sort((x, y) => (x.id < y.id ? -1 : 1)), id = a.id + '|' + b.id;
+      if (gone.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      const one = (x) => ({ userId: x.id, name: x.name, email: x.email, signedIn: x.provider !== 'manual', lastSeenAt: x.last_seen_at, createdAt: x.created_at, visits: x.visits });
+      pairs.push({ why: k.startsWith('n:') ? 'Same name' : 'Same phone number', a: one(a), b: one(b) });
+    }
+  });
+  return pairs.slice(0, 100);
+}
 
 // The follow-ups list (admin → Follow-ups, and the SRM portal for the seekers assigned to a Host Admin)
 async function buildFollowups(db, t, canSend, onlyUids) {
@@ -864,7 +890,10 @@ async function handle(request, env) {
     else if (b.provider === 'dev' && env.DEV_LOGIN === 'true') u = { id: 'dev:' + String(b.email).toLowerCase(), provider: 'dev', email: String(b.email).toLowerCase(), name: str(b.name, 80) || String(b.email).split('@')[0] };
     else throw bad('Unknown provider');
     const t = now();
-    await db.prepare(`INSERT INTO users (id, provider, email, name, provider_name, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?5)
+    // v0.48: an account a Super Admin merged into another one signs in to that main account
+    const alias = await db.prepare('SELECT user_id FROM user_aliases WHERE alias_id = ?1').bind(u.id).first();
+    if (alias && await loadUser(db, alias.user_id)) { u.id = alias.user_id; await db.prepare('UPDATE users SET last_seen_at = ?2 WHERE id = ?1').bind(u.id, t).run(); }
+    else await db.prepare(`INSERT INTO users (id, provider, email, name, provider_name, created_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?4, ?5, ?5)
       ON CONFLICT(id) DO UPDATE SET email = ?3, name = CASE WHEN name_edited = 1 THEN name ELSE ?4 END, provider_name = ?4, last_seen_at = ?5`).bind(u.id, u.provider, u.email, u.name, t).run();
     // An admin may have added this person by email before they ever signed in: move everything over
     // (RSVPs, check-ins, status, culture, seva teams and tasks), so they arrive with it all in place
@@ -872,8 +901,9 @@ async function handle(request, env) {
     if (u.id !== manual && await db.prepare('SELECT 1 FROM users WHERE id = ?1').bind(manual).first()) await mergeUser(db, manual, u.id);
     const role = await roleOf(env, u.email), team = await isTeam(env, u.email, role);
     const exp = t + (team ? TEAM_IDLE_MS : SESSION_DAYS * 86400000);
-    const token = await signSession(env, team ? { uid: u.id, email: u.email, name: u.name, exp, iat: t, team: 1 } : { uid: u.id, email: u.email, name: u.name, exp });
     const row = await db.prepare('SELECT * FROM users WHERE id = ?1').bind(u.id).first();
+    if (alias) u.name = row.name;
+    const token = await signSession(env, team ? { uid: u.id, email: u.email, name: u.name, exp, iat: t, team: 1 } : { uid: u.id, email: u.email, name: u.name, exp });
     if (role) await logAdmin(env, { uid: u.id, email: u.email }, 'sign_in', role);
     return J({ token, exp, renew: team || undefined, maxAt: team ? t + TEAM_MAX_MS : undefined, user: await meOf({ uid: u.id, email: u.email, name: u.name }, row, env), contact: contactOf(row) });
   }
@@ -1036,8 +1066,8 @@ async function handle(request, env) {
     if (!u) throw new HttpError(404, 'Person not found');
     if (u.declined_at) throw bad('They asked for no messages');
     if (b.via !== 'email' && !u.sms_ok) throw bad('They haven’t said OK to texts or WhatsApp');
-    const t = now(), kind = str(b.kind || '', 30) || null;
-    await db.prepare('INSERT INTO contacts (user_id, by_email, via, kind, at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(b.userId, s.email.toLowerCase(), b.via, kind, t).run();
+    const t = now(), kind = str(b.kind || '', 30) || null, note = str(b.note || '', 140) || null;   // v0.48: what it was about (optional)
+    await db.prepare('INSERT INTO contacts (user_id, by_email, via, kind, at, note) VALUES (?1, ?2, ?3, ?4, ?5, ?6)').bind(b.userId, s.email.toLowerCase(), b.via, kind, t, note).run();
     await logAdmin(env, s, 'contact_' + b.via, b.userId, kind || '');
     return J({ ok: true, at: t });
   }
@@ -1045,9 +1075,56 @@ async function handle(request, env) {
     const s = await requireRole(request, env, FOLLOWUP_ROLES, 'The SRM portal is for the center’s Host Admins');
     const uid = url.searchParams.get('userId') || '';
     if (!(await srmCanSee(db, s, uid))) throw new HttpError(403, 'This person isn’t assigned to you');
-    const list = (await db.prepare(`SELECT c.via, c.kind, c.at, c.by_email AS byEmail, u.name AS byName FROM contacts c LEFT JOIN users u ON lower(u.email) = c.by_email
-      WHERE c.user_id = ?1 ORDER BY c.at DESC LIMIT 50`).bind(uid).all()).results;
-    return J({ contacts: list });
+    // v0.48: the last 90 days, by anyone on the team (Host Admins change; the new one sees what came before)
+    const list = (await db.prepare(`SELECT c.via, c.kind, c.at, c.note, c.by_email AS byEmail, u.name AS byName FROM contacts c LEFT JOIN users u ON lower(u.email) = c.by_email
+      WHERE c.user_id = ?1 AND c.at >= ?2 ORDER BY c.at DESC LIMIT 200`).bind(uid, now() - 90 * DAY_MS).all()).results;
+    return J({ contacts: list.map((x) => ({ ...x, byName: x.byName || x.byEmail })) });
+  }
+  /* ---- v0.48: check-in from the SRM portal (Host Admins: in-person and hybrid events, until 7 days after the event day) ---- */
+  if (path === '/api/srm/checkin/events' && request.method === 'GET') {
+    const s = await requireRole(request, env, FOLLOWUP_ROLES, 'The SRM portal is for the center’s Host Admins');
+    const t = now(), uid = url.searchParams.get('userId');
+    if (uid && !(await srmCanSee(db, s, uid))) throw new HttpError(403, 'This person isn’t assigned to you');
+    const evs = (await db.prepare(`SELECT id, title, kind, format, starts_at, ends_at FROM events WHERE status != 'cancelled' AND format != 'online'
+      AND starts_at <= ?1 AND ends_at >= ?2 ORDER BY starts_at DESC`).bind(t + 2 * DAY_MS, t - 9 * DAY_MS).all()).results
+      .filter((e) => srmCheckinOpen(e, t));
+    const mine = uid ? new Set((await db.prepare('SELECT event_id FROM checkins WHERE user_id = ?1').bind(uid).all()).results.map((x) => x.event_id)) : null;
+    return J({ events: evs.map((e) => ({ id: e.id, title: e.title, kind: e.kind === 'intro' ? 'talk' : e.kind, format: e.format, startsAt: e.starts_at, endsAt: e.ends_at, checkedIn: mine ? mine.has(e.id) : undefined })) });
+  }
+  if (path === '/api/srm/checkin/search' && request.method === 'GET') {
+    await requireRole(request, env, FOLLOWUP_ROLES, 'The SRM portal is for the center’s Host Admins');
+    const q = (url.searchParams.get('q') || '').trim().toLowerCase(), ev = url.searchParams.get('event') || '';
+    if (q.length < 2) return J({ people: [] });
+    const rows = (await db.prepare(`SELECT u.id, u.name, u.email, r.status AS rsvp, c.checked_in_at AS checkedInAt FROM users u
+      LEFT JOIN rsvps r ON r.event_id = ?2 AND r.user_id = u.id LEFT JOIN checkins c ON c.event_id = ?2 AND c.user_id = u.id
+      WHERE u.blocked_at IS NULL AND (lower(u.name) LIKE ?1 OR lower(u.email) LIKE ?1) ORDER BY (r.status IS NULL), u.name COLLATE NOCASE LIMIT 20`).bind('%' + q + '%', ev).all()).results;
+    // Only part of the email: enough to tell two people with the same name apart
+    return J({ people: rows.map((x) => ({ userId: x.id, name: x.name, email: maskEmail(x.email), rsvp: x.rsvp || null, checkedInAt: x.checkedInAt || null })) });
+  }
+  if (path === '/api/srm/checkin' && (request.method === 'POST' || request.method === 'DELETE')) {
+    const s = await requireRole(request, env, FOLLOWUP_ROLES, 'The SRM portal is for the center’s Host Admins');
+    const b = await body(request), t = now();
+    const ev = await db.prepare('SELECT * FROM events WHERE id = ?1').bind(String(b.eventId || '')).first();
+    if (!ev) throw new HttpError(404, 'Event not found');
+    if (ev.format === 'online') throw bad('People check themselves in to online events.');
+    if (ev.status === 'cancelled') throw bad('This event was cancelled.');
+    if (!srmCheckinOpen(ev, t) && !ADMIN_ROLES.includes(s.role)) throw bad('Host Admins can check people in from the start of the event day until 7 days after it. Please ask an admin.');
+    let uid = String(b.userId || '');
+    if (request.method === 'DELETE') {
+      const c = await db.prepare('SELECT by_user FROM checkins WHERE event_id = ?1 AND user_id = ?2').bind(ev.id, uid).first();
+      if (!c) return J({ ok: true });
+      if (c.by_user !== s.uid && !ADMIN_ROLES.includes(s.role)) throw new HttpError(403, 'Only the person who checked them in (or an admin) can undo it.');
+      await db.prepare('DELETE FROM checkins WHERE event_id = ?1 AND user_id = ?2').bind(ev.id, uid).run();
+      await logAdmin(env, s, 'checkin_undo', ev.id, uid);
+      return J({ ok: true });
+    }
+    if (!uid && b.email) uid = await personByEmail(db, b.email, str(b.name || '', 80) || null, str(b.phone || '', 30) || null);
+    const u = await loadUser(db, uid);
+    if (!u) throw new HttpError(404, 'Person not found');
+    if (u.blocked_at) throw bad('This person can’t be checked in. Please ask an admin.');
+    await checkInUser(db, ev, uid, 'host', t, b.guests, s.uid);
+    await logAdmin(env, s, 'checkin', ev.id, uid);
+    return J({ ok: true, userId: uid, name: u.name });
   }
   /* ---- v0.48: assigning Host Admins (Super Admins and Admins) ---- */
   if (path === '/api/admin/hosts' && request.method === 'GET') {
@@ -1816,14 +1893,32 @@ async function handle(request, env) {
     return J({ results: out, added: out.filter((x) => x.added).length, found: out.filter((x) => !x.error && !x.added).length, errors: out.filter((x) => x.error).length });
   }
   // Merge two people: someone an admin added by email signed in with a different email. Everything moves to the person who signed in.
+  // v0.48: Possible duplicates (Super Admins and Admins review; only a Super Admin merges two signed-in accounts)
+  if (path === '/api/admin/people/duplicates' && request.method === 'GET') {
+    await requireAdmin(request, env);
+    return J({ pairs: await possibleDuplicates(db) });
+  }
+  if (path === '/api/admin/people/duplicates' && request.method === 'POST') {
+    const s = await requireAdmin(request, env);
+    const b = await body(request), [a, c] = [String(b.a || ''), String(b.b || '')].sort();
+    if (!a || !c || a === c) throw bad('Choose two different people');
+    await db.prepare('INSERT OR REPLACE INTO dup_dismissed (a, b, at, by_email) VALUES (?1, ?2, ?3, ?4)').bind(a, c, now(), s.email).run();
+    await logAdmin(env, s, 'people_not_duplicate', a, c);
+    return J({ ok: true });
+  }
   if (path === '/api/admin/people/merge' && request.method === 'POST') {
     const s = await requireComms(request, env);
     const b = await body(request), from = str(b.from, 200), into = str(b.into, 200);
     if (!from || !into || from === into) throw bad('Choose two different people');
     const a = await loadUser(db, from), c = await loadUser(db, into);
     if (!a || !c) throw new HttpError(404, 'Person not found');
-    if (a.provider !== 'manual') throw bad(`${a.name} has signed in, so their account can’t be merged away. Merge the one who has never signed in into the other.`);
+    // v0.48: two accounts that have both signed in: the Super Admin only, after confirming; the merged one becomes a way in to the main one
+    if (a.provider !== 'manual') {
+      if (s.role !== 'owner') throw new HttpError(403, `${a.name} has signed in with this account, so only a Super Admin can merge it.`);
+      if (b.confirm !== true) throw bad('Please confirm the merge');
+    }
     await mergeUser(db, from, into);
+    if (a.provider !== 'manual') await db.prepare('INSERT OR REPLACE INTO user_aliases (alias_id, user_id, email, merged_at, merged_by) VALUES (?1, ?2, ?3, ?4, ?5)').bind(from, into, a.email, now(), s.email).run();
     await logAdmin(env, s, 'people_merge', into, `${a.name} <${a.email}> → ${c.name} <${c.email}>`);
     return J({ ok: true, userId: into });
   }
@@ -2052,7 +2147,8 @@ async function handle(request, env) {
         (SELECT COUNT(*) FROM feedback WHERE user_id = ?1) AS feedback,
         (SELECT COUNT(*) FROM buddies WHERE status = 'accepted' AND (inviter_id = ?1 OR invitee_id = ?1)) AS buddies`).bind(uid).first();
     await logAdmin(env, s, 'person_view', uid, u.name);
-    return J({ person: { userId: u.id, name: u.name, email: u.email, phone: u.phone || null, smsOk: !!u.sms_ok, provider: u.provider, culture: u.culture || null,
+    const aliases = (await db.prepare('SELECT email, merged_at AS mergedAt FROM user_aliases WHERE user_id = ?1 ORDER BY merged_at').bind(uid).all()).results;
+    return J({ person: { userId: u.id, name: u.name, email: u.email, aliases, phone: u.phone || null, smsOk: !!u.sms_ok, provider: u.provider, culture: u.culture || null,
       privacyAgreedAt: (u.privacy_version || 0) >= PRIVACY_VERSION ? u.privacy_ack_at : null, privacyOlderAt: (u.privacy_version || 0) < PRIVACY_VERSION ? u.privacy_ack_at || null : null,
       category: u.category, createdAt: u.created_at, lastSeenAt: u.last_seen_at, blockedAt: u.blocked_at, blockReason: u.block_reason,
       points: u.points, pointsLevel: u.points_level, pointsAt: u.points_at, role: await roleOf(env, u.email), ...extra }, history });

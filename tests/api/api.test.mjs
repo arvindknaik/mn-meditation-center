@@ -422,7 +422,7 @@ test('[people] v0.27: add people by email before they sign in; status, culture a
   // Raul signs in with a different email: merge the one added by an admin into the one who signed in
   const r2 = await c.login('raul.personal@example.com', 'Raul P');
   const rid = 'dev:raul.personal@example.com';
-  assert.equal((await c.call('POST', '/api/admin/people/merge', comms, { from: rid, into: 'manual:raul.new@example.com' })).status, 400, 'can’t merge away someone who signed in');
+  assert.equal((await c.call('POST', '/api/admin/people/merge', comms, { from: rid, into: 'manual:raul.new@example.com' })).status, 403, 'only a Super Admin can merge away someone who signed in (v0.48)');
   assert.equal((await c.call('POST', '/api/admin/people/merge', comms, { from: 'manual:raul.new@example.com', into: rid })).ok, true);
   const rm = await c.call('GET', '/api/me', r2);
   assert.equal(rm.user.category, 'friend', 'Satsangi carried over'); assert.equal((await c.call('GET', '/api/admin/users/' + encodeURIComponent(rid), comms)).person.culture, 'spanish', 'culture carried over (admins see it)');
@@ -1128,4 +1128,88 @@ test('[srm] v0.48: the SRM portal — Host Admins see only their seekers, with e
   await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [priya, sara], host: 'host@example.com', remove: true });
   await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [priya], host: 'owner@example.com', remove: true });
   assert.deepEqual((await c.call('GET', '/api/srm/seekers', host)).seekers, []);
+});
+
+test('[srm] v0.48: check-in from the portal (in person, until 7 days after), contact history with notes (90 days)', async () => {
+  const t = Date.now(), H = 3600000;
+  const mk = async (b) => (await c.call('POST', '/api/admin/events', owner, { kind: 'satsang', access: 'public', timezone: 'America/Chicago', ...b })).event;
+  const today = await mk({ title: 'Portal check-in (test)', format: 'in_person', startsAt: t - H, endsAt: t + H });
+  const online = await mk({ title: 'Online (test)', format: 'online', onlineUrl: 'https://zoom.example.com/j/2', startsAt: t - H, endsAt: t + H });
+  const old = await mk({ title: 'Ten days ago (test)', format: 'in_person', startsAt: t - 10 * 86400000, endsAt: t - 10 * 86400000 + H });
+  try {
+    const evs = (await c.call('GET', '/api/srm/checkin/events', host)).events.map((e) => e.id);
+    assert.ok(evs.includes(today.id)); assert.ok(!evs.includes(online.id), 'not online events'); assert.ok(!evs.includes(old.id), 'not after 7 days');
+    assert.equal((await c.call('GET', '/api/srm/checkin/events', seeker)).status, 403);
+    // search anyone; only part of the email
+    const found = (await c.call('GET', `/api/srm/checkin/search?event=${today.id}&q=omar`, host)).people;
+    assert.equal(found.length, 1); assert.match(found[0].email, /^om•••@example\.com$/); assert.equal(found[0].checkedInAt, null);
+    const omar = found[0].userId;
+    assert.ok((await c.call('POST', '/api/srm/checkin', host, { eventId: today.id, userId: omar })).ok);
+    assert.ok((await c.call('GET', `/api/srm/checkin/search?event=${today.id}&q=omar`, host)).people[0].checkedInAt);
+    assert.match((await c.call('POST', '/api/srm/checkin', host, { eventId: online.id, userId: omar })).error, /themselves/);
+    assert.match((await c.call('POST', '/api/srm/checkin', host, { eventId: old.id, userId: omar })).error, /7 days/);
+    assert.ok((await c.call('POST', '/api/srm/checkin', owner, { eventId: old.id, userId: omar })).ok, 'admins any time');
+    // a walk-in added by email
+    const w = await c.call('POST', '/api/srm/checkin', host, { eventId: today.id, email: 'walkin.v048@example.com', name: 'Walk In' });
+    assert.ok(w.ok && w.userId);
+    // undo: the one who checked them in, or an admin
+    const host2 = await c.login('host2.v048@example.com', 'Second Host');
+    await c.call('POST', '/api/admin/staff', owner, { email: 'host2.v048@example.com', role: 'host' });
+    const h2 = await c.login('host2.v048@example.com', 'Second Host'); void host2;
+    assert.equal((await c.call('DELETE', '/api/srm/checkin', h2, { eventId: today.id, userId: omar })).status, 403);
+    assert.ok((await c.call('DELETE', '/api/srm/checkin', host, { eventId: today.id, userId: omar })).ok);
+    // a seeker card: which events they still need
+    await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [omar], host: 'host@example.com' });
+    assert.equal((await c.call('GET', `/api/srm/checkin/events?userId=${encodeURIComponent(omar)}`, host)).events.find((e) => e.id === today.id).checkedIn, false);
+    assert.equal((await c.call('GET', `/api/srm/checkin/events?userId=${encodeURIComponent(omar)}`, h2)).status, 403, 'not their seeker');
+    // history: by anyone, with notes, 90 days; a new Host Admin sees it
+    assert.ok((await c.call('POST', '/api/srm/contacts', host, { userId: omar, via: 'email', note: 'Invited to Sunday satsang; he’ll try' })).ok);
+    await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [omar], host: 'host2.v048@example.com' });
+    const hist = (await c.call('GET', `/api/srm/contacts?userId=${encodeURIComponent(omar)}`, h2)).contacts;
+    assert.ok(hist.some((x) => x.note === 'Invited to Sunday satsang; he’ll try' && x.byEmail === 'host@example.com'));
+    assert.equal((await c.call('POST', '/api/srm/contacts', host, { userId: omar, via: 'email', note: 'x'.repeat(300) })).ok, true);
+    assert.equal((await c.call('GET', `/api/srm/contacts?userId=${encodeURIComponent(omar)}`, host)).contacts[0].note.length, 140);
+    await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [omar], host: 'host@example.com', remove: true });
+    await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [omar], host: 'host2.v048@example.com', remove: true });
+    await c.call('DELETE', '/api/admin/staff?email=host2.v048%40example.com', owner);
+  } finally {
+    for (const e of [today, online, old]) await c.call('DELETE', `/api/admin/events/${e.id}`, owner);
+  }
+});
+
+test('[people] v0.48: possible duplicates; a Super Admin merges two signed-in accounts and the old sign-in opens the main account', async () => {
+  const a = await c.login('dana.one@example.com', 'Dana Double'), b = await c.login('dana.two@example.com', 'Dana Double');
+  const ida = (await c.call('GET', '/api/me', a)).user.id, idb = (await c.call('GET', '/api/me', b)).user.id;
+  assert.ok(ida && idb && ida !== idb);
+  await c.call('PUT', '/api/me/contact', b, { phone: '612-555-0199', smsOk: true });
+  const pair = (await c.call('GET', '/api/admin/people/duplicates', owner)).pairs.find((p) => [p.a.userId, p.b.userId].sort().join() === [ida, idb].sort().join());
+  assert.ok(pair, 'the pair is suggested'); assert.equal(pair.why, 'Same name');
+  assert.equal((await c.call('GET', '/api/admin/people/duplicates', host)).status, 403);
+  // an Admin (not Super Admin) can't merge two signed-in accounts
+  await c.call('POST', '/api/admin/staff', owner, { email: 'admin.v048@example.com', role: 'admin' });
+  const adm = await c.login('admin.v048@example.com', 'Admin Test');
+  assert.equal((await c.call('POST', '/api/admin/people/merge', adm, { from: idb, into: ida, confirm: true })).status, 403);
+  assert.match((await c.call('POST', '/api/admin/people/merge', owner, { from: idb, into: ida })).error, /confirm/);
+  // data that moves: a contact, a Host Admin, a day active
+  await c.call('POST', '/api/visit', b);
+  await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [idb], host: 'host@example.com' });
+  await c.call('POST', '/api/srm/contacts', host, { userId: idb, via: 'text', note: 'before the merge' });
+  assert.ok((await c.call('POST', '/api/admin/people/merge', owner, { from: idb, into: ida, confirm: true })).ok);
+  const p = (await c.call('GET', `/api/admin/users/${encodeURIComponent(ida)}`, owner)).person;
+  assert.deepEqual(p.aliases.map((x) => x.email), ['dana.two@example.com']);
+  assert.match(p.phone, /5550199/, 'phone carried over');
+  const S = (await c.call('GET', '/api/srm/seekers', host)).seekers.find((x) => x.userId === ida);
+  assert.ok(S, 'Host Admin moved'); assert.equal(S.days.site.d7, 1, 'days active moved');
+  assert.ok((await c.call('GET', `/api/srm/contacts?userId=${encodeURIComponent(ida)}`, host)).contacts.some((x) => x.note === 'before the merge'));
+  // signing in again with the merged account opens the main one
+  const again = await c.login('dana.two@example.com', 'Dana Double');
+  assert.equal((await c.call('GET', '/api/me', again)).user.id, ida);
+  assert.equal((await c.call('GET', `/api/admin/users/${encodeURIComponent(idb)}`, owner)).status, 404, 'the merged account is gone');
+  // "not the same person" hides a pair
+  const c1 = await c.login('sam.same@example.com', 'Sam Same'), c2 = await c.login('sam.same2@example.com', 'Sam Same');
+  const [s1, s2] = [(await c.call('GET', '/api/me', c1)).user.id, (await c.call('GET', '/api/me', c2)).user.id];
+  assert.ok((await c.call('POST', '/api/admin/people/duplicates', owner, { a: s1, b: s2 })).ok);
+  assert.ok(!(await c.call('GET', '/api/admin/people/duplicates', owner)).pairs.some((x) => [x.a.userId, x.b.userId].includes(s1)));
+  await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [ida], host: 'host@example.com', remove: true });
+  await c.call('DELETE', '/api/admin/staff?email=admin.v048%40example.com', owner);
 });

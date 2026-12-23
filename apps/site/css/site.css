@@ -721,3 +721,18 @@ html.mc-desktop .cal-dg-cards .evc { margin: 0; }
 .srm-find { margin: 0 0 14px; }
 .srm-guide li { margin: 0 0 8px; }
 @media (max-width: 560px) { .srm-facts { grid-template-columns: 1fr; } .srm-facts dt { margin-top: 6px; } }
+/* v0.48: check-in, history and notes in the SRM portal */
+.srm-more { margin-top: 4px; }
+.srm-panel { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--bg-soft, #f6f2ea); }
+.srm-ev { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.srm-ev:first-child { border-top: 0; }
+.srm-done { color: #2f7d32; font-weight: 600; white-space: nowrap; }
+.srm-hist { margin: 0; padding-left: 18px; font-size: .92rem; }
+.srm-hist li { margin: 0 0 6px; }
+.srm-note { margin: 4px 0 6px; }
+.srm-ci .field { margin-top: 10px; }
+.srm-ci-list { margin-top: 8px; }
+.srm-add { margin-top: 14px; }
+.srm-add summary { cursor: pointer; font-weight: 600; }
+.srm-page .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 560px) { .srm-page .grid2 { grid-template-columns: 1fr; } .srm-ev { flex-wrap: wrap; } }
