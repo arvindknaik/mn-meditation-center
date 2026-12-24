@@ -1651,3 +1651,89 @@ test('[srm] v0.48: the Check in tab (search anyone, check in, undo, add a walk-i
     await api('DELETE', `/api/admin/events/${ev.id}`, owner);
   }
 });
+
+test('[release] v0.49: What’s new per tool — Copilot card once after an update and its own sheet; sosmn.org lists only the site; SRM tab; the admin master log', async () => {
+  {
+    const { p, ctx, errors } = await page(PHONE);
+    try {
+      await signInCopilot(p, 'wn' + (++seq) + '@example.com');
+      await p.waitForTimeout(1200);
+      assert.equal(await p.locator('#wnCard .wn-card').count(), 0, 'no card on a first visit');
+      // someone who used an earlier version
+      await p.evaluate(() => localStorage.setItem('meditation-copilot:whatsnew-seen', JSON.stringify('0.40.0')));
+      await p.reload({ waitUntil: 'networkidle' });
+      await p.waitForSelector('#wnCard .wn-card', { timeout: 10000 });
+      assert.match(await p.textContent('#wnCard'), /New in Copilot\s*v0\.48/);
+      assert.ok(await p.locator('#wnCard li').count() <= 3, 'three lines at most');
+      await shot(p, 'v049-copilot-card');
+      await p.click('#wnAll'); await p.waitForSelector('#wnDlg[open] .wn-rel', { timeout: 10000 });
+      const rels = await p.$$eval('#wnDlg .wn-rel h3', (l) => l.map((h) => h.textContent));
+      assert.ok(rels.length >= 5 && /v0\.48/.test(rels[0]) && rels.some((x) => /v0\.16 – v0\.24/.test(x)), rels.join(' | '));
+      assert.doesNotMatch(await p.textContent('#wnDlg'), /Host Admin|admin:|Seva Portal/, 'only Copilot');
+      await shot(p, 'v049-copilot-sheet');
+      await p.click('#wnClose');
+      await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(1200);
+      assert.equal(await p.locator('#wnCard .wn-card').count(), 0, 'shown once');
+      // Account → What's new
+      await p.goto(SITE + '/copilot/#account'); await p.waitForSelector('#cpWhatsNew', { state: 'attached', timeout: 10000 });
+      await p.evaluate(() => document.getElementById('cpWhatsNew').click());
+      await p.waitForSelector('#wnDlg[open] .wn-rel', { timeout: 10000 });
+      assert.deepEqual(errors, []);
+    } catch (e) { await shot(p, 'FAILED-v049-copilot').catch(() => {}); throw e; } finally { await ctx.close(); }
+  }
+  {
+    const { p, ctx } = await page(DESKTOP);
+    try {
+      await p.goto(SITE + '/whats-new/', { waitUntil: 'networkidle' });
+      const t = await p.textContent('main');
+      assert.match(t, /What’s new on sosmn\.org/); assert.match(t, /v0\.27 – v0\.30/); assert.match(t, /Seva Portal/);
+      assert.doesNotMatch(t, /My seekers at sosmn\.org\/srm|21-Day Foundation|Host Admins/, 'no Copilot or SRM lines');
+      await shot(p, 'v049-site-whats-new');
+      await p.goto(ADMIN + '/whats-new.html', { waitUntil: 'networkidle' });
+      assert.match(await p.textContent('body'), /Public What’s new before v0\.49/);
+      const srm = await (await fetch(SITE + '/whats-new/srm.json')).json();
+      assert.deepEqual(srm.releases.map((r) => r.label), ['v0.48', 'v0.47']);
+    } finally { await ctx.close(); }
+  }
+  {
+    const { p, ctx, errors } = await page(PHONE);
+    try {
+      await p.goto(SITE + '/srm/#new', { waitUntil: 'networkidle' });
+      await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'host@example.com'); await p.click('#tBtn');
+      if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
+      await p.waitForFunction(() => /What’s new for Host Admins/.test(document.getElementById('srmNew')?.textContent || '') && /v0\.48/.test(document.getElementById('srmNew').textContent), null, { timeout: 15000 });
+      await shot(p, 'v049-srm-whats-new');
+      assert.deepEqual(errors, []);
+    } finally { await ctx.close(); }
+  }
+});
+
+test('[admin] v0.49: Settings → Message templates: edit, preview, reset; Follow-ups use the short text for Text and WhatsApp', async () => {
+  const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
+  const owner = (await api('POST', '/api/session', null, { provider: 'dev', email: 'owner@example.com', name: 'Arvind Owner' })).token;
+  const { p, ctx, errors } = await page(DESKTOP);
+  try {
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn');
+    await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
+    await p.goto(ADMIN + '/#settings'); await p.waitForSelector('a[href="#templates"]', { timeout: 15000 });
+    await p.click('a[href="#templates"]'); await p.waitForSelector('.tpl[data-k="first_rsvp"]', { timeout: 15000 });
+    assert.equal(await p.locator('.tpl').count(), 10, 'ten templates');
+    const c = p.locator('.tpl[data-k="first_rsvp"]');
+    assert.match(await c.locator('[data-f="body"]').inputValue(), /about 5 minutes early[\s\S]*https:\/\/sosmn\.org\/about\//);
+    await c.locator('[data-f="subject"]').fill('See you on {program date}, {first name}');
+    await c.locator('[data-prev]').click();
+    assert.match(await c.locator('.tpl-prev').textContent(), /Subject: See you on \w+day, \w+ \d+, Priya/);
+    await shot(p, 'v049-admin-templates');
+    await c.locator('[data-save]').click();
+    await p.waitForFunction(() => /edited/.test(document.querySelector('.tpl[data-k="first_rsvp"] .sec-head')?.textContent || ''), null, { timeout: 10000 });
+    assert.equal((await api('GET', '/api/srm/templates', owner)).templates.first_rsvp.subject, 'See you on {program date}, {first name}');
+    await p.locator('.tpl[data-k="first_rsvp"] [data-reset]').click();
+    await p.waitForFunction(() => /starting text/.test(document.querySelector('.tpl[data-k="first_rsvp"] .sec-head')?.textContent || ''), null, { timeout: 10000 });
+    // Follow-ups: Text and WhatsApp carry the short version
+    await p.goto(ADMIN + '/#followups'); await p.waitForSelector('.fu-row', { timeout: 15000 });
+    const sms = await p.$$eval('.fu-row [data-act="sms"]', (l) => l.map((a) => decodeURIComponent(a.getAttribute('href'))));
+    for (const h of sms) assert.ok(h.length < 700 && /SOS Minneapolis Meditation Center$/.test(h), h);
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v049-templates').catch(() => {}); throw e; } finally { await ctx.close(); }
+});

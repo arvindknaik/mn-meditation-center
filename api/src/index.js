@@ -609,6 +609,26 @@ async function hostChoices(env, db) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 const VIA = ['email', 'text', 'whatsapp'];
+const TEMPLATE_KINDS = ['first_rsvp', 'getting_started', 'first_visit', 'no_show', 'welcome_back', 'orientation', 'keep_it_up', 'away1', 'away2', 'away3'];
+/* v0.49 (B-035): the Host Admin as a seeker's mentor. Mentor and Host Admins stay separate; only for seekers they're linked:
+ * - assigning a Host Admin to a seeker (not Satsangi or Initiate) who has no mentor makes that Host Admin their mentor (mentor_auto = 1);
+ * - a mentor set by hand (mentor_auto = 0) always wins; Satsangis and Initiates get a mentor separately;
+ * - removing the Host Admin who is the automatic mentor moves the mentor to the next Host Admin (or none). */
+async function syncAutoMentors(db, ids, hostEmail, removed) {
+  const hu = await db.prepare('SELECT id FROM users WHERE lower(email) = ?1 ORDER BY (provider = \'manual\'), created_at LIMIT 1').bind(hostEmail).first();
+  for (const uid of ids) {
+    const u = await db.prepare('SELECT mentor_id, mentor_auto, category, journey_level FROM users WHERE id = ?1').bind(uid).first();
+    if (!u) continue;
+    if (!removed) {
+      const seeker = !['friend', 'initiate'].includes(u.category);   // category friend = Satsangi (stage comes from category)
+      if (!u.mentor_id && seeker && hu && hu.id !== uid) await db.prepare('UPDATE users SET mentor_id = ?2, mentor_auto = 1 WHERE id = ?1').bind(uid, hu.id).run();
+    } else if (u.mentor_auto === 1 && hu && u.mentor_id === hu.id) {
+      const next = await db.prepare(`SELECT u2.id FROM user_hosts h JOIN users u2 ON lower(u2.email) = h.host_email WHERE h.user_id = ?1 AND u2.id != ?1
+        ORDER BY h.assigned_at, h.host_email LIMIT 1`).bind(uid).first();
+      await db.prepare('UPDATE users SET mentor_id = ?2, mentor_auto = ?3 WHERE id = ?1').bind(uid, next ? next.id : null, next ? 1 : null).run();
+    }
+  }
+}
 // Host Admins check people in from the start of the event day until 7 days after the event day (as in admin since v0.38)
 function srmCheckinOpen(ev, t) { return t >= hostWindowFor(ev)[0] && t <= centerDayStart(ev.ends_at) + 8 * DAY_MS; }
 function maskEmail(e) { const [a, d] = String(e || '').split('@'); return d ? a.slice(0, 2) + '•••@' + d : ''; }
@@ -643,27 +663,46 @@ async function buildFollowups(db, t, canSend, onlyUids) {
     const add = (kind, ref, uid, extra) => { const r = by[uid]; if (!r || handled.has(uid + '|' + kind + '|' + ref)) return;
       items.push({ kind, ref: String(ref), userId: uid, name: r.name, email: canSend ? r.email : null, phone: canSend ? r.phone || null : null, smsOk: canSend && !!r.smsOk, level: r.level, status: r.status, visits: r.visits, lastVisitAt: r.lastVisitAt, mentorName: r.mentorName || null,
         workshops: r.workshops, challenges: r.challenges, satsangs90: r.satsangs90, ...extra }); };
-    // 1. First visit in the last 14 days → thank them
-    (await db.prepare(`SELECT c.user_id, c.event_id, c.checked_in_at, e.title, e.kind FROM checkins c JOIN events e ON e.id = c.event_id
-        WHERE c.checked_in_at >= ?1 AND c.checked_in_at = (SELECT MIN(c2.checked_in_at) FROM checkins c2 WHERE c2.user_id = c.user_id)`).bind(t - 14 * DAY_MS).all()).results
-      .forEach((x) => add('first_visit', x.event_id, x.user_id, { eventId: x.event_id, eventTitle: x.title, at: x.checked_in_at }));
-    // 2. Said Going but didn't come (events that ended in the last 14 days)
+    // v0.49 (B-036): the follow-ups, agreed with Arvind on Dec 24, 2026 (project doc SOSMN-FOLLOWUP-TEMPLATES.md)
+    const W = 7 * DAY_MS;
+    const goingSoon = new Set((await db.prepare(`SELECT DISTINCT r.user_id FROM rsvps r JOIN events e ON e.id = r.event_id
+        WHERE r.status = 'going' AND e.ends_at >= ?1 AND e.status != 'cancelled'`).bind(t).all()).results.map((x) => x.user_id));
+    const recent5w = Object.fromEntries((await db.prepare('SELECT user_id, COUNT(*) AS n FROM checkins WHERE checked_in_at >= ?1 GROUP BY user_id').bind(t - 5 * W).all()).results.map((x) => [x.user_id, x.n]));
+    const contacted4w = new Set((await db.prepare('SELECT DISTINCT user_id FROM contacts WHERE at >= ?1').bind(t - 4 * W).all()).results.map((x) => x.user_id));
+    // A. Coming for the first time: someone who has never checked in says Going to an upcoming program
     (await db.prepare(`SELECT r.user_id, e.id AS event_id, e.title, e.starts_at FROM rsvps r JOIN events e ON e.id = r.event_id
+        WHERE r.status = 'going' AND e.status != 'cancelled' AND e.starts_at > ?1 AND e.starts_at <= ?2
+        AND NOT EXISTS (SELECT 1 FROM checkins c WHERE c.user_id = r.user_id) ORDER BY e.starts_at`).bind(t, t + 30 * DAY_MS).all()).results
+      .forEach((x) => add('first_rsvp', x.event_id, x.user_id, { eventId: x.event_id, eventTitle: x.title, at: x.starts_at, eventStart: x.starts_at }));
+    // 2. Welcome: first check-in in the last 14 days
+    (await db.prepare(`SELECT c.user_id, c.event_id, c.checked_in_at, e.title, e.starts_at FROM checkins c JOIN events e ON e.id = c.event_id
+        WHERE c.checked_in_at >= ?1 AND c.checked_in_at = (SELECT MIN(c2.checked_in_at) FROM checkins c2 WHERE c2.user_id = c.user_id)`).bind(t - 14 * DAY_MS).all()).results
+      .forEach((x) => add('first_visit', x.event_id, x.user_id, { eventId: x.event_id, eventTitle: x.title, at: x.checked_in_at, eventStart: x.starts_at }));
+    // 1 and 3. Said Going but didn't come (programs that ended in the last 14 days): never been → "trouble getting started?"; been before → "missed you"
+    (await db.prepare(`SELECT r.user_id, e.id AS event_id, e.title, e.starts_at,
+        (SELECT COUNT(*) FROM checkins c3 WHERE c3.user_id = r.user_id AND c3.checked_in_at < e.starts_at) AS before FROM rsvps r JOIN events e ON e.id = r.event_id
         LEFT JOIN checkins c ON c.event_id = r.event_id AND c.user_id = r.user_id
         WHERE r.status = 'going' AND c.user_id IS NULL AND e.status != 'cancelled' AND e.ends_at < ?1 AND e.ends_at >= ?2`).bind(t, t - 14 * DAY_MS).all()).results
-      .forEach((x) => add('no_show', x.event_id, x.user_id, { eventId: x.event_id, eventTitle: x.title, at: x.starts_at }));
+      .forEach((x) => add(x.before ? 'no_show' : 'getting_started', x.event_id, x.user_id, { eventId: x.event_id, eventTitle: x.title, at: x.starts_at, eventStart: x.starts_at }));
+    // 7. Welcome back: checked in (in the last 14 days) after 5 or more weeks away
+    (await db.prepare(`SELECT c.user_id, c.event_id, c.checked_in_at, e.title, e.starts_at FROM checkins c JOIN events e ON e.id = c.event_id
+        WHERE c.checked_in_at >= ?1 AND (SELECT MAX(c2.checked_in_at) FROM checkins c2 WHERE c2.user_id = c.user_id AND c2.checked_in_at < c.checked_in_at) <= c.checked_in_at - ?2`).bind(t - 14 * DAY_MS, 5 * W).all()).results
+      .forEach((x) => add('welcome_back', x.event_id, x.user_id, { eventId: x.event_id, eventTitle: x.title, at: x.checked_in_at, eventStart: x.starts_at }));
     rows.forEach((r) => {
-      // 3. Drifted: came 2+ times, nothing for 60 days to 12 months (Passive and Declined people are left alone)
-      if (r.status === 'drifted' && r.visits >= 2) add('drifting', r.lastVisitAt, r.userId, { at: r.lastVisitAt });
-      // 4. Finished the Seeker orientation (5 workshops, 2 challenges) → congratulate, talk about satsang
+      // 4–6. Reminders for people who came 2+ times: 3–5, 5–10, 10+ weeks away (up to 12 months). Once per absence (ref = their last visit);
+      //      only the step they're at now; none when they've said Going to an upcoming program.
+      const away = r.lastVisitAt ? t - r.lastVisitAt : 0;
+      if (r.visits >= 2 && away >= 3 * W && away <= 365 * DAY_MS && !goingSoon.has(r.userId)) add(away < 5 * W ? 'away1' : away < 10 * W ? 'away2' : 'away3', r.lastVisitAt, r.userId, { at: r.lastVisitAt });
+      // 8. Keep it up: 3+ check-ins in the last 5 weeks and nobody on the team contacted them in 4 weeks (ref = the 4-week period)
+      if ((recent5w[r.userId] || 0) >= 3 && !contacted4w.has(r.userId)) add('keep_it_up', Math.floor(t / (4 * W)), r.userId, { at: r.lastVisitAt });
+      // 9. Finished the Seeker orientation (5 workshops, 2 challenges) → congratulate, talk about satsang
       if (r.level === 'seeker' && r.orientationDone && r.status === 'active') add('orientation', '', r.userId, { at: r.lastVisitAt });
-      // 5. Comes to satsang regularly but isn't flagged Satsangi yet → an admin decides
+      // Admin tasks: comes to satsang regularly but isn't flagged Satsangi yet; coming regularly but has no mentor yet
       if (r.level === 'seeker' && r.satsangs90 >= SATSANGI_HINT) add('satsangi', '', r.userId, { at: r.lastVisitAt });
-      // 6. Coming regularly but has no mentor yet
       if (r.visits >= 2 && !r.mentorId && r.level !== 'initiate' && r.status === 'active') add('mentor', '', r.userId, { at: r.lastVisitAt });
     });
     for (let i = items.length - 1; i >= 0; i--) { const r = by[items[i].userId]; if (r.declinedAt || (r.passiveAt && items[i].kind !== 'first_visit')) items.splice(i, 1); }
-    const order = { first_visit: 0, no_show: 1, orientation: 2, satsangi: 3, mentor: 4, drifting: 5 };
+    const order = Object.fromEntries(['first_rsvp', 'getting_started', 'first_visit', 'no_show', 'welcome_back', 'orientation', 'keep_it_up', 'away1', 'away2', 'away3', 'satsangi', 'mentor'].map((k, i) => [k, i]));
     items.sort((a, b) => order[a.kind] - order[b.kind] || (b.at || 0) - (a.at || 0));
     const counts = {}; items.forEach((x) => { counts[x.kind] = (counts[x.kind] || 0) + 1; });
     return { items, counts, at: t };
@@ -1041,7 +1080,7 @@ async function handle(request, env) {
     const rows = (await journeyRows(db, t)).filter((r) => !r.blockedAt && (all ? r.level !== 'potential' || r.visits > 0 : only.has(r.userId)));
     const E = await engagement(db, rows, t);
     const seekers = rows.map((r) => ({ userId: r.userId, name: r.name, email: r.email, phone: r.phone || null, smsOk: !!r.smsOk && !r.declinedAt, declined: !!r.declinedAt,
-      stage: r.level, status: r.status, visits: r.visits, lastVisitAt: r.lastVisitAt, lastSeenAt: r.lastSeenAt || null, ...E[r.userId] }))
+      stage: r.level, status: r.status, visits: r.visits, lastVisitAt: r.lastVisitAt, lastSeenAt: r.lastSeenAt || null, mentorName: r.mentorName || null, ...E[r.userId] }))
       .sort((a, b) => (b.lastVisitAt || 0) - (a.lastVisitAt || 0) || String(a.name).localeCompare(String(b.name)));
     return J({ seekers, all, at: t });
   }
@@ -1049,11 +1088,11 @@ async function handle(request, env) {
     const s = await requireRole(request, env, FOLLOWUP_ROLES, 'The SRM portal is for the center’s Host Admins');
     const all = url.searchParams.get('all') === '1' && ADMIN_ROLES.includes(s.role), t = now();
     const f = await buildFollowups(db, t, true, all ? null : await hostSeekers(db, s.email));
-    f.items = f.items.filter((x) => x.kind !== 'mentor');   // pairing a mentor is an admin's job
+    f.items = f.items.filter((x) => x.kind !== 'mentor' && x.kind !== 'satsangi');   // pairing a mentor and flagging Satsangis are admins' jobs
     const last = Object.fromEntries((await db.prepare(`SELECT c.user_id, c.by_email, c.via, c.at, u.name FROM contacts c LEFT JOIN users u ON lower(u.email) = c.by_email
       WHERE c.at = (SELECT MAX(c2.at) FROM contacts c2 WHERE c2.user_id = c.user_id)`).all()).results.map((x) => [x.user_id, { at: x.at, via: x.via, byEmail: x.by_email, byName: x.name || x.by_email }]));
     f.items.forEach((x) => { x.lastContact = last[x.userId] || null; });
-    delete f.counts.mentor;
+    delete f.counts.mentor; delete f.counts.satsangi;
     return J(f);
   }
   // The contact log: a Host Admin notes that they reached out (after sending from their own email or phone)
@@ -1122,9 +1161,28 @@ async function handle(request, env) {
     const u = await loadUser(db, uid);
     if (!u) throw new HttpError(404, 'Person not found');
     if (u.blocked_at) throw bad('This person can’t be checked in. Please ask an admin.');
-    await checkInUser(db, ev, uid, 'host', t, b.guests, s.uid);
+    // v0.49: a check-in recorded after the program ended counts at the program's start (so "first visit", "welcome back" and the reminders see when they really came)
+    await checkInUser(db, ev, uid, 'host', ev.ends_at < t ? ev.starts_at : t, b.guests, s.uid);
     await logAdmin(env, s, 'checkin', ev.id, uid);
     return J({ ok: true, userId: uid, name: u.name });
+  }
+  /* ---- v0.49 (B-036): follow-up message templates. Edited ones replace the starting texts in js/types.js ---- */
+  if (path === '/api/srm/templates' && request.method === 'GET') {
+    await requireRole(request, env, FOLLOWUP_ROLES, 'The SRM portal is for the center’s Host Admins');
+    const rows = (await db.prepare('SELECT kind, subject, body, short, updated_at AS updatedAt, updated_by AS updatedBy FROM msg_templates').all()).results;
+    return J({ templates: Object.fromEntries(rows.map((x) => [x.kind, x])) });
+  }
+  if ((m = /^\/api\/admin\/templates\/([a-z_0-9]+)$/.exec(path)) && (request.method === 'PUT' || request.method === 'DELETE')) {
+    const s = await requireAdmin(request, env), kind = m[1];
+    if (!TEMPLATE_KINDS.includes(kind)) throw new HttpError(404, 'No such follow-up');
+    if (request.method === 'DELETE') { await db.prepare('DELETE FROM msg_templates WHERE kind = ?1').bind(kind).run(); await logAdmin(env, s, 'template_reset', kind, ''); return J({ ok: true }); }
+    const b = await body(request);
+    const subject = str(b.subject || '', 150), mail = String(b.body || '').trim().slice(0, 4000), short = String(b.short || '').trim().slice(0, 600);
+    if (!subject || !mail || !short) throw bad('Fill in the subject, the email and the short text');
+    await db.prepare(`INSERT INTO msg_templates (kind, subject, body, short, updated_at, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+      ON CONFLICT(kind) DO UPDATE SET subject = ?2, body = ?3, short = ?4, updated_at = ?5, updated_by = ?6`).bind(kind, subject, mail, short, now(), s.email).run();
+    await logAdmin(env, s, 'template_edit', kind, '');
+    return J({ ok: true });
   }
   /* ---- v0.48: assigning Host Admins (Super Admins and Admins) ---- */
   if (path === '/api/admin/hosts' && request.method === 'GET') {
@@ -1141,6 +1199,7 @@ async function handle(request, env) {
     await db.batch(ids.map((uid) => b.remove
       ? db.prepare('DELETE FROM user_hosts WHERE user_id = ?1 AND host_email = ?2').bind(uid, host)
       : db.prepare('INSERT OR IGNORE INTO user_hosts (user_id, host_email, assigned_by, assigned_at) VALUES (?1, ?2, ?3, ?4)').bind(uid, host, s.email, t)));
+    await syncAutoMentors(db, ids, host, !!b.remove);
     await logAdmin(env, s, b.remove ? 'hosts_unassign' : 'hosts_assign', host, ids.length + (ids.length === 1 ? ' person' : ' people'));
     return J({ ok: true, count: ids.length });
   }
@@ -2242,7 +2301,7 @@ async function handle(request, env) {
     }
     if (b.mentorId !== undefined) {
       if (b.mentorId !== null) { if (b.mentorId === uid) throw bad('A person can’t be their own mentor'); if (!(await loadUser(db, b.mentorId))) throw bad('Mentor not found'); }
-      stmts.push(db.prepare('UPDATE users SET mentor_id = ?2 WHERE id = ?1').bind(uid, b.mentorId)); what.push('mentor');
+      stmts.push(db.prepare('UPDATE users SET mentor_id = ?2, mentor_auto = 0 WHERE id = ?1').bind(uid, b.mentorId)); what.push('mentor');   // v0.49: set by hand: always wins
     }
     if (b.milestone !== undefined) {
       if (!MILESTONES.includes(b.milestone)) throw bad('Milestone must be one of: ' + MILESTONES.join(', '));
@@ -2285,7 +2344,7 @@ async function handle(request, env) {
   if ((path === '/api/admin/followups' || path === '/api/srm/followups') && (request.method === 'POST' || request.method === 'DELETE')) {   // v0.48: also from the SRM portal
     const s = await requireRole(request, env, FOLLOWUP_ROLES, 'Admins and hosts only');
     const b = request.method === 'POST' ? await body(request) : { userId: url.searchParams.get('userId'), kind: url.searchParams.get('kind'), ref: url.searchParams.get('ref') };
-    const kinds = ['first_visit', 'no_show', 'drifting', 'orientation', 'satsangi', 'mentor', 'level_up'];
+    const kinds = [...TEMPLATE_KINDS, 'drifting', 'satsangi', 'mentor', 'level_up'];   // v0.49: the new follow-ups (drifting and level_up kept for old records)
     if (!kinds.includes(b.kind) || !b.userId) throw bad('Unknown follow-up');
     const ref = str(b.ref == null ? '' : String(b.ref), 100) || '';
     if (!(await srmCanSee(db, s, b.userId))) throw new HttpError(403, 'This person isn’t assigned to you');

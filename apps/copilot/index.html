@@ -86,6 +86,7 @@
       <h1 class="greet" id="greet">Welcome</h1>
 
       <div class="card backup-banner" id="backupBanner" hidden></div>
+      <div id="wnCard"></div>
       <div id="gettingStarted"></div>
 
       <blockquote class="quote flat" id="thought" style="margin-bottom:16px"></blockquote>
@@ -403,7 +404,7 @@
     <p class="disclaimer"><b>Prototype only.</b> This is not an official or approved Science of Spirituality app.</p>
     <p>Need help? <a href="https://wa.me/16122164444" target="_blank" rel="noopener">WhatsApp</a> · <a href="mailto:MinneapolisCenter@sos.org">MinneapolisCenter@sos.org</a></p>
     <p>Your sittings and reflections stay on your device and in your own cloud drive. Event sign-ups stay with the Minneapolis Center. We never sell or share your data. <a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a></p>
-    <p class="cp-version" id="cpVersion">Meditation Copilot <span data-version></span> · <a data-site="/whats-new/" href="https://sosmn.org/whats-new/">What’s new</a></p>
+    <p class="cp-version" id="cpVersion">Meditation Copilot <span data-version></span> · <a href="#" id="cpWhatsNew">What’s new</a></p>
   </footer>
 </div>
 
@@ -435,6 +436,15 @@
 </nav>
 
 <!-- Session sheet (save / add / edit) -->
+<!-- v0.49: What's new in Copilot -->
+<dialog class="sheet" id="wnDlg" aria-labelledby="wnTitle">
+  <div class="sheet-body">
+    <h2 class="sheet-title" id="wnTitle">What’s new in Copilot</h2>
+    <div id="wnBody" class="wn-body"></div>
+    <div class="actions"><button type="button" class="btn btn-primary" id="wnClose">Close</button></div>
+  </div>
+</dialog>
+
 <dialog class="sheet" id="sessionDlg" aria-labelledby="sdTitle">
   <form method="dialog" class="sheet-body" id="sessionForm">
     <h2 class="sheet-title" id="sdTitle" tabindex="-1" autofocus style="outline:none">Save your sitting</h2>
@@ -742,6 +752,7 @@
 <script src="js/account.js?v=29"></script>
 <script src="js/profile.js?v=29"></script>
 <script src="js/start.js?v=29"></script>
+<script src="js/whatsnew.js?v=29"></script>
 <script src="js/app.js?v=29"></script>
 <script src="js/layout.js?v=29" defer></script>
 </body>

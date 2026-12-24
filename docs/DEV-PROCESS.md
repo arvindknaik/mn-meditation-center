@@ -130,8 +130,12 @@ release prod    (Arvind approves) show draft release notes to edit/approve, back
 ## 7. Release notes
 
 - Drafted from the milestone's closed issues, grouped **New / Improved / Fixed**, one line each; Arvind edits and approves.
-- **Highlights** (up to 3 short lines) → the only lines people see in **"What's new"** in Copilot and on sosmn.org (decided 2026-11-26: keep public notes very brief).
-- All New / Improved / Fixed items, including `admin:` lines → "What's new" on the admin site and the GitHub Release.
+- **Master log:** all New / Improved / Fixed items, including `admin:` lines → "What's new" on the admin site and the GitHub Release.
+- **Public What's new, one list per tool** (decided 2026-12-23, v0.49; replaces Highlights): each `releases/vX.md` has `## Copilot`, `## sosmn.org` and `## SRM` sections in plain words, only the new and improved features that tool's people notice (no fixes, nothing behind the scenes), 3–4 lines. A release with nothing for a tool is left out of its list. `release prod` shows the three lists before you confirm.
+  - Copilot: Account → What's new (a sheet), and a "New in Copilot" card on Today once after an update (not on a first visit). Copilot matters most.
+  - sosmn.org: sosmn.org/whats-new. SRM: the What's new tab in sosmn.org/srm.
+  - Releases before v0.49: `releases/public-history.json`, written once from the master log (some releases combined).
+- **Backlog:** `docs/BACKLOG.md` (project doc `SOSMN-BACKLOG.md`): ideas and requests with an ID and status; built items move to Done with their release.
 - Full notes with issue links → GitHub Release.
 
 ---

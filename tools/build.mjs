@@ -206,13 +206,38 @@ function build404() {
 </div>`, '/404');
 }
 // What's new: user-facing items on sosmn.org; everything (incl. admin-only) on the admin site
+/* ---------- v0.49: public What's new, one list per tool (backlog B-001) ----------
+ * The admin What's new is the master log (everything). The public lists say only what each tool's people care about:
+ * new and improved features, in plain words. A release with nothing for a tool is left out of that tool's list.
+ * From v0.49: the ## Copilot, ## sosmn.org and ## SRM sections of releases/vX.md (releases.json → public).
+ * Before v0.49: releases/public-history.json (written once from the full log; some releases combined). */
+const PRODUCTS = { copilot: 'Meditation Copilot', site: 'sosmn.org', srm: 'SRM (My seekers)' };
+const pubHist = fs.existsSync(path.join(ROOT, 'releases/public-history.json')) ? readJSON('releases/public-history.json').history || [] : [];
+const vnum = (v) => String(v).replace(/^v/, '').split('.').map(Number).reduce((a, n, i) => a + n * [1e6, 1e3, 1][i], 0);
+function publicList(product) {
+  const fromRel = (releases.releases || []).filter((r) => r.public && (r.public[product] || []).length)
+    .map((r) => ({ label: 'v' + r.version.replace(/\.0$/, ''), version: r.version, date: r.date, lines: r.public[product] }));
+  const have = new Set(fromRel.map((x) => x.version));
+  const old = pubHist.filter((h) => (h[product] || []).length && !have.has(h.version)).map((h) => ({ label: h.label, version: h.version, date: h.date, lines: h[product] }));
+  return fromRel.concat(old).sort((a, b) => vnum(b.version) - vnum(a.version));
+}
+const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+function publicHtml(product) {
+  return publicList(product).map((r) => `<section class="rel"><h2>${E(r.label)} <small>${E(fmtDay(r.date))}</small></h2><ul>${r.lines.map((x) => `<li>${E(x)}</li>`).join('')}</ul></section>`).join('') || '<p>Nothing yet.</p>';
+}
+function publicBlock(r) {   // admin: the public lines of one release, to check them against the full notes
+  const p = r.public || {};
+  const parts = Object.keys(PRODUCTS).filter((k) => (p[k] || []).length).map((k) => `<p class="small"><b>${E(PRODUCTS[k])}</b></p><ul class="small">${p[k].map((x) => `<li>${E(x)}</li>`).join('')}</ul>`).join('');
+  return parts ? `<details class="pub"><summary>Public What’s new</summary>${parts}</details>` : '';
+}
 function whatsNew(audience) {
   const list = (releases.releases || []).map((r) => ({ ...r, items: (r.items || []).filter((i) => audience === 'admin' || i.audience !== 'admin') })).filter((r) => r.items.length);
   const GROUP = { new: 'New', improved: 'Improved', fixed: 'Fixed' };
   return list.map((r) => `<section class="rel"><h2>v${E(r.version.replace(/\.0$/, ''))} <small>${E(new Date(r.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }))}</small></h2>` +
     (r.summary ? `<p>${E(r.summary)}</p>` : '') +
     // People see only the brief highlights (when the release has them); the admin site shows the detailed notes
-    (audience !== 'admin' && r.highlights && r.highlights.length ? `<ul>${r.highlights.map((x) => `<li>${E(x)}</li>`).join('')}</ul>` : Object.keys(GROUP).map((g) => { const xs = r.items.filter((i) => i.type === g); return xs.length ? `<h3>${GROUP[g]}</h3><ul>${xs.map((i) => `<li>${E(i.text)}${audience === 'admin' && i.audience === 'admin' ? ' <span class="tag">Admin</span>' : ''}</li>`).join('')}</ul>` : ''; }).join('')) + '</section>').join('') ||
+    (audience !== 'admin' && r.highlights && r.highlights.length ? `<ul>${r.highlights.map((x) => `<li>${E(x)}</li>`).join('')}</ul>` : Object.keys(GROUP).map((g) => { const xs = r.items.filter((i) => i.type === g); return xs.length ? `<h3>${GROUP[g]}</h3><ul>${xs.map((i) => `<li>${E(i.text)}${audience === 'admin' && i.audience === 'admin' ? ' <span class="tag">Admin</span>' : ''}</li>`).join('')}</ul>` : ''; }).join('')) +
+    (audience === 'admin' ? publicBlock(r) : '') + '</section>').join('') ||
     '<p>No release notes yet.</p>';
 }
 
@@ -225,8 +250,11 @@ write(OUT, 'news/story/index.html', buildStory());
 write(OUT, 'about/index.html', buildAbout());
 write(OUT, 'guidelines/index.html', buildGuidelines());
 write(OUT, '404.html', build404());
-write(OUT, 'whats-new/index.html', page(`What’s new · ${center.name}`, 'How sosmn.org and Meditation Copilot have changed over time.',
-  `<div class="wrap narrow"><article class="post"><header><h1>What’s new</h1><p class="note">Changes to sosmn.org and Meditation Copilot, newest first. You are using ${E(versionLabel)}.</p></header><div class="prose whats-new">${whatsNew('user')}</div></article></div>`, '/whats-new/'));
+write(OUT, 'whats-new/index.html', page(`What’s new · ${center.name}`, 'New on sosmn.org, newest first.',
+  `<div class="wrap narrow"><article class="post"><header><h1>What’s new on sosmn.org</h1><p class="note">New and improved on sosmn.org, newest first. You are using ${E(versionLabel)}. What’s new in Meditation Copilot is in Copilot (Account, at the bottom).</p></header><div class="prose whats-new">${publicHtml('site')}</div></article></div>`, '/whats-new/'));
+// v0.49: Copilot (an in-app sheet, and a card once after an update) and the SRM portal read their own lists
+write(OUT, 'whats-new/copilot.json', JSON.stringify({ releases: publicList('copilot') }));
+write(OUT, 'whats-new/srm.json', JSON.stringify({ releases: publicList('srm') }));
 for (const f of ['news.css', 'news.js']) fs.copyFileSync(path.join(ROOT, 'content/news', f), path.join(OUT, 'news', f));
 copyDir(path.join(ROOT, 'content/news/media'), path.join(OUT, 'news/media'));
 write(OUT, 'news/articles.json', JSON.stringify({ articles: arts.map((x) => ({ url: `/news/${x.slug}/`, title: x.title, date: x.when, image: x.thumb, summary: x.excerpt, category: x.cat })) }, null, 1));
@@ -297,7 +325,8 @@ copyDir(path.join(SITE_SRC, 'fonts'), path.join(OUT_ADMIN, 'fonts'));   // v0.40
 for (const f of ['index.html']) { const p = path.join(OUT_ADMIN, f); fs.writeFileSync(p, render(fs.readFileSync(p, 'utf8'))); }
 write(OUT_ADMIN, 'js/admin.js', applyEnv(fs.readFileSync(path.join(OUT_ADMIN, 'js/admin.js'), 'utf8')));
 write(OUT_ADMIN, 'whats-new.html', `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>What’s new · Admin</title><link rel="stylesheet" href="/css/site.css?v=${cacheKey}"><link rel="stylesheet" href="/css/admin.css?v=${cacheKey}"></head>
-<body><main class="adm-main" style="max-width:760px;margin:0 auto;padding:24px"><p><a href="/">‹ Admin</a></p><h1>What’s new</h1><p class="small muted">All changes, including admin-only ones. You are using ${E(versionLabel)}.</p><div class="card whats-new">${whatsNew('admin')}</div></main></body></html>`);
+<body><main class="adm-main" style="max-width:760px;margin:0 auto;padding:24px"><p><a href="/">‹ Admin</a></p><h1>What’s new</h1><p class="small muted">The master log: all changes, including admin-only ones. Each release’s plain-words lines for Copilot, sosmn.org and SRM are under “Public What’s new”. You are using ${E(versionLabel)}.</p><div class="card whats-new">${whatsNew('admin')}</div>
+<h2 style="margin-top:28px">Public What’s new before v0.49</h2><p class="small muted">Written once from the log above; some releases combined (releases/public-history.json).</p>${Object.keys(PRODUCTS).map((k) => `<div class="card whats-new"><h3>${E(PRODUCTS[k])}</h3>${pubHist.filter((h) => (h[k] || []).length).map((h) => `<p class="small"><b>${E(h.label)}</b> · ${E(fmtDay(h.date))}</p><ul class="small">${h[k].map((x) => `<li>${E(x)}</li>`).join('')}</ul>`).join('')}</div>`).join('')}</main></body></html>`);
 // The admin page itself is always re-checked, so a new release shows without a manual refresh (its scripts carry ?v=… and can be cached)
 write(OUT_ADMIN, '_headers', '/*\n  X-Robots-Tag: noindex, nofollow\n  X-Frame-Options: DENY\n  Referrer-Policy: same-origin\n/\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n/whats-new.html\n  Cache-Control: no-cache\n');
 write(OUT_ADMIN, 'robots.txt', 'User-agent: *\nDisallow: /\n');

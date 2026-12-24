@@ -156,15 +156,21 @@ function draftNotes(v) {
   const short = v.version.replace(/\.0$/, '');
   return `# Release notes for v${short}
 # Edit this file, save it, then come back and press Enter.
-# Highlights: up to 3 short lines. Only these appear in the apps' "What's new".
-# New / Improved / Fixed: the detailed notes, for the admin site and GitHub. Start a line with "admin:" for admin-only changes.
+# New / Improved / Fixed: the full notes (the master log on the admin site and GitHub). Start a line with "admin:" for admin-only changes.
+# Copilot / sosmn.org / SRM: what each tool's people see in its What's new, in plain words. Only new and improved features
+#   they'll notice (no fixes, nothing behind the scenes), 3–4 lines at most. Leave a section empty when there's nothing for that tool.
+#   Copilot also shows its lines once, on a card, the first time someone opens it after the update.
 # Lines starting with # are ignored.
 # Changes since ${since || 'the beginning'}:
 ${subjects.map((s) => '#   ' + s).join('\n')}
 
 summary: 
 
-## Highlights
+## Copilot
+
+## sosmn.org
+
+## SRM
 
 ## New
 
@@ -174,14 +180,18 @@ summary:
 `;
 }
 function parseNotes(txt, v) {
-  const rel = { version: v.version, date: today(), summary: '', highlights: [], items: [] }; let type = null;
+  const rel = { version: v.version, date: today(), summary: '', highlights: [], items: [], public: { copilot: [], site: [], srm: [] } }; let type = null;
+  const PUB = { copilot: 'copilot', 'meditation copilot': 'copilot', 'sosmn.org': 'site', site: 'site', srm: 'srm', 'my seekers': 'srm' };   // v0.49: one public list per tool
   for (const raw of txt.split('\n')) {
     const l = raw.trim(); if (!l || l.startsWith('# ')) continue;
     if (/^summary:/i.test(l)) { rel.summary = l.replace(/^summary:\s*/i, ''); continue; }
     // Headings: "## New", "New", "**New**" or "New:" (Notepad's Markdown view can drop the ## when it saves)
-    const h = l.replace(/^#+\s*/, '').replace(/[*_:]/g, '').trim().match(/^(Highlights|New|Improved|Fixed)$/i); if (h) { type = h[1].toLowerCase(); continue; }
+    const hd = l.replace(/^#+\s*/, '').replace(/[*_:]/g, '').trim();
+    const h = hd.match(/^(Highlights|New|Improved|Fixed)$/i); if (h) { type = h[1].toLowerCase(); continue; }
+    if (/^#|^[*_]*[A-Za-z. ]+[*_:]*$/.test(l) && PUB[hd.toLowerCase()]) { type = 'pub:' + PUB[hd.toLowerCase()]; continue; }
     if (!type || l.startsWith('#')) continue;
     const t = l.replace(/^([-*•]|\d+[.)])\s*/, ''); const admin = /^admin:/i.test(t);
+    if (type.startsWith('pub:')) { rel.public[type.slice(4)].push(t); continue; }
     if (type === 'highlights') { if (rel.highlights.length < 3) rel.highlights.push(t); continue; }
     rel.items.push({ type, text: t.replace(/^admin:\s*/i, ''), audience: admin ? 'admin' : 'all' });
   }
@@ -209,6 +219,8 @@ async function toProd() {
   const rel = parseNotes(fs.readFileSync(notesFile, 'utf8'), v);
   if (!rel.items.length) fail('The release notes have no items. Add at least one line under New, Improved or Fixed.');
   console.log(`\nv${short} — ${rel.summary}\n` + rel.items.map((i) => `  ${i.type.padEnd(8)} ${i.audience === 'admin' ? '[admin] ' : ''}${i.text}`).join('\n'));
+  // v0.49: the public What's new of each tool, as people will see it
+  for (const [k, n] of [['copilot', 'Copilot'], ['site', 'sosmn.org'], ['srm', 'SRM']]) console.log(`\n  What's new in ${n}:` + (rel.public[k].length ? '\n' + rel.public[k].map((x) => '    • ' + x).join('\n') : ' (nothing this time; this release is left out of its list)'));
   if (!(await confirm(`\nRelease v${short} (${label(v)}) to PRODUCTION (sosmn.org, admin.sosmn.org)?`))) fail('Stopped. Nothing changed.');
   // Publish notes in the build, then deploy
   const R = fs.existsSync(path.join(ROOT, 'releases.json')) ? readJSON('releases.json') : { releases: [] };

@@ -99,22 +99,68 @@
   function first(name) { return String(name || '').trim().split(/\s+/)[0] || 'friend'; }
 
   // Ready-to-send messages: the admin always reads and edits them in their own email or WhatsApp before sending
-  function srmMessage(it, home, signer) {
-    var nm = first(it.name), ev = it.eventTitle || 'our program', up = home + '/';
-    var SIGN = '\n\nWarm regards,\n' + (signer ? signer + '\n' : '') + 'Science of Spirituality Minneapolis Meditation Center\n';
-    switch (it.kind) {
-      case 'first_visit': return { subject: 'Thank you for coming to ' + ev, body: 'Hi ' + nm + ',\n\nThank you for joining us at ' + ev + '. It was lovely to have you at the center.\n\nIf you would like to go a little deeper, our weekly workshops are a good next step. You can see what’s coming up here: ' + up + '\n\nPlease feel free to reply with any questions about meditation.' + SIGN };
-      case 'no_show': return { subject: 'We missed you at ' + ev, body: 'Hi ' + nm + ',\n\nWe missed you at ' + ev + ', and hope all is well. Here is what’s coming up next: ' + up + '\n\nHope to see you soon.' + SIGN };
-      case 'drifting': return { subject: 'We’ve missed you at the center', body: 'Hi ' + nm + ',\n\nWe haven’t seen you at the center for a while and wanted to say hello. Here is what’s coming up: ' + up + '\n\nIf anything would make it easier to join us, or if you have questions about your meditation, just reply.' + SIGN };
-      case 'orientation': return { subject: 'Congratulations, and a next step', body: 'Hi ' + nm + ',\n\nCongratulations on completing your workshops and challenges. It has been wonderful to see you at the center so regularly.\n\nYou may enjoy our regular satsangs (group meditation and talks) as a next step: ' + up + '\n\nPlease reply if you have any questions.' + SIGN };
-      case 'satsangi': return { subject: 'Thank you for being part of our satsangs', body: 'Hi ' + nm + ',\n\nIt is wonderful to see you at satsang so regularly. We would love to keep you informed about community programs, seva at the center, and upcoming programs with Sant Rajinder Singh Ji Maharaj.' + SIGN };
-      default: return null;
-    }
+  /* v0.49 (backlog B-036): the follow-up templates. These are the starting texts; Super Admins and Admins edit them in
+   * admin → Settings → Message templates (stored on the server; an edited one replaces the one here). Project doc SOSMN-FOLLOWUP-TEMPLATES.md.
+   * Fill-ins: {first name} {program} {program date} {program link} {weeks} {upcoming link} {my name}. */
+  var SRM_TPL = {
+    first_rsvp: { subject: 'Looking forward to seeing you on {program date}',
+      body: 'Hi {first name},\n\nThank you for signing up for {program} on {program date}. We’re glad you’re coming!\n\nA few things that may help on your first visit:\n- Please come about 5 minutes early, so there’s time to settle in.\n- The address, map and parking directions are here: https://sosmn.org/about/\n- No experience is needed, and every program is free.\n- Comfortable clothes are recommended; bring your smartphone if you have one.\n\nIf you have any questions before then, just reply to this message.',
+      short: 'Hi {first name}, glad you’re joining us for {program} on {program date}! Please come about 5 min early. Address, map and parking: https://sosmn.org/about/. Any questions, just reply.' },
+    getting_started: { subject: 'Can we help you get started?',
+      body: 'Hi {first name},\n\nWe were sorry not to see you at {program}. Starting something new can be hard to fit in, and that’s completely okay.\n\nIf the time, the day or finding us was the difficulty, please let me know and I’d be happy to help. There may be another program that suits you better: {upcoming link}\n\nWe’d love to welcome you whenever you’re ready.',
+      short: 'Hi {first name}, sorry we missed you at {program}. If the time or finding us was hard, I’m happy to help, or there may be a program that suits you better: {upcoming link}' },
+    first_visit: { subject: 'Thank you for coming to {program}',
+      body: 'Hi {first name},\n\nThank you for joining us at {program}. It was lovely to have you at the center.\n\nMany people find that a few weekly sessions make a real difference. Our upcoming programs are here: {upcoming link}\n\nIf you have any questions about meditation or the center, just reply. I’m glad to help.',
+      short: 'Hi {first name}, thank you for coming to {program}! It was lovely to have you. Here’s what’s coming up: {upcoming link}. Any questions, just ask.' },
+    no_show: { subject: 'We missed you at {program}',
+      body: 'Hi {first name},\n\nWe missed you at {program}, and hope all is well.\n\nHere’s what’s coming up next: {upcoming link}\n\nHope to see you soon.',
+      short: 'Hi {first name}, we missed you at {program} and hope all is well. What’s coming up: {upcoming link}' },
+    away1: { subject: 'Thinking of you',
+      body: 'Hi {first name},\n\nIt’s been a few weeks since we saw you at the center, and I wanted to say hello.\n\nIf you’d like to join us again, here’s what’s coming up: {upcoming link}\n\nWishing you a peaceful week.',
+      short: 'Hi {first name}, it’s been a few weeks and I wanted to say hello. If you’d like to join us again, here’s what’s coming up: {upcoming link}' },
+    away2: { subject: 'We’d love to see you again',
+      body: 'Hi {first name},\n\nWe haven’t seen you at the center for a little while. Life gets busy, and the door is always open.\n\nIf a different day or time would work better, or if there’s anything I can help with, just let me know. Upcoming programs: {upcoming link}',
+      short: 'Hi {first name}, we haven’t seen you for a little while; the door is always open. If another day or time works better, let me know: {upcoming link}' },
+    away3: { subject: 'You’re always welcome',
+      body: 'Hi {first name},\n\nI just wanted to let you know that you’re always welcome at the center, whenever the time is right for you.\n\nYou can find our programs at any time here: {upcoming link}. Every program is free.\n\nI won’t keep sending reminders, but please reach out if there’s ever anything I can do.',
+      short: 'Hi {first name}, just a note that you’re always welcome at the center, whenever the time is right: {upcoming link}. I won’t keep reminding you; reach out any time.' },
+    welcome_back: { subject: 'So good to see you again',
+      body: 'Hi {first name},\n\nIt was so good to see you back at {program}! Welcome back.\n\nIf you’d like to keep the momentum going, here’s what’s coming up: {upcoming link}',
+      short: 'Hi {first name}, so good to see you back at {program}! Welcome back. What’s coming up: {upcoming link}' },
+    keep_it_up: { subject: 'It’s wonderful to see you so often',
+      body: 'Hi {first name},\n\nIt’s wonderful to see you at the center so regularly. Thank you for being part of our programs.\n\nIf you have any questions about your meditation, or would like to know more about what’s coming up, just let me know: {upcoming link}',
+      short: 'Hi {first name}, it’s wonderful to see you so regularly. Thank you! Any questions about your meditation, just ask.' },
+    orientation: { subject: 'Congratulations, and a next step',
+      body: 'Hi {first name},\n\nCongratulations on completing your workshops and challenges. It has been wonderful to see you at the center so regularly.\n\nYou may enjoy our regular satsang programs next, where we meditate together and hear a talk on the teachings: {upcoming link}',
+      short: 'Hi {first name}, congratulations on completing your workshops and challenges! You may enjoy our satsangs next: {upcoming link}' }
+  };
+  function fill(t, v) { return String(t || '').replace(/\{(first name|program date|program link|program|weeks|upcoming link|my name)\}/g, function (m, k) { return v[k] != null ? v[k] : m; }); }
+  // A ready-to-send message for one follow-up: { subject, body (email, signed), short (text/WhatsApp, signed) }. null when the follow-up has no message.
+  function srmMessage(it, home, signer, edited) {
+    var tp = (edited && edited[it.kind]) || SRM_TPL[it.kind]; if (!tp) return null;
+    var d = it.eventStart || it.at;
+    var v = { 'first name': first(it.name), program: it.eventTitle || 'our program', 'program link': it.eventId ? home + '/event/?id=' + encodeURIComponent(it.eventId) : home + '/',
+      'program date': d ? new Date(d).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'America/Chicago' }) : 'the day',
+      weeks: it.lastVisitAt ? String(Math.max(1, Math.round((Date.now() - it.lastVisitAt) / (7 * 86400000)))) : 'a few', 'upcoming link': home + '/', 'my name': signer || '' };
+    var who = signer ? signer + '\n' : '';
+    return { subject: fill(tp.subject, v), body: fill(tp.body, v) + '\n\nWarm regards,\n' + who + 'Science of Spirituality Minneapolis Meditation Center\n',
+      short: fill(tp.short, v) + ' – ' + (signer ? signer + ', ' : '') + 'SOS Minneapolis Meditation Center' };
   }
-  var SRM_FU = { first_visit: ['First visit', 'Say thank you'], no_show: ['Said Going, didn’t come', 'Sorry we missed you'],
-    orientation: ['Orientation done', '5+ workshops and 2 challenges: congratulate, suggest satsang'], satsangi: ['Ready to be Satsangi?', 'Comes to satsang regularly (6+ in 3 months). Flag them on their page if right'],
-    mentor: ['No mentor yet', 'Comes regularly; pair them with a mentor'], drifting: ['Drifted', 'Came often, not seen in 60+ days (Passive and Declined people are left out)'] };
-
-  window.SOS_TYPES = { srm: { message: srmMessage, FU: SRM_FU, first: first }, ui: ui, whereBlock: whereBlock, placeText: placeText, placeLine: placeLine, order: ORDER, label: function (k) { return type(k).label; }, color: function (k) { return type(k).color; }, icon: icon, thumb: thumb, AUDIENCE: AUDIENCE,
+  // The follow-ups, in the order they're shown: [title, when it appears]
+  var SRM_FU = {
+    first_rsvp: ['Coming for the first time', 'Said Going to their first program; a note before it starts'],
+    getting_started: ['Trouble getting started?', 'Said Going to their first program and didn’t come'],
+    first_visit: ['Welcome', 'Checked in for the first time'],
+    no_show: ['Missed you', 'Said Going and didn’t come (has been before)'],
+    welcome_back: ['Welcome back', 'Came again after 5 or more weeks away'],
+    orientation: ['Orientation done', '5+ workshops and 2 challenges: congratulate, suggest satsang'],
+    keep_it_up: ['Keep it up', 'Comes regularly (3+ times in 5 weeks); nobody contacted them in 4 weeks'],
+    away1: ['Gentle reminder', 'Came 2+ times; not seen for 3–5 weeks'],
+    away2: ['Second reminder', 'Came 2+ times; not seen for 5–10 weeks'],
+    away3: ['Third and last reminder', 'Came 2+ times; not seen for over 10 weeks. No more reminders after this until they come again'],
+    satsangi: ['Ready to be Satsangi?', 'Comes to satsang regularly (6+ in 3 months). Flag them on their page if right (admins)'],
+    mentor: ['No mentor yet', 'Comes regularly; pair them with a mentor (admins)']
+  };
+  window.SOS_TYPES = { srm: { message: srmMessage, FU: SRM_FU, TPL: SRM_TPL, fill: fill, first: first }, ui: ui, whereBlock: whereBlock, placeText: placeText, placeLine: placeLine, order: ORDER, label: function (k) { return type(k).label; }, color: function (k) { return type(k).color; }, icon: icon, thumb: thumb, AUDIENCE: AUDIENCE,
     homeUpcoming: homeUpcoming, homeRecent: homeRecent };
 })();

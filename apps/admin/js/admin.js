@@ -50,7 +50,7 @@
     note_review: 'Reviewed a visitor note', suggestion_review: 'Reviewed a suggestion', library_create: 'Added to the library', library_edit: 'Changed the library', library_delete: 'Removed from the library',
     newsletter_draft: 'Made newsletter drafts', newsletter_edit: 'Changed a newsletter', newsletter_publish: 'Published a newsletter', newsletter_unpublish: 'Unpublished a newsletter',
     newsletter_rebuild: 'Started a newsletter over', newsletter_delete: 'Removed a newsletter draft', news_create: 'Added a news story', news_edit: 'Changed a news story', news_delete: 'Removed a news story',
-    people_export: 'Downloaded everyone (CSV)', people_add: 'Added people by email', people_merge: 'Merged two people', people_not_duplicate: 'Marked two people as not the same person', hosts_assign: 'Assigned people to a Host Admin', hosts_unassign: 'Removed people from a Host Admin', contact_email: 'Contacted someone by email', contact_text: 'Contacted someone by text', contact_whatsapp: 'Contacted someone on WhatsApp',
+    people_export: 'Downloaded everyone (CSV)', people_add: 'Added people by email', people_merge: 'Merged two people', people_not_duplicate: 'Marked two people as not the same person', template_edit: 'Edited a message template', template_reset: 'Reset a message template', hosts_assign: 'Assigned people to a Host Admin', hosts_unassign: 'Removed people from a Host Admin', contact_email: 'Contacted someone by email', contact_text: 'Contacted someone by text', contact_whatsapp: 'Contacted someone on WhatsApp',
     seva_tasks_add: 'Seva: created a task', seva_tasks_edit: 'Seva: changed a task', seva_tasks_cancel: 'Seva: cancelled a task', seva_task_assign: 'Seva: assigned a task',
     seva_task_unassign: 'Seva: took someone off a task', seva_task_confirm: 'Seva: confirmed a task (hours)', seva_task_notdone: 'Seva: closed a task as not done',
     seva_join: 'Seva: joined a team', seva_decline: 'Seva: declined an invitation', seva_invite: 'Seva: invited someone', seva_invite_cancel: 'Seva: cancelled an invitation', seva_interest: 'Seva: offered to help',
@@ -142,7 +142,7 @@
       invite: drawInvite, challenges: drawChallenges, library: drawLibrary, newsletter: drawNewsletters, nl: function () { drawNewsletter(decodeURIComponent(p[1] || '')); },
       news: drawNews, quotes: function () { drawQuotes(p[1] || 'quotes'); }, seva: function () { drawSeva(p[1]); }, sv: function () { drawSevaTeam(decodeURIComponent(p[1] || '')); },
       smile: function () { window.ADMIN_SMILE.draw(p[1], decodeURIComponent(p[2] || '')); },
-      auction: function () { window.ADMIN_AUCTION.drawList(); }, au: function () { window.ADMIN_AUCTION.drawAuction(decodeURIComponent(p[1] || '')); }, visitors: drawVisitors, suggestions: drawSuggestions, settings: drawSettings, overview: drawOverview, team: drawTeam, log: drawLog }[p[0]] || drawEvents)();
+      auction: function () { window.ADMIN_AUCTION.drawList(); }, au: function () { window.ADMIN_AUCTION.drawAuction(decodeURIComponent(p[1] || '')); }, visitors: drawVisitors, suggestions: drawSuggestions, settings: drawSettings, templates: drawTemplates, overview: drawOverview, team: drawTeam, log: drawLog }[p[0]] || drawEvents)();
   }
   window.addEventListener('hashchange', route);
 
@@ -576,6 +576,39 @@
       }).catch(function (x) { $('fErr').textContent = x.message; });
     };
   }
+  /* ---------- Message templates (v0.49, B-036): Settings → Message templates (Super Admins and Admins) ---------- */
+  function drawTemplates() {
+    loading();
+    S.api('GET', '/api/srm/templates').then(function (j) {
+      var ed = j.templates || {}, FU = T.srm.FU, DEF = T.srm.TPL;
+      var sample = { name: 'Priya Sample', eventTitle: 'Sunday Satsang', eventId: 'sample', eventStart: Date.now() + 3 * 86400000, lastVisitAt: Date.now() - 6 * 7 * 86400000 };
+      app.innerHTML = '<div class="sec-head page-head"><h1>Message templates</h1><a class="btn btn-ghost btn-sm" href="#settings">← Settings</a></div>' +
+        '<p class="small muted page-intro">The messages Host Admins and admins start from in Follow-ups and the SRM portal. Each has an email (with a subject) and a short text for Text and WhatsApp. ' +
+        'Fill-ins in curly brackets are replaced for each person: {first name} {program} {program date} {program link} {weeks} {upcoming link} {my name}. The signature is added for you.</p>' +
+        Object.keys(DEF).map(function (k) {
+          var t = ed[k] || DEF[k];
+          return '<div class="card tpl" data-k="' + k + '"><div class="sec-head"><h2>' + esc(FU[k][0]) + '</h2><span class="small muted">' + esc(FU[k][1]) + (ed[k] ? ' · edited ' + esc(day(ed[k].updatedAt)) : ' · starting text') + '</span></div>' +
+            '<label class="field">Subject</label><input class="input" data-f="subject" maxlength="150" value="' + esc(t.subject) + '">' +
+            '<label class="field">Email</label><textarea class="input" data-f="body" rows="9" maxlength="4000">' + esc(t.body) + '</textarea>' +
+            '<label class="field">Short text (Text and WhatsApp)</label><textarea class="input" data-f="short" rows="3" maxlength="600">' + esc(t.short) + '</textarea>' +
+            '<div class="actions-inline"><button class="btn btn-primary btn-sm" type="button" data-save>Save</button><button class="btn btn-ghost btn-sm" type="button" data-prev>Preview</button>' +
+            (ed[k] ? '<button class="btn btn-ghost btn-sm" type="button" data-reset>Back to the starting text</button>' : '') + '</div><pre class="tpl-prev" hidden></pre></div>';
+        }).join('');
+      app.querySelectorAll('.tpl').forEach(function (c) {
+        var k = c.dataset.k, val = function (f) { return c.querySelector('[data-f="' + f + '"]').value; };
+        c.querySelector('[data-save]').onclick = function () {
+          S.api('PUT', '/api/admin/templates/' + k, { subject: val('subject'), body: val('body'), short: val('short') }).then(function () { toast('Saved.'); drawTemplates(); }, function (x) { toast(x.message); });
+        };
+        c.querySelector('[data-prev]').onclick = function () {
+          var o = {}; o[k] = { subject: val('subject'), body: val('body'), short: val('short') };
+          var m = T.srm.message(Object.assign({ kind: k }, sample), HOME, first((S.user() || {}).name), o), pr = c.querySelector('.tpl-prev');
+          pr.textContent = 'Subject: ' + m.subject + '\n\n' + m.body + '\n— Short text —\n' + m.short; pr.hidden = false;
+        };
+        var r = c.querySelector('[data-reset]');
+        if (r) r.onclick = function () { S.api('DELETE', '/api/admin/templates/' + k).then(function () { toast('Back to the starting text.'); drawTemplates(); }, function (x) { toast(x.message); }); };
+      });
+    }).catch(fail);
+  }
   /* ---------- Possible duplicates (v0.48): same name or same phone; a Super Admin merges, anyone can say "not the same person" ---------- */
   function dupSheet() {
     var b = sheet('<h2 class="sheet-title">Possible duplicates</h2><p class="small muted">People with the same name or the same phone number. Merging moves everything into the account you keep; the other sign-in then opens it. ' +
@@ -953,26 +986,28 @@
   function lvTag(lv) { return '<span class="tag lv lv-' + esc(lv) + '">' + esc(LEVEL[lv] || lv) + '</span>'; }
   function ago(ms) { if (!ms) return '—'; var d = Math.round((Date.now() - ms) / 86400000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 60 ? d + ' days ago' : Math.round(d / 30) + ' months ago'; }
   // v0.48: the ready-to-send messages and follow-up kinds are shared with the SRM portal (sosmn.org/srm): js/types.js → SOS_TYPES.srm
-  function message(it) { return T.srm.message(it, HOME); }
+  var TPLX = null;   // v0.49: the edited templates (from the server), over the starting ones
+  function message(it) { return T.srm.message(it, HOME, first((S.user() || {}).name), TPLX); }
   var FU = T.srm.FU;
 
   function drawFollowups() { personFrom = 'followups';
     loading();
-    S.api('GET', '/api/admin/followups').then(function (j) {
+    Promise.all([S.api('GET', '/api/admin/followups'), S.api('GET', '/api/srm/templates').catch(function () { return { templates: {} }; })]).then(function (r) {
+      var j = r[0]; TPLX = r[1].templates || {};
       var items = j.items || [], send = isAdmin();
       var groups = Object.keys(FU).map(function (k) {
         var list = items.filter(function (x) { return x.kind === k; }); if (!list.length) return '';
         return '<div class="card"><div class="sec-head"><h2>' + esc(FU[k][0]) + ' <span class="count">' + list.length + '</span></h2><span class="small muted">' + esc(FU[k][1]) + '</span></div>' + list.map(function (it, i) {
           var m = message(it), digits = String(it.phone || '').replace(/\D/g, ''); if (digits.length === 10) digits = '1' + digits;
-          var detail = it.kind === 'first_visit' ? 'Came to ' + esc(it.eventTitle) + ' · ' + esc(day(it.at)) : it.kind === 'no_show' ? 'Said Going to ' + esc(it.eventTitle) + ' · ' + esc(day(it.at))
+          var detail = it.kind === 'first_visit' || it.kind === 'welcome_back' ? 'Came to ' + esc(it.eventTitle) + ' · ' + esc(day(it.at)) : it.kind === 'no_show' || it.kind === 'getting_started' || it.kind === 'first_rsvp' ? 'Said Going to ' + esc(it.eventTitle) + ' · ' + esc(day(it.at))
             : it.kind === 'orientation' ? it.workshops + ' workshops · ' + it.challenges + ' challenges' : it.kind === 'satsangi' ? it.satsangs90 + ' satsangs in 3 months'
             : it.visits + ' visits · last ' + esc(ago(it.lastVisitAt));
           return '<div class="ad-row fu-row" data-i="' + items.indexOf(it) + '"><span class="ag-main">' + (tabSeen('people') ? '<a href="#person/' + encodeURIComponent(it.userId) + '"><b>' + esc(it.name || '(no name)') + '</b></a> ' : '<b>' + esc(it.name || '(no name)') + '</b> ') + lvTag(it.level) +
             '<small>' + detail + (it.mentorName ? ' · mentor ' + esc(it.mentorName) : '') + '</small></span><span class="fu-acts">' +
             // v0.47: only Super Admins and Admins send (the server gives hosts no contact details); text and WhatsApp only with the person's OK
             (send && m && it.email ? '<a class="btn btn-ghost btn-sm" data-act="mail" href="mailto:' + esc(it.email) + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body) + '">✉ Email</a>' : '') +
-            (send && m && digits && it.smsOk ? '<a class="btn btn-ghost btn-sm" data-act="sms" href="sms:+' + digits + '?&body=' + encodeURIComponent(m.body) + '">Text</a>' : '') +
-            (send && m && digits && it.smsOk ? '<a class="btn btn-ghost btn-sm" data-act="wa" target="_blank" rel="noopener" href="https://wa.me/' + digits + '?text=' + encodeURIComponent(m.body) + '">WhatsApp</a>' : '') +
+            (send && m && digits && it.smsOk ? '<a class="btn btn-ghost btn-sm" data-act="sms" href="sms:+' + digits + '?&body=' + encodeURIComponent(m.short) + '">Text</a>' : '') +   // v0.49: the short version
+            (send && m && digits && it.smsOk ? '<a class="btn btn-ghost btn-sm" data-act="wa" target="_blank" rel="noopener" href="https://wa.me/' + digits + '?text=' + encodeURIComponent(m.short) + '">WhatsApp</a>' : '') +
             (send && m ? '<button class="btn btn-ghost btn-sm" type="button" data-act="copy">Copy</button>' : '') + (tabSeen('people') && (it.kind === 'mentor' || it.kind === 'satsangi') ? '<a class="btn btn-ghost btn-sm" href="#person/' + encodeURIComponent(it.userId) + '">' + (it.kind === 'mentor' ? 'Assign mentor ›' : 'Open their page ›') + '</a>' : '') +
             '<button class="btn btn-soft btn-sm" type="button" data-act="done">✓ Done</button><button class="btn btn-ghost btn-sm" type="button" data-act="skip" title="Not needed">Skip</button></span></div>';
         }).join('') + '</div>';
@@ -1523,7 +1558,9 @@
     S.api('GET', '/api/centers/' + center + '/settings?t=' + Date.now()).then(function (j) {
       var st = j.settings || {}, vids = (st.featuredVideos || []).slice();
       var ytId = function (u) { var m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(u || ''); return m ? m[1] : null; };
-      app.innerHTML = '<div class="sec-head page-head"><h1>Settings</h1></div><div class="grid2 top">' +
+      app.innerHTML = '<div class="sec-head page-head"><h1>Settings</h1></div>' +
+        '<div class="card"><h2>Message templates</h2><p class="small muted">The ready-to-send messages for each follow-up (an email and a short text), used in Follow-ups and in the SRM portal. Host Admins can still change any message before sending.</p><a class="btn btn-soft btn-sm" href="#templates">Edit message templates</a></div>' +   // v0.49
+        '<div class="grid2 top">' +
         '<div class="card"><h2>Featured on Copilot’s Today</h2><p class="small muted">A short list of talks or sos.org pages (up to 14). Copilot shows a different one each day.</p>' +
           '<div id="fvList">' + (vids.length ? vids.map(function (v, i) { var id = v.videoId || ytId(v.url);
             return '<div class="ad-row">' + (id ? '<img src="https://i.ytimg.com/vi/' + esc(id) + '/default.jpg" alt="" width="64" height="48" style="border-radius:6px;object-fit:cover">' : '<span class="tag">sos.org</span>') +

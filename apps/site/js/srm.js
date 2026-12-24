@@ -22,14 +22,15 @@
   function fail(x) { box.innerHTML = '<div class="card"><p>' + esc(x.message) + '</p></div>'; }
   function myFirst() { return T.srm.first((S.user() || {}).name); }
   function digitsOf(p) { var d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? '1' + d : d; }
-  function hello(x) { return { subject: 'Hello from the Minneapolis Meditation Center', body: 'Hi ' + T.srm.first(x.name) + ',\n\n\n\nWarm regards,\n' + myFirst() + '\nScience of Spirituality Minneapolis Meditation Center\n' }; }
+  function hello(x) { return { subject: 'Hello from the Minneapolis Meditation Center', body: 'Hi ' + T.srm.first(x.name) + ',\n\n\n\nWarm regards,\n' + myFirst() + '\nScience of Spirituality Minneapolis Meditation Center\n', short: 'Hi ' + T.srm.first(x.name) + ', ' }; }
+  var TPLX = null;   // v0.49: the message templates edited in admin (over the starting ones in js/types.js)
   // The send buttons for one person: email always (unless they asked for no messages); text and WhatsApp only with their OK
   function sendButtons(x, m) {
     if (x.declined) return '<span class="small muted">Asked for no messages</span>';
     var d = digitsOf(x.phone), h = '';
     if (x.email) h += '<a class="btn btn-ghost btn-sm" data-via="email" href="mailto:' + esc(x.email) + '?subject=' + encodeURIComponent(m.subject) + '&body=' + encodeURIComponent(m.body) + '">✉ Email</a>';
-    if (d && x.smsOk) h += '<a class="btn btn-ghost btn-sm" data-via="text" href="sms:+' + d + '?&body=' + encodeURIComponent(m.body) + '">Text</a>' +
-      '<a class="btn btn-ghost btn-sm" data-via="whatsapp" target="_blank" rel="noopener" href="https://wa.me/' + d + '?text=' + encodeURIComponent(m.body) + '">WhatsApp</a>';
+    if (d && x.smsOk) h += '<a class="btn btn-ghost btn-sm" data-via="text" href="sms:+' + d + '?&body=' + encodeURIComponent(m.short || m.body) + '">Text</a>' +
+      '<a class="btn btn-ghost btn-sm" data-via="whatsapp" target="_blank" rel="noopener" href="https://wa.me/' + d + '?text=' + encodeURIComponent(m.short || m.body) + '">WhatsApp</a>';
     h += '<button class="btn btn-ghost btn-sm" type="button" data-copy>Copy</button>';
     if (!(d && x.smsOk)) h += '<span class="small muted srm-why">' + (d ? 'No OK to texts yet' : 'No phone number') + '</span>';
     return h;
@@ -74,7 +75,7 @@
   function head(active, counts) {
     var tab = function (k, label) { return '<a class="srm-tab' + (active === k ? ' on' : '') + '" href="#' + k + '">' + label + '</a>'; };
     return '<div class="sec-head page-head"><h1>My seekers</h1>' + (me.canSeeAll ? '<label class="chk small"><input type="checkbox" id="srmAll"' + (everyone ? ' checked' : '') + '> Everyone (admins)</label>' : '') + '</div>' +
-      '<nav class="srm-tabs" aria-label="SRM">' + tab('', 'Follow-ups' + (counts != null ? ' <span class="count">' + counts + '</span>' : '')) + tab('seekers', 'Seekers') + tab('checkin', 'Check in') + tab('guide', 'How to reach out') + '</nav>';
+      '<nav class="srm-tabs" aria-label="SRM">' + tab('', 'Follow-ups' + (counts != null ? ' <span class="count">' + counts + '</span>' : '')) + tab('seekers', 'Seekers') + tab('checkin', 'Check in') + tab('guide', 'How to reach out') + tab('new', 'What’s new') + '</nav>';
   }
   function bindAll() { var a = $('srmAll'); if (a) a.onchange = function () { everyone = a.checked; route(); }; }
   function q() { return everyone ? '?all=1' : ''; }
@@ -85,7 +86,8 @@
   /* ---------- Follow-ups: who to reach out to now ---------- */
   function drawFollowups() {
     box.innerHTML = '<div class="card skeleton"></div>';
-    S.api('GET', '/api/srm/followups' + q()).then(function (j) {
+    Promise.all([S.api('GET', '/api/srm/followups' + q()), TPLX ? null : S.api('GET', '/api/srm/templates').catch(function () { return { templates: {} }; })]).then(function (r) {
+      var j = r[0]; if (r[1]) TPLX = r[1].templates || {};
       var items = j.items || [], FU = T.srm.FU;
       var h = head('', items.length) + '<p class="small muted page-intro">People you look after who could use a word from you now. Each message opens in your own email, Messages app or WhatsApp, so you can make it personal. Text and WhatsApp appear only for people who said OK to texts.</p>';
       if (!items.length) h += me.assigned || everyone ? '<div class="card"><p>Nothing to follow up right now. 🙏</p><p class="small muted">See all the people you look after under Seekers.</p></div>' : noneYet();
@@ -94,15 +96,15 @@
         h += '<section class="card"><div class="sec-head"><h2>' + esc(FU[k][0]) + ' <span class="count">' + list.length + '</span></h2><span class="small muted">' + esc(FU[k][1]) + '</span></div>' + list.map(function (x) {
           var i = items.indexOf(x);
           return '<div class="srm-row" data-i="' + i + '"><div class="srm-who"><b>' + esc(x.name) + '</b> <span class="tag">' + esc(STAGE[x.level] || x.level) + '</span>' +
-            '<div class="small muted">' + (x.eventTitle ? esc(x.kind === 'no_show' ? 'Said Going to ' : 'Came to ') + esc(x.eventTitle) + ' · ' + esc(day(x.at)) : x.kind === 'drifting' ? 'Last came ' + esc(ago(x.lastVisitAt)) : x.visits + ' check-ins') + '</div>' +
+            '<div class="small muted">' + (x.eventTitle ? esc(/^(no_show|getting_started|first_rsvp)$/.test(x.kind) ? 'Said Going to ' : 'Came to ') + esc(x.eventTitle) + ' · ' + esc(day(x.at)) : /^away/.test(x.kind) ? 'Last came ' + esc(ago(x.lastVisitAt)) + ' · ' + x.visits + ' check-ins' : x.visits + ' check-ins') + '</div>' +
             '<div class="small muted srm-last">' + lastLine(x.lastContact) + '</div></div>' +
-            '<div class="srm-acts">' + sendButtons(x, T.srm.message(x, HOME, myFirst()) || hello(x)) + '<button class="btn btn-soft btn-sm" type="button" data-done>✓ Done</button><button class="btn btn-ghost btn-sm" type="button" data-skip>Skip</button></div>' +
+            '<div class="srm-acts">' + sendButtons(x, T.srm.message(x, HOME, myFirst(), TPLX) || hello(x)) + '<button class="btn btn-soft btn-sm" type="button" data-done>✓ Done</button><button class="btn btn-ghost btn-sm" type="button" data-skip>Skip</button></div>' +
             '<div class="srm-warn" hidden></div><div class="srm-ask" hidden></div></div>';
         }).join('') + '</section>';
       });
       box.innerHTML = h; bindAll();
       box.querySelectorAll('.srm-row').forEach(function (row) {
-        var x = items[Number(row.dataset.i)], m = T.srm.message(x, HOME, myFirst()) || hello(x);
+        var x = items[Number(row.dataset.i)], m = T.srm.message(x, HOME, myFirst(), TPLX) || hello(x);
         var mark = function (st, via) {
           S.api('POST', '/api/srm/followups', { userId: x.userId, kind: x.kind, ref: x.ref, status: st, via: via || null, logged: !!via }).then(function () {
             row.remove(); toast(st === 'done' ? 'Done. Thank you!' : 'Skipped.');
@@ -133,6 +135,7 @@
             '<dt>Coming up</dt><dd>' + (x.upcoming.length ? x.upcoming.slice(0, 3).map(function (u) { return esc(RS[u.status] || u.status) + ': ' + esc(u.title) + ' · ' + esc(day(u.startsAt)); }).join('<br>') : 'No RSVPs') + '</dd>' +
             '<dt>Days active</dt><dd>sosmn.org ' + d.site.d7 + ' / ' + d.site.d30 + ' / ' + d.site.d90 + ' · Copilot ' + d.copilot.d7 + ' / ' + d.copilot.d30 + ' / ' + d.copilot.d90 + ' <span class="muted">(last 7 / 30 / 90 days)</span></dd>' +
             '<dt>Last seen</dt><dd>' + esc(ago(x.lastSeenAt)) + '</dd>' +
+            (x.mentorName ? '<dt>Mentor</dt><dd>' + esc(x.mentorName) + '</dd>' : '') +   // v0.49
             (others.length ? '<dt>Also looked after by</dt><dd>' + others.map(function (o) { return esc(o.name); }).join(', ') + '</dd>' : '') +
           '</dl><p class="small muted srm-last">' + lastLine(x.lastContact) + '</p>' +
           '<div class="srm-acts">' + sendButtons(x, hello(x)) + '</div><div class="srm-warn" hidden></div><div class="srm-ask" hidden></div>' +
@@ -202,10 +205,10 @@
       h += '<section class="card srm-ci"><label class="field" for="ciEv">Program</label><select class="input" id="ciEv">' + evs.map(function (e) { return '<option value="' + esc(e.id) + '"' + (e.id === ciEvent ? ' selected' : '') + '>' + evLine(e) + '</option>'; }).join('') + '</select>' +
         '<label class="field" for="ciQ">Find the person</label><input type="search" class="input" id="ciQ" placeholder="Name or email (2 letters or more)" autocomplete="off">' +
         '<div id="ciL" class="srm-ci-list"></div>' +
-        '<details class="srm-add"><summary>Not found? Add them by email</summary><div class="grid2"><div><label class="field" for="ciN">Name</label><input class="input" id="ciN" maxlength="80" autocomplete="off"></div>' +
+        '<details class="srm-add"><summary>Not found or walking-in new? Register as new visitor</summary><div class="grid2"><div><label class="field" for="ciN">Name</label><input class="input" id="ciN" maxlength="80" autocomplete="off"></div>' +
         '<div><label class="field" for="ciE">Email</label><input class="input" id="ciE" type="email" autocomplete="off"></div></div>' +
         '<label class="field" for="ciP">Phone (optional)</label><input class="input" id="ciP" type="tel" autocomplete="off">' +
-        '<p><button class="btn btn-primary" type="button" id="ciAdd">Add and check in</button></p><p class="small muted">If they sign in later with this email, everything joins their account.</p></details></section>';
+        '<p><button class="btn btn-primary" type="button" id="ciAdd">Register and check in</button></p><p class="small muted">If they sign in later with this email, everything joins their account.</p></details></section>';
       box.innerHTML = h; bindAll();
       $('ciEv').onchange = function () { ciEvent = this.value; find(); };
       var tm; $('ciQ').oninput = function () { clearTimeout(tm); tm = setTimeout(find, 250); };
@@ -226,7 +229,7 @@
         L.innerHTML = (j.people || []).map(function (x) {
           return '<div class="srm-ev" data-u="' + esc(x.userId) + '" data-n="' + esc(x.name || '') + '"><span><b>' + esc(x.name || '(no name)') + '</b> <span class="small muted">' + esc(x.email) + (x.rsvp ? ' · RSVP ' + esc(RS[x.rsvp] || x.rsvp) : '') + '</span></span>' +
             (x.checkedInAt ? '<span class="srm-done">✓ Checked in</span>' : '<button class="btn btn-primary btn-sm" type="button">Check in</button>') + '</div>';
-        }).join('') || '<p class="small muted">Nobody found. Add them by email below.</p>';
+        }).join('') || '<p class="small muted">Nobody found. Register them as a new visitor below.</p>';
         L.querySelectorAll('.srm-ev button').forEach(function (b) { var w = b.parentNode; b.onclick = function () { doCheckin(b, ciEvent, w.dataset.u, w.dataset.n); }; });
       }).catch(function (e) { L.textContent = e.message; });
     }
@@ -251,6 +254,17 @@
     bindAll();
   }
 
+  /* ---------- What's new in the SRM portal (v0.49): the release notes' "## SRM" lines ---------- */
+  function drawNew() {
+    box.innerHTML = head('new') + '<section class="card srm-guide" id="srmNew"><p class="small muted">Loading…</p></section>'; bindAll();
+    fetch('/whats-new/srm.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (j) {
+      var rs = j.releases || [];
+      $('srmNew').innerHTML = '<h2>What’s new for Host Admins</h2>' + (rs.length ? rs.map(function (r) {
+        return '<h3 class="srm-rel">' + esc(r.label) + ' <small class="muted">' + esc(day(new Date(r.date + 'T12:00:00').getTime(), { month: 'short', day: 'numeric', year: 'numeric' })) + '</small></h3><ul>' + r.lines.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
+      }).join('') : '<p class="muted">Nothing yet.</p>');
+    }).catch(function () { $('srmNew').innerHTML = '<p class="muted">Couldn’t load What’s new. Please try again.</p>'; });
+  }
+
   function route() {
     var h = (location.hash || '').slice(1);
     if (!S.valid()) {
@@ -261,7 +275,7 @@
     }
     (me ? Promise.resolve(me) : S.api('GET', '/api/srm/me').then(function (j) { me = j; return j; })).then(function () {
       window.scrollTo(0, 0);
-      if (h === 'seekers') drawSeekers(); else if (h === 'checkin') drawCheckin(); else if (h === 'guide') drawGuide(); else drawFollowups();
+      if (h === 'seekers') drawSeekers(); else if (h === 'checkin') drawCheckin(); else if (h === 'guide') drawGuide(); else if (h === 'new') drawNew(); else drawFollowups();
     }).catch(function (x) {
       box.innerHTML = '<div class="sec-head page-head"><h1>My seekers</h1></div><div class="card"><p>' + (x.status === 403 ? 'This page is for the center’s Host Admins. If you’d like to help look after newcomers, please speak to an admin at the center.' : esc(x.message)) + '</p></div>';
     });

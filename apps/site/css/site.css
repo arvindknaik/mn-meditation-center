@@ -706,7 +706,8 @@ html.mc-desktop .cal-dg-cards .evc { margin: 0; }
 .srm-page .count { display: inline-block; min-width: 1.6em; padding: 0 .45em; border-radius: 99px; background: var(--navy); color: var(--card, #fff); font-size: .78rem; text-align: center; vertical-align: middle; }
 .srm-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
 .srm-tab { padding: 6px 14px; border-radius: 99px; border: 1px solid var(--line); text-decoration: none; color: inherit; font-size: .9rem; }
-.srm-tab.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+.srm-tab.on { background: var(--navy); color: var(--bg); border-color: var(--navy); font-weight: 600; }   /* v0.49: readable in Light and Dark */
+.srm-tab.on .count { background: var(--bg); color: var(--navy); }
 .srm-row { padding: 12px 0; border-top: 1px solid var(--line); }
 .srm-page section.srm-row { border-top: 0; padding: 18px; }
 .srm-row:first-of-type { border-top: 0; }
@@ -736,3 +737,4 @@ html.mc-desktop .cal-dg-cards .evc { margin: 0; }
 .srm-add summary { cursor: pointer; font-weight: 600; }
 .srm-page .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 560px) { .srm-page .grid2 { grid-template-columns: 1fr; } .srm-ev { flex-wrap: wrap; } }
+.srm-rel { font-size: 1rem; margin: 14px 0 4px; }

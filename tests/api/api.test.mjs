@@ -36,8 +36,11 @@ test('[srm] stages and status for each person', async () => {
 test('[srm] follow-ups list the right people', async () => {
   const f = await c.call('GET', '/api/admin/followups', owner);
   const has = (kind, email) => f.items.some((i) => i.kind === kind && i.email === email);
-  assert.ok(has('first_visit', 'priya@example.com')); assert.ok(has('no_show', 'sara@example.com'));
-  assert.ok(has('orientation', 'mark@example.com')); assert.ok(has('satsangi', 'lena@example.com')); assert.ok(has('drifting', 'omar@example.com'));
+  // v0.49: Sara said Going but has never been → "trouble getting started?"; Omar came 3 times, weeks ago → a reminder (drifting is gone)
+  assert.ok(has('first_visit', 'priya@example.com')); assert.ok(has('getting_started', 'sara@example.com'));
+  assert.ok(has('orientation', 'mark@example.com')); assert.ok(has('satsangi', 'lena@example.com'));
+  assert.ok(['away1', 'away2', 'away3'].some((k) => has(k, 'omar@example.com')), 'a reminder for Omar');
+  assert.equal(f.items.filter((i) => i.email === 'omar@example.com' && /^away/.test(i.kind)).length, 1, 'only the step he is at now');
   const it = f.items.find((i) => i.kind === 'first_visit');
   await c.call('POST', '/api/admin/followups', owner, { userId: it.userId, kind: it.kind, ref: it.ref, status: 'done' });
   assert.ok(!(await c.call('GET', '/api/admin/followups', owner)).items.some((i) => i.kind === 'first_visit' && i.userId === it.userId), 'done follow-ups drop off');
@@ -52,7 +55,7 @@ test('[srm] notes, mentor, stage, Passive and Sevadar on a person', async () => 
   const r = await c.call('PATCH', U, owner, { mentorId: kim, milestone: 'met_master', done: true, stage: 'satsangi', sevadar: true });
   assert.equal(r.journey.stage, 'satsangi'); assert.equal(r.journey.sevadar, true); assert.equal(r.journey.category, 'friend', 'Satsangi sees Community events');
   assert.equal((await c.call('PATCH', U, owner, { passive: true, passiveReason: 'Caring for family' })).journey.status, 'passive');
-  assert.ok(!(await c.call('GET', '/api/admin/followups', owner)).items.some((i) => i.userId === uid && i.kind === 'drifting'));
+  assert.ok(!(await c.call('GET', '/api/admin/followups', owner)).items.some((i) => i.userId === uid && /^away/.test(i.kind)));
   assert.equal((await c.call('POST', `/api/admin/users/${encodeURIComponent(uid)}/notes`, owner, { body: 'Interested in the kids program' })).status, 200);
   const p = await c.call('GET', U, owner);
   assert.equal(p.notes.length, 1); assert.equal(p.journey.mentorName, 'Kim Test'); assert.equal(p.journey.passiveReason, 'Caring for family'); assert.ok(p.timeline.length > 2);
@@ -1065,12 +1068,14 @@ test('[srm] v0.47: follow-ups — only Super Admins and Admins get contact detai
   const priyaId = mine[0].userId;
   await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [priyaId], host: 'host@example.com' });   // v0.48: hosts see only their own seekers
   const hostItems = (await c.call('GET', '/api/admin/followups', host)).items;
-  assert.ok(hostItems.length && hostItems.every((i) => i.userId === priyaId), 'hosts see the list, of their own seekers only');
+  assert.ok(hostItems.every((i) => i.userId === priyaId), 'hosts see the list, of their own seekers only');
+  // v0.49: assigning the Host Admin made them Priya's mentor (a seeker with no mentor), so "No mentor yet" is gone
+  assert.equal(hostItems.length, mine.filter((i) => i.kind !== 'mentor').length);
   await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [priyaId], host: 'host@example.com', remove: true });
   assert.ok(hostItems.every((i) => i.email === null && i.phone === null && i.smsOk === false), 'hosts get no contact details');
   await c.call('PUT', '/api/me/contact', seeker, { phone: '612-555-0147', smsOk: false });
   assert.ok((await c.call('GET', '/api/admin/followups', owner)).items.filter((i) => i.email === 'priya@example.com').every((i) => !i.smsOk), 'no OK, no texts');
-  const it = (await c.call('GET', '/api/admin/followups', owner)).items.find((i) => i.kind === 'no_show');
+  const it = (await c.call('GET', '/api/admin/followups', owner)).items.find((i) => i.kind === 'getting_started' || i.kind === 'no_show');
   await c.call('POST', '/api/admin/followups', owner, { userId: it.userId, kind: it.kind, ref: it.ref, status: 'done', via: 'text' });
   await c.call('DELETE', `/api/admin/followups?userId=${encodeURIComponent(it.userId)}&kind=${it.kind}&ref=${encodeURIComponent(it.ref)}`, owner);
 });
@@ -1212,4 +1217,79 @@ test('[people] v0.48: possible duplicates; a Super Admin merges two signed-in ac
   assert.ok(!(await c.call('GET', '/api/admin/people/duplicates', owner)).pairs.some((x) => [x.a.userId, x.b.userId].includes(s1)));
   await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [ida], host: 'host@example.com', remove: true });
   await c.call('DELETE', '/api/admin/staff?email=admin.v048%40example.com', owner);
+});
+
+test('[srm] v0.49: the new follow-ups (first RSVP, welcome back, keep it up, reminders), message templates, and the Host Admin as a seeker’s mentor', async () => {
+  const t = Date.now(), H = 3600000, D = 86400000, W = 7 * D;
+  const mk = async (b) => (await c.call('POST', '/api/admin/events', owner, { kind: 'satsang', access: 'public', format: 'in_person', timezone: 'America/Chicago', ...b })).event;
+  const evs = [];
+  try {
+    // A. Coming for the first time: a brand-new person says Going to an upcoming program
+    const nt = await c.login('newbie.v049@example.com', 'Nina Newbie'), nid = (await c.call('GET', '/api/me', nt)).user.id;
+    const up = await mk({ title: 'Upcoming (v049)', startsAt: t + 3 * D, endsAt: t + 3 * D + H }); evs.push(up);
+    await c.call('PUT', `/api/admin/events/${up.id}/rsvp`, owner, { userId: nid, status: 'going' });
+    let f = (await c.call('GET', '/api/admin/followups', owner)).items;
+    const fr = f.find((i) => i.userId === nid && i.kind === 'first_rsvp');
+    assert.ok(fr, 'Coming for the first time'); assert.equal(fr.eventId, up.id); assert.ok(fr.eventStart);
+    // 7. Welcome back after 5+ weeks; 8. Keep it up for a regular nobody contacted
+    const old = await mk({ title: 'Long ago (v049)', startsAt: t - 8 * W, endsAt: t - 8 * W + H }); evs.push(old);
+    const now1 = await mk({ title: 'Today (v049)', startsAt: t - 2 * H, endsAt: t - H }); evs.push(now1);
+    await c.call('POST', '/api/srm/checkin', owner, { eventId: old.id, userId: nid });
+    await c.call('POST', '/api/srm/checkin', owner, { eventId: now1.id, userId: nid });
+    f = (await c.call('GET', '/api/admin/followups', owner)).items;
+    assert.ok(f.some((i) => i.userId === nid && i.kind === 'welcome_back' && i.eventId === now1.id), 'Welcome back');
+    assert.ok(!f.some((i) => i.userId === nid && /^away/.test(i.kind)), 'no reminder right after coming back');
+    const e2 = await mk({ title: 'Last week (v049)', startsAt: t - W, endsAt: t - W + H }); evs.push(e2);
+    const e3 = await mk({ title: 'Two weeks ago (v049)', startsAt: t - 2 * W, endsAt: t - 2 * W + H }); evs.push(e3);
+    for (const e of [e2, e3]) await c.call('POST', '/api/srm/checkin', owner, { eventId: e.id, userId: nid });
+    assert.ok((await c.call('GET', '/api/admin/followups', owner)).items.some((i) => i.userId === nid && i.kind === 'keep_it_up'), 'Keep it up: 3 in 5 weeks');
+    await c.call('POST', '/api/srm/contacts', owner, { userId: nid, via: 'email' });
+    assert.ok(!(await c.call('GET', '/api/admin/followups', owner)).items.some((i) => i.userId === nid && i.kind === 'keep_it_up'), 'not when someone contacted them in 4 weeks');
+    // reminders are skipped for someone who said Going to an upcoming program
+    const rt = await c.login('rita.away.v049@example.com', 'Rita Away'), oid = (await c.call('GET', '/api/me', rt)).user.id;
+    const w6 = await mk({ title: '6 weeks ago (v049)', startsAt: t - 6 * W, endsAt: t - 6 * W + H }); evs.push(w6);
+    const w7 = await mk({ title: '7 weeks ago (v049)', startsAt: t - 7 * W, endsAt: t - 7 * W + H }); evs.push(w7);
+    for (const e of [w6, w7]) await c.call('POST', '/api/srm/checkin', owner, { eventId: e.id, userId: oid });
+    const rr = (await c.call('GET', '/api/admin/followups', owner)).items.filter((i) => i.userId === oid && /^away/.test(i.kind));
+    assert.deepEqual(rr.map((i) => i.kind), ['away2'], 'second reminder at 6 weeks, and only that one');
+    await c.call('PUT', `/api/admin/events/${up.id}/rsvp`, owner, { userId: oid, status: 'going' });
+    assert.ok(!(await c.call('GET', '/api/admin/followups', owner)).items.some((i) => i.userId === oid && /^away/.test(i.kind)), 'skipped: said Going');
+    await c.call('PUT', `/api/admin/events/${up.id}/rsvp`, owner, { userId: oid, status: 'no' });
+    // templates: hosts read, admins edit and reset
+    assert.deepEqual((await c.call('GET', '/api/srm/templates', host)).templates, {});
+    assert.equal((await c.call('PUT', '/api/admin/templates/away1', host, { subject: 'x', body: 'y', short: 'z' })).status, 403);
+    assert.equal((await c.call('PUT', '/api/admin/templates/nope', owner, { subject: 'x', body: 'y', short: 'z' })).status, 404);
+    assert.match((await c.call('PUT', '/api/admin/templates/away1', owner, { subject: 'Hello {first name}', body: '' , short: 'z' })).error, /Fill in/);
+    assert.ok((await c.call('PUT', '/api/admin/templates/away1', owner, { subject: 'Hello {first name}', body: 'We miss you, {first name}.', short: 'Miss you {first name}' })).ok);
+    assert.equal((await c.call('GET', '/api/srm/templates', host)).templates.away1.subject, 'Hello {first name}');
+    assert.ok((await c.call('DELETE', '/api/admin/templates/away1', owner)).ok);
+    assert.deepEqual((await c.call('GET', '/api/srm/templates', host)).templates, {});
+    // B-035: assigning a Host Admin to a seeker with no mentor makes them the mentor; removing moves it to the next Host Admin
+    await c.call('POST', '/api/admin/staff', owner, { email: 'host3.v049@example.com', role: 'host' });
+    const h3 = await c.login('host3.v049@example.com', 'Hari Host'), h3id = (await c.call('GET', '/api/me', h3)).user.id;
+    const hostId = (await c.call('GET', '/api/me', host)).user.id;
+    const J = async () => (await c.call('GET', `/api/admin/users/${encodeURIComponent(nid)}/journey`, owner)).journey;
+    await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [nid], host: 'host@example.com' });
+    assert.equal((await J()).mentorId, hostId, 'the Host Admin became the mentor');
+    await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [nid], host: 'host3.v049@example.com' });
+    assert.equal((await J()).mentorId, hostId, 'the first Host Admin stays the mentor');
+    assert.equal((await c.call('GET', '/api/srm/seekers', h3)).seekers.find((x) => x.userId === nid).mentorName !== null, true, 'Host Admins see the mentor');
+    await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [nid], host: 'host@example.com', remove: true });
+    assert.equal((await J()).mentorId, h3id, 'moved to the next Host Admin');
+    // a mentor set by hand always wins
+    const kim = (await c.call('GET', '/api/admin/journey?q=kim', owner)).people[0].userId;
+    await c.call('PATCH', `/api/admin/users/${encodeURIComponent(nid)}/journey`, owner, { mentorId: kim });
+    await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [nid], host: 'host3.v049@example.com', remove: true });
+    assert.equal((await J()).mentorId, kim, 'a mentor set by hand stays');
+    // Satsangis and Initiates: no automatic mentor
+    const asha = (await c.call('GET', '/api/admin/journey?q=asha', owner)).people[0];
+    if (!asha.mentorId) {
+      await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [asha.userId], host: 'host@example.com' });
+      assert.equal((await c.call('GET', `/api/admin/users/${encodeURIComponent(asha.userId)}/journey`, owner)).journey.mentorId, null, 'not for a Satsangi');
+      await c.call('POST', '/api/admin/hosts/assign', owner, { userIds: [asha.userId], host: 'host@example.com', remove: true });
+    }
+    await c.call('DELETE', '/api/admin/staff?email=host3.v049%40example.com', owner);
+  } finally {
+    for (const e of evs) await c.call('DELETE', `/api/admin/events/${e.id}`, owner);
+  }
 });

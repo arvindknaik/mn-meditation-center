@@ -1086,3 +1086,13 @@ html:not(.mc-desktop) .ev-fmt { padding: 2px 5px; }
 .evc:has(.evc-place) { grid-template-areas: "pic title rsvp" "pic meta meta" "pic place place"; }
 .evc .evc-place { grid-area: place; margin-top: -2px; }
 .ev-hero .evc-place { margin: 0 0 4px; }
+
+/* v0.49: What's new (sheet and the card once after an update) */
+.wn-card { margin-bottom: 16px; border-left: 4px solid var(--accent, #d98a1f); }
+.wn-card .wn-t { font-size: 1.05rem; margin: 0 0 6px; }
+.wn-card ul, .wn-rel ul { margin: 0 0 6px; padding-left: 18px; }
+.wn-card li, .wn-rel li { margin: 0 0 5px; line-height: 1.45; }
+.wn-acts { display: flex; gap: 8px; justify-content: flex-end; }
+.wn-body { max-height: 60vh; overflow-y: auto; }
+.wn-rel h3 { font-size: 1rem; margin: 14px 0 6px; }
+.wn-rel:first-child h3 { margin-top: 4px; }

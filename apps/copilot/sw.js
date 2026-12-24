@@ -36,6 +36,7 @@ const ASSETS = [
   './js/sync.js',
   './js/account.js',
   './js/profile.js',
+  './js/whatsnew.js',
   './js/app.js',
   './js/layout.js',
   './icons/icon.svg',
