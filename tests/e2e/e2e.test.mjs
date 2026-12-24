@@ -1802,3 +1802,22 @@ test('[admin] v0.49: Settings → Message templates: edit, preview, reset; Follo
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-v049-templates').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
+
+test('[site] v0.50.1: the holiday greeting shows on Home and on Copilot’s Today, and is gone after Jan 1', async () => {
+  const at = async (time, opts) => {
+    const { p, ctx, errors } = await page(opts);
+    await p.clock.setFixedTime(new Date(time));
+    await p.goto(SITE + '/', { waitUntil: 'networkidle' });
+    const site = await p.locator('#holiday').innerText();
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+    await p.goto(SITE + '/copilot/', { waitUntil: 'networkidle' });
+    const copilot = await p.locator('#v-home #holiday').textContent();
+    assert.deepEqual(errors, []); await ctx.close();
+    return { site, copilot, wide };
+  };
+  const last = await at('2027-01-01T23:59:00-06:00', PHONE);
+  assert.match(last.site, /Merry Christmas and Happy Holidays/); assert.match(last.copilot, /Merry Christmas and Happy Holidays/);
+  assert.equal(last.wide, false, 'the page does not scroll sideways');
+  const after = await at('2027-01-02T00:00:00-06:00', DESKTOP);
+  assert.equal(after.site, ''); assert.equal(after.copilot, '');
+});

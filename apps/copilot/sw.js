@@ -29,6 +29,7 @@ const ASSETS = [
   './js/vendor/qrcode.js',
   './js/events.js',
   '../js/types.js',   // v0.45: shared with sosmn.org
+  '../js/holiday.js',   // v0.50.1: shared with sosmn.org
   './js/library.js',
   './js/share.js',
   './js/social.js',
