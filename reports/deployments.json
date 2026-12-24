@@ -1,10 +1,10 @@
 {
   "test": {
-    "build": "v0.48-b1",
-    "commit": "63bf51f",
-    "at": "2026-12-23T06:29:33.664Z",
-    "apiFp": "a452157bdbaa2085",
-    "apiBuild": "v0.48-b1"
+    "build": "v0.49-b1",
+    "commit": "8b6c8b9",
+    "at": "2026-12-24T09:06:44.428Z",
+    "apiFp": "5850e04c1bebb509",
+    "apiBuild": "v0.49-b1"
   },
   "prod": {
     "build": "v0.48-b1",
