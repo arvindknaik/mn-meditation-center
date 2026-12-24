@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.49-b1 | 2026-12-24 | d014357 | 137/137 | v0.49 What's new per tool (Copilot sheet and once-after-update card, sosmn.org and SRM lists), follow-up templates editable in admin with new follow-ups (first-time note, welcome back, keep it up, three reminders), the Host Admin as a seeker's mentor, and SRM portal polish. |
 | v0.48-b1 | 2026-12-22 | 57ceb2d | 132/132 | v0.48 SRM: Check in tab (search anyone, only part of the email, add walk-ins), check in and 90-day contact history with notes on seeker cards; one person with several accounts: Super Admin merges with the old sign-in kept as an alias, and a Possible duplicates list. |
 | v0.47-b3 | 2026-12-22 | a411766 | 129/129 | v0.47 Faster builds, Follow-ups texting with consent, and the SRM portal at sosmn.org/srm (Host Admins sign in with Google only, see their assigned seekers' engagement, reach out with a contact log); fixed the release script so both sites are deployed. |
 | v0.47-b2 | 2026-12-22 | 0d336a2 | 127/127 | v0.48 SRM portal at sosmn.org/srm: Host Admins sign in with Google only, see just their assigned seekers with engagement (check-ins, RSVPs, days active), reach out by email, text or WhatsApp from their own accounts with a contact log and a once-a-week check; admins assign Host Admins. |

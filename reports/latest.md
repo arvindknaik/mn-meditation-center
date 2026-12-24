@@ -1,16 +1,16 @@
-# Test report — v0.48-b1 — ✅ passed
+# Test report — v0.49-b1 — ✅ passed
 
-Dec 22, 2026, 11:51 PM · commit 57ceb2d · suites: unit, api, e2e
+Dec 24, 2026, 1:37 AM · commit d014357 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 39 | 0 | 8 s |
-| api | 43 | 0 | 55 s |
-| e2e | 50 | 0 | 537 s |
+| unit | 41 | 0 | 4 s |
+| api | 44 | 0 | 52 s |
+| e2e | 52 | 0 | 154 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
-| admin | 7 | 0 |
+| admin | 8 | 0 |
 | auction | 8 | 0 |
 | calendar | 1 | 0 |
 | challenges | 14 | 0 |
@@ -24,12 +24,12 @@ Dec 22, 2026, 11:51 PM · commit 57ceb2d · suites: unit, api, e2e
 | pictures | 1 | 0 |
 | privacy | 1 | 0 |
 | public | 2 | 0 |
-| release | 8 | 0 |
+| release | 11 | 0 |
 | session | 2 | 0 |
 | seva | 2 | 0 |
 | site | 13 | 0 |
 | smile | 10 | 0 |
-| srm | 12 | 0 |
+| srm | 13 | 0 |
 | start | 1 | 0 |
 | test-as | 1 | 0 |
 | timer | 2 | 0 |
@@ -71,6 +71,8 @@ Dec 22, 2026, 11:51 PM · commit 57ceb2d · suites: unit, api, e2e
 - ✅ v0.27: "Test as" and the local test sign-in are never on in production (unit)
 - ✅ [release] every deploy deploys the database changes, the events server and both sites, in that order, before it returns (unit)
 - ✅ [release] the smoke test checks the build that was just deployed (unit)
+- ✅ [release] v0.49: release notes have a public What's new per tool (Copilot, sosmn.org, SRM), apart from the full log (unit)
+- ✅ [release] v0.49: the notes template has the three public sections (unit)
 - ✅ [release] no passwords, keys or secrets in tracked or new files (unit)
 - ✅ [srm] stages: Potential, New, Seeker, Satsangi, Initiate (unit)
 - ✅ [srm] status: Active, Drifted, Dropped, Passive, Declined (unit)
@@ -121,6 +123,7 @@ Dec 22, 2026, 11:51 PM · commit 57ceb2d · suites: unit, api, e2e
 - ✅ [srm] v0.48: the SRM portal — Host Admins see only their seekers, with engagement; the contact log; assigning Host Admins (api)
 - ✅ [srm] v0.48: check-in from the portal (in person, until 7 days after), contact history with notes (90 days) (api)
 - ✅ [people] v0.48: possible duplicates; a Super Admin merges two signed-in accounts and the old sign-in opens the main account (api)
+- ✅ [srm] v0.49: the new follow-ups (first RSVP, welcome back, keep it up, reminders), message templates, and the Host Admin as a seeker’s mentor (api)
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [library] books: choose a book, tick chapters, finish it; mark an article as read (e2e)
@@ -154,6 +157,7 @@ Dec 22, 2026, 11:51 PM · commit 57ceb2d · suites: unit, api, e2e
 - ✅ [library] v0.42: finished articles and watched talks are not suggested again until the whole list is done (e2e)
 - ✅ [copilot] v0.44: event cards in three lines with short times ("7–9 PM") (e2e)
 - ✅ [admin] v0.47: follow-ups — Text and WhatsApp for people who said OK; Host Admins see the list without send buttons (e2e)
+- ✅ [release] v0.49: What’s new per tool — Copilot card once after an update and its own sheet; sosmn.org lists only the site; SRM tab; the admin master log (e2e)
 - ✅ [site] event page says FREE and explains children and guidelines (e2e)
 - ✅ [library] Daily Quote: read the quote of the day and it counts toward the challenge (e2e)
 - ✅ [library] admin: Library tab lists books and opens the form (e2e)
@@ -171,7 +175,8 @@ Dec 22, 2026, 11:51 PM · commit 57ceb2d · suites: unit, api, e2e
 - ✅ [copilot] v0.42: header: full name, icon-only account with a mark, counts on the second line; smaller greeting; one line for short talks (e2e)
 - ✅ [site+copilot] v0.45: sosmn.org event cards match Copilot (RSVP from the card, Checked in / Missed), logo keeps its shape, layout switch in the footer; Copilot favorites RSVP and the daily commitment (e2e)
 - ✅ [srm] v0.48: sosmn.org/srm — a Host Admin signs in with Google only, sees their own seekers with engagement, reaches out and notes it; a seeker is turned away (e2e)
+- ✅ [admin] v0.49: Settings → Message templates: edit, preview, reset; Follow-ups use the short text for Text and WhatsApp (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (113 files, kept on this computer).
+Screenshots: reports/artifacts/ (118 files, kept on this computer).
