@@ -1,6 +1,24 @@
 {
   "releases": [
     {
+      "version": "0.50.1",
+      "date": "2026-12-24",
+      "summary": "A holiday greeting on sosmn.org and in Copilot",
+      "highlights": [],
+      "items": [
+        {
+          "type": "new",
+          "text": "Copilot and sosmn.org: \"Merry Christmas and Happy Holidays\" at the top of Today and of the Home page, with lights and snow. It takes itself down after January 1, 2027.",
+          "audience": "all"
+        }
+      ],
+      "public": {
+        "copilot": [],
+        "site": [],
+        "srm": []
+      }
+    },
+    {
       "version": "0.50.0",
       "date": "2026-12-24",
       "summary": "Steadier sync on iPhone, one-tap sign-in, talks play inside Copilot, a Community icon, and a one-page check-in poster",
