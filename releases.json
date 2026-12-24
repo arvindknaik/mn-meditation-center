@@ -1,6 +1,61 @@
 {
   "releases": [
     {
+      "version": "0.50.0",
+      "date": "2026-12-24",
+      "summary": "Steadier sync on iPhone, one-tap sign-in, talks play inside Copilot, a Community icon, and a one-page check-in poster",
+      "highlights": [],
+      "items": [
+        {
+          "type": "new",
+          "text": "Copilot: YouTube talks play inside Copilot with YouTube's own player (B-062), with \"Open it in YouTube\" if a video won't play there. Closing it after 30 seconds or more asks \"Did you watch it?\". Other links open as before.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Copilot and sosmn.org: Community icon (B-063). On event cards the \"Community\" tag is a small icon of people holding hands inside a closed circle, drawn for us; tapping it says the program is for Satsangis and Initiates, not open to the public. \"Initiates\" stays a text tag; Public programs show neither. Event pages keep the words, with a full-colour icon.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: sync copes with dropped connections (B-060). A network drop (\"Load failed\" on iPhone) is tried again quietly after about 5 seconds, 30 seconds, 3 minutes and then every 10 minutes, and whenever the app comes back on screen or online. Account shows \"Couldn't reach Google Drive just now. Your sittings are safe on this phone and will sync when it can.\" It turns into a \"Sync problem\" only after 30 minutes of failing.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: no sync during a sitting; it runs as soon as the sitting is over.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: diagnostics record which sync step failed (find, download or save the file), how long it took, and when it recovered.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Copilot: one-tap sign-in (B-061). When the sign-in has expired, tapping the account button signs in again and syncs without opening the Account sheet (if it's cancelled, the sheet opens). Reconnect in the sheet or on the Today banner closes the sheet when done.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Settings → Center check-in poster prints on one letter page in landscape: words on the left, a larger QR code on the right, help line and contacts at the bottom.",
+          "audience": "admin"
+        }
+      ],
+      "public": {
+        "copilot": [
+          "Talks play right inside Copilot, without switching to the YouTube app or leaving an empty tab.",
+          "Signed out? One tap on your name signs you in again and syncs, without opening Account.",
+          "When the connection drops, Copilot quietly tries again and keeps your sittings safe on your phone. No more red \"Load failed\".",
+          "Community programs show a small people-in-a-circle icon; tap it to see who they're for."
+        ],
+        "site": [
+          "Community programs show a small people-in-a-circle icon; tap it to see who they're for. \"Initiates\" stays a clear tag."
+        ],
+        "srm": []
+      }
+    },
+    {
       "version": "0.49.0",
       "date": "2026-12-24",
       "summary": "What's new for each tool, follow-up templates, and the Host Admin as a seeker's mentor",
