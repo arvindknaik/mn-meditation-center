@@ -142,8 +142,36 @@
   }
 
   /* ---------- outside links (videos, center articles): "did you watch/read it?" on return ---------- */
+  // v0.50 (B-062): YouTube talks play inside Copilot with YouTube's own player, so iPhone doesn't switch to the
+  // YouTube app and leave an empty tab behind. Other links open as before.
+  function ytId(u) { var m = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/.exec(u || ''); return m ? m[1] : ''; }
+  function ytStart(u) { var m = /[?&#](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(\d+)s?/.exec(u || ''); return m ? (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+m[3] || 0) : 0; }
+  var playDlg = null;
+  function play(x, id) {
+    if (!playDlg) {
+      playDlg = document.createElement('dialog'); playDlg.className = 'sheet play-sheet'; playDlg.id = 'playDlg'; document.body.appendChild(playDlg);
+      playDlg.addEventListener('close', function () {
+        var p = playDlg.dataset, opened = +p.at || 0;
+        playDlg.innerHTML = '';                                      // stops the video
+        if (Date.now() - opened >= 30000) askNow({ id: p.id, kind: 'video', title: p.title, at: opened });
+      });
+    }
+    var st = ytStart(x.url);
+    playDlg.dataset.id = x.id; playDlg.dataset.title = x.title || ''; playDlg.dataset.at = Date.now();
+    playDlg.innerHTML = '<div class="sheet-body"><div class="play-head"><h2 class="sheet-title">' + MC.esc(x.title || 'Talk') + '</h2>' +
+      '<button type="button" class="btn btn-ghost btn-sm" id="playClose" aria-label="Close the video">✕</button></div>' +
+      '<div class="play-frame"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&playsinline=1&rel=0' + (st ? '&start=' + st : '') + '" title="' + MC.esc(x.title || 'Talk') + '"' +
+      ' allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>' +
+      '<p class="small muted" style="margin:10px 0 0">Not playing here? <a href="' + MC.esc(x.url) + '" id="playOut">Open it in YouTube</a></p></div>';
+    $('playClose').addEventListener('click', function () { playDlg.close(); });
+    $('playOut').addEventListener('click', function () { MC.store.set(PENDING_KEY, { id: x.id, kind: x.kind, title: x.title, at: Date.now() }); playDlg.dataset.at = Date.now(); });
+    if (playDlg.showModal) playDlg.showModal(); else playDlg.setAttribute('open', '');
+    MC.track('talk_play_inline');
+  }
   function openLink(x) {
     if (MC.noSos(x.url)) { MC.toast('Find it on sos.org: ' + MC.bareUrl(x.url), 6000); return; }   // v0.35: sos.org links come later
+    var id = ytId(x.url);
+    if (id) { play(x, id); return; }
     MC.store.set(PENDING_KEY, { id: x.id, kind: x.kind, title: x.title, at: Date.now() });
     window.open(x.url, '_blank', 'noopener');
   }
@@ -152,7 +180,13 @@
     var p = MC.store.get(PENDING_KEY, null);
     if (!p || document.visibilityState !== 'visible' || Date.now() - p.at < 15000) return;
     MC.store.del(PENDING_KEY);
-    if (Date.now() - p.at > 12 * 3600000 || has(p.kind === 'video' ? 'video' : 'article', p.id)) return;
+    if (Date.now() - p.at > 12 * 3600000) return;
+    askNow(p);
+  }
+  function askNow(p) {
+    if (playDlg && playDlg.open) return;
+    MC.store.del(PENDING_KEY);
+    if (has(p.kind === 'video' ? 'video' : 'article', p.id)) return;
     if (!askDlg) { askDlg = document.createElement('dialog'); askDlg.className = 'sheet'; askDlg.id = 'askDlg'; document.body.appendChild(askDlg); }
     var v = p.kind === 'video';
     askDlg.innerHTML = '<div class="sheet-body"><h2 class="sheet-title">' + (v ? 'Did you watch it?' : 'Did you read it?') + '</h2><p>“' + MC.esc(p.title) + '”</p>' +

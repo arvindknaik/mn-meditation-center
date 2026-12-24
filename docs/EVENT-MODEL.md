@@ -16,6 +16,7 @@ Every event on sosmn.org and in Meditation Copilot has exactly one **audience**,
 - Everyone starts as a **Seeker** at first sign-in. An admin marks people as Satsangi or Initiate (already built).
 - People who may not see an event never receive it from the server (not just hidden on screen).
 - v0.45 labelled Community as "Satsang"; v0.46 changes it back to **Community**.
+- **v0.50 (B-063):** on event cards (sosmn.org and Copilot) Community shows as a small icon (people holding hands inside a closed circle) instead of the word; tapping it says "For Satsangis and Initiates, not open to the public. Please don't share it outside the satsang community." Initiates stays a text tag. Event pages keep the words, with a colour icon. The server already sends Community programs only to Satsangis, Initiates and admins.
 - **Partner-only programs are not posted** on the sosmn.org calendar. A partner program is posted only when we want our own people to join, and then its audience is one of the three above; only its location differs (see 4).
 - **Not in v0.46:** inviting specific people to a Community event (needs more thought).
 

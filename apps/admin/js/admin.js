@@ -1569,7 +1569,7 @@
           '<form id="fvForm" style="margin-top:12px"><label class="field" for="fvUrl">YouTube link or a page on sos.org</label><input class="input" id="fvUrl" type="url" placeholder="https://" required>' +
           '<div class="grid2"><div><label class="field" for="fvTitle">Title</label><input class="input" id="fvTitle" maxlength="120"></div><div><label class="field" for="fvCap">Caption (optional)</label><input class="input" id="fvCap" maxlength="200"></div></div>' +
           '<p class="error" id="fvErr"></p><button class="btn btn-primary" type="submit">Add</button></form></div>' +
-        '<div class="card"><h2>Center check-in poster</h2><p class="small">A QR code for the center’s door: people scan it, sign in once, and are checked in to whichever event is on. Print it on letter paper.</p>' +
+        '<div class="card"><h2>Center check-in poster</h2><p class="small">A QR code for the center’s door: people scan it, sign in once, and are checked in to whichever event is on. It prints on one letter page in landscape.</p>' +
           '<div class="qr-box" style="max-width:220px">' + qrSvg(SITE + '/checkin/') + '</div><p class="small muted">' + esc(SITE + '/checkin/') + '</p>' +
           '<button class="btn btn-soft" id="posterBtn" type="button">🖨 Open the poster to print</button>' +
           '<p class="small muted" style="margin-top:10px">Each event also has its own code and QR: Events → an event → Door code &amp; QR.</p></div>' +
@@ -1602,14 +1602,28 @@
       $('posterBtn').onclick = function () {
         var url = SITE + '/checkin/', w = window.open('', '_blank');
         if (!w) { toast('Please allow pop-ups to print the poster.'); return; }
+        // v0.50: one letter page in landscape: words on the left, the code on the right
         w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Check in · Minneapolis Center</title><style>' +
-          'body{font-family:Georgia,serif;text-align:center;color:#3b2466;margin:0;padding:40px 24px}h1{font-size:44px;margin:10px 0 6px}' +
-          'p{font-family:system-ui,sans-serif;font-size:20px;margin:8px 0;color:#333}.qr{width:380px;height:380px;margin:24px auto}.qr svg{width:100%;height:100%}' +
-          '.small{font-size:14px;color:#777}@media print{button{display:none}}</style></head><body>' +
-          '<div style="font-size:48px">🙏</div><h1>Welcome! Please check in</h1><p>Scan with your phone camera</p><div class="qr">' + qrSvg(url) + '</div>' +
-          '<p><b>1.</b> Scan the code &nbsp; <b>2.</b> Sign in with Google or Microsoft (first time only) &nbsp; <b>3.</b> You’re checked in</p>' +
-          '<p class="small">Science of Spirituality · Minneapolis Meditation Center<br>' + esc(url) + '</p>' +
-          '<button onclick="window.print()" style="margin-top:20px;font-size:18px;padding:10px 24px">Print</button></body></html>');
+          '@page{size:letter landscape;margin:0}*{box-sizing:border-box}html,body{margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+          'body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#2a1f45;background:#fff}' +
+          '.page{width:11in;height:8.5in;display:flex;flex-direction:column;overflow:hidden;margin:0 auto}' +
+          '.bar{height:.22in;background:#5b2d90}.bar.gold{background:#c9a227}' +
+          '.main{flex:1;display:flex;align-items:center;gap:.45in;padding:.3in .6in}' +
+          '.words{flex:1;min-width:0}.org{font-size:15px;letter-spacing:.14em;font-weight:700;color:#5b2d90;margin:0 0 14px;line-height:1.5}' +
+          'h1{font-family:Georgia,serif;font-size:56px;line-height:1.05;margin:0 0 10px;color:#3b2466}.sub{font-size:22px;color:#444;margin:0 0 26px}' +
+          'ol{list-style:none;padding:0;margin:0 0 26px}li{display:flex;align-items:center;gap:14px;font-size:22px;margin:0 0 14px}' +
+          'li b{flex:none;width:40px;height:40px;border-radius:50%;background:#5b2d90;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px}' +
+          'li small{display:block;color:#666;font-size:16px}.help{font-size:17px;color:#555;line-height:1.5;margin:0}' +
+          '.qrbox{flex:none;width:5.1in;height:5.1in;border:5px solid #5b2d90;border-radius:28px;padding:.3in;display:flex;align-items:center;justify-content:center}' +
+          '.qrbox svg{width:100%;height:100%}.foot{text-align:center;font-size:14px;color:#777;padding:0 0 .14in}' +
+          '.print{position:fixed;top:12px;right:12px;font-size:16px;padding:8px 18px}@media print{.print{display:none}}</style></head><body><div class="page">' +
+          '<div class="bar"></div><div class="main"><div class="words">' +
+          '<p class="org">SCIENCE OF SPIRITUALITY<br>MINNEAPOLIS CENTER</p><h1>Welcome!<br>Please check in</h1><p class="sub">Scan with your phone camera</p>' +
+          '<ol><li><b>1</b><span>Scan the code</span></li><li><b>2</b><span>Sign in with Google or Microsoft<small>(first time only)</small></span></li><li><b>3</b><span>You’re checked in</span></li></ol>' +
+          '<p class="help">Each adult checks in on their own phone.<br>No phone or need help? Please ask the host at the welcome table.</p></div>' +
+          '<div class="qrbox">' + qrSvg(url) + '</div></div>' +
+          '<p class="foot">' + esc(url) + ' · Questions: 612-216-4444 · MinneapolisCenter@sos.org</p><div class="bar gold"></div></div>' +
+          '<button class="print" onclick="window.print()">Print</button></body></html>');
         w.document.close();
       };
     }).catch(fail);

@@ -738,3 +738,8 @@ html.mc-desktop .cal-dg-cards .evc { margin: 0; }
 .srm-page .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 560px) { .srm-page .grid2 { grid-template-columns: 1fr; } .srm-ev { flex-wrap: wrap; } }
 .srm-rel { font-size: 1rem; margin: 14px 0 4px; }
+
+/* v0.50 (B-063): Community icon on cards, full words with the colour icon on the event page */
+.ev-comm { color: var(--navy); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; min-height: 0; opacity: 1; }
+.comm-line { display: flex; align-items: center; gap: 10px; font-size: .95rem; margin: 6px 0 12px; }
+.comm-line svg { flex: none; }

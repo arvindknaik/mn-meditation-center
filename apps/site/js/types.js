@@ -29,6 +29,56 @@
   var ORDER = ['talk', 'symposium', 'workshop', 'satsang', 'darshan', 'celebration', 'retreat', 'camp', 'cooking', 'festival'];
   // v0.46: Public (everyone) · Community (Satsangis and Initiates; stored as "satsang") · Initiates
   var AUDIENCE = { 'public': 'Public', satsang: 'Community', initiates: 'Initiates' };
+  /* v0.50 (B-063): Community programs show a small icon (a few people holding hands inside a closed circle) instead of
+     the word; tapping it explains. "Initiates" stays a clear text tag. Drawn for us; one colour on cards, full colour in the note. */
+  var COMM = '<circle cx="12" cy="12" r="10.2"/><circle cx="12" cy="7.9" r="1.6"/><circle cx="7.2" cy="10.3" r="1.4"/><circle cx="16.8" cy="10.3" r="1.4"/>' +
+    '<path d="M9.6 17.4v-2.6c0-1.4 1.1-2.5 2.4-2.5s2.4 1.1 2.4 2.5v2.6"/><path d="M5.2 16.6v-1.9c0-1.2.9-2.2 2-2.2.7 0 1.2.3 1.6.8"/><path d="M18.8 16.6v-1.9c0-1.2-.9-2.2-2-2.2-.7 0-1.2.3-1.6.8"/>';
+  function commIcon(size) {
+    var n = size || 16;
+    return '<svg class="comm-ico" viewBox="0 0 24 24" width="' + n + '" height="' + n + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + COMM + '</svg>';
+  }
+  function commColour(size) {
+    var n = size || 56;
+    return '<svg class="comm-ico-c" viewBox="0 0 24 24" width="' + n + '" height="' + n + '" aria-hidden="true" focusable="false" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+      '<circle cx="12" cy="12" r="10.2" stroke="#5b2d90" stroke-width="1.4"/>' +
+      '<path d="M5.2 16.6v-1.9c0-1.2.9-2.2 2-2.2.7 0 1.2.3 1.6.8" stroke="#0f9d8a" stroke-width="2"/><path d="M18.8 16.6v-1.9c0-1.2-.9-2.2-2-2.2-.7 0-1.2.3-1.6.8" stroke="#e0567a" stroke-width="2"/>' +
+      '<path d="M9.6 17.4v-2.6c0-1.4 1.1-2.5 2.4-2.5s2.4 1.1 2.4 2.5v2.6" stroke="#3f8fd6" stroke-width="2"/>' +
+      '<circle cx="12" cy="7.9" r="1.6" fill="#e9a96b"/><circle cx="7.2" cy="10.3" r="1.4" fill="#e9a96b"/><circle cx="16.8" cy="10.3" r="1.4" fill="#e9a96b"/>' +
+      '<path d="M8.8 13.2l1.2-.4M15.2 13.2l-1.2-.4" stroke="#c9a227" stroke-width="1.4"/></svg>';
+  }
+  var COMM_LABEL = 'Community program, not open to the public';
+  // The audience on a card: nothing for Public, the icon for Community, the word for Initiates
+  function audTag(e, cls) {
+    var a = (e && e.access) || 'public';
+    if (a === 'satsang') return '<button type="button" class="ev-comm" data-comm aria-label="' + COMM_LABEL + '" title="Community program: not open to the public">' + commIcon(17) + '</button>';
+    if (a === 'initiates') return '<span class="' + (cls || 'ev-aud') + ' aud-init">Initiates</span>';
+    return '';
+  }
+  var noteDlg = null;
+  (function () {   // base look for the icon and the note (the sites' own CSS can change it: these rules have no weight)
+    var st = document.createElement('style');
+    st.textContent = ':where(.ev-comm){display:inline-flex;align-items:center;justify-content:center;border:1px solid currentColor;border-radius:99px;padding:1px 6px;background:transparent;color:inherit;cursor:pointer;line-height:1;vertical-align:middle;min-height:22px;opacity:.85}' +
+      ':where(.ev-comm):hover{opacity:1}:where(.comm-note){border:0;border-radius:20px;padding:0;max-width:340px;width:calc(100% - 40px);background:var(--card,var(--surface,#fff));color:var(--text,#222);box-shadow:0 10px 40px rgba(0,0,0,.25)}' +
+      '.comm-note::backdrop{background:rgba(18,10,31,.45)}.comm-note div{padding:22px 22px 18px;text-align:center}.comm-note h2{font-size:1.15rem;margin:8px 0 6px}.comm-note p{margin:0 0 14px;line-height:1.45;font-size:.95rem}' +
+      '.comm-note button{font:inherit;border:0;border-radius:99px;padding:9px 22px;background:#5b2d90;color:#fff;cursor:pointer}';
+    (document.head || document.documentElement).appendChild(st);
+  })();
+  function commNote() {
+    if (!noteDlg) {
+      noteDlg = document.createElement('dialog'); noteDlg.className = 'comm-note'; noteDlg.setAttribute('aria-labelledby', 'commNoteT');
+      noteDlg.innerHTML = '<div>' + commColour(64) + '<h2 id="commNoteT">Community program</h2><p>For Satsangis and Initiates, not open to the public. Please don\u2019t share it outside the satsang community.</p>' +
+        '<button type="button">OK</button></div>';
+      noteDlg.querySelector('button').addEventListener('click', function () { noteDlg.close(); });
+      noteDlg.addEventListener('click', function (ev) { if (ev.target === noteDlg) noteDlg.close(); });
+      document.body.appendChild(noteDlg);
+    }
+    if (noteDlg.showModal) noteDlg.showModal(); else noteDlg.setAttribute('open', '');
+  }
+  // One listener for every card on both sites: the icon sits inside the card's link, so stop the link opening
+  document.addEventListener('click', function (ev) {
+    var b = ev.target && ev.target.closest && ev.target.closest('[data-comm]'); if (!b) return;
+    ev.preventDefault(); ev.stopPropagation(); commNote();
+  }, true);
   I.intro = I.talk;   // older events and links
   function type(k) { return I[k] || I.workshop; }
   // A coloured tile with the type's icon; size in px (default 44)
@@ -162,5 +212,5 @@
     mentor: ['No mentor yet', 'Comes regularly; pair them with a mentor (admins)']
   };
   window.SOS_TYPES = { srm: { message: srmMessage, FU: SRM_FU, TPL: SRM_TPL, fill: fill, first: first }, ui: ui, whereBlock: whereBlock, placeText: placeText, placeLine: placeLine, order: ORDER, label: function (k) { return type(k).label; }, color: function (k) { return type(k).color; }, icon: icon, thumb: thumb, AUDIENCE: AUDIENCE,
-    homeUpcoming: homeUpcoming, homeRecent: homeRecent };
+    homeUpcoming: homeUpcoming, homeRecent: homeRecent, audTag: audTag, commIcon: commIcon, commColour: commColour, commNote: commNote, COMM_LABEL: COMM_LABEL };
 })();

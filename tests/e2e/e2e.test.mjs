@@ -37,7 +37,8 @@ async function page(opts, init = {}) {
   // blocked. On a computer with internet they could keep the page from ever going quiet ("networkidle") and stall a test at random.
   await ctx.route((u) => !/^(https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/|data:|blob:)/.test(u.href), (r) => r.abort('blockedbyclient'));
   const seed = { 'meditation-copilot:api-override': srv.base, ...init };
-  await ctx.addInitScript((s) => { if (!sessionStorage.getItem('seeded')) { for (const k in s) localStorage.setItem(k, JSON.stringify(s[k])); sessionStorage.setItem('seeded', '1'); } }, seed);
+  // (v0.50: inside a blocked frame, e.g. the YouTube player, storage isn't allowed: skip it there)
+  await ctx.addInitScript((s) => { try { if (!sessionStorage.getItem('seeded')) { for (const k in s) localStorage.setItem(k, JSON.stringify(s[k])); sessionStorage.setItem('seeded', '1'); } } catch (e) {} }, seed);
   const p = await ctx.newPage(); const errors = [];
   p.on('pageerror', (e) => errors.push(String(e) + (process.env.E2E_STACK ? e.stack : '')));
   return { p, ctx, errors };
@@ -246,6 +247,57 @@ test('[library] Learn hub: top 5 of each type, search with quotes, Saved, and a 
     await p.goto(SITE + '/copilot/#learn?list=quiz'); await p.waitForTimeout(300); assert.ok(await p.$('#learnList .mk.done'), 'passed quiz shows ✓');
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-learn').catch(() => {}); throw e; } finally { await ctx.close(); }
+});
+
+test('[library] v0.50: a YouTube talk plays inside Copilot (no new tab) and asks "Did you watch it?" on close', async () => {
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await signInCopilot(p, 'talks50@example.com');
+    let newTabs = 0; ctx.on('page', () => newTabs++);
+    await p.evaluate(() => MC.library.openLink({ id: 'v50-talk', kind: 'video', title: 'A short talk (v050)', url: 'https://www.youtube.com/watch?v=abcdefghijk&t=1m30s' }));
+    await p.waitForSelector('#playDlg[open] iframe', { timeout: 5000 });
+    const src = await p.getAttribute('#playDlg iframe', 'src');
+    assert.match(src, /^https:\/\/www\.youtube-nocookie\.com\/embed\/abcdefghijk\?autoplay=1&playsinline=1&rel=0&start=90$/);
+    assert.match(await p.getAttribute('#playOut', 'href'), /youtube\.com\/watch\?v=abcdefghijk/, 'a way out to YouTube if it won’t play here');
+    assert.equal(newTabs, 0, 'no new tab');
+    await shot(p, 'v050-copilot-talk-player');
+    await p.evaluate(() => { document.getElementById('playDlg').dataset.at = Date.now() - 60000; });   // as if watched for a minute
+    await p.click('#playClose');
+    await p.waitForSelector('#askDlg[open]', { timeout: 5000 });
+    assert.match(await p.textContent('#askDlg'), /Did you watch it\?[\s\S]*A short talk \(v050\)/);
+    assert.equal(await p.$('#playDlg iframe'), null, 'closing stops the video');
+    await p.click('#askYes');
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v050-talk').catch(() => {}); throw e; } finally { await ctx.close(); }
+});
+
+test('[copilot] v0.50: a dropped connection while syncing is retried quietly (no red "Sync problem"), and there is no sync during a sitting', async () => {
+  const { p, ctx, errors } = await page(PHONE);
+  try {
+    await signInCopilot(p, 'sync50@example.com');
+    await p.evaluate(() => {
+      const X = MC.sync.providers.test; window.__pull = X.pull; window.__pulls = 0;
+      X.pull = () => { window.__pulls++; return Promise.reject(Object.assign(new Error('Load failed'), { network: true })); };
+    });
+    await p.evaluate(() => MC.sync.run());
+    assert.equal(await p.evaluate(() => MC.sync.state().status), 'waiting');
+    await p.click('#accountBtn'); await p.waitForSelector('#accountDlg[open]');
+    const t = await p.textContent('#accountBody');
+    assert.match(t, /Will sync when it can/); assert.match(t, /Your sittings are safe on this phone and will sync when it can/);
+    assert.doesNotMatch(t, /Sync problem|Load failed/);
+    await shot(p, 'v050-copilot-sync-waiting');
+    await p.click('#accountClose');
+    assert.ok(await p.evaluate(() => MC.diag.all().some((d) => (d.type || d.t || d.event) === 'sync_network' || JSON.stringify(d).includes('sync_network'))), 'diagnostics note the failing step');
+    // the connection is back: the next try syncs
+    await p.evaluate(() => { MC.sync.providers.test.pull = window.__pull; return MC.sync.run(); });
+    assert.equal(await p.evaluate(() => MC.sync.state().status), 'ok');
+    // during a sitting: nothing is synced until it's over
+    await p.evaluate(() => { window.__realActive = MC.timerActive; MC.timerActive = () => true; const X = MC.sync.providers.test; window.__pulls = 0; const real = window.__pull; X.pull = () => { window.__pulls++; return real(); }; return MC.sync.run(); });
+    assert.equal(await p.evaluate(() => window.__pulls), 0, 'no sync during a sitting');
+    await p.evaluate(() => { MC.timerActive = window.__realActive; MC.emit('timer', { active: false }); });
+    await p.waitForFunction(() => window.__pulls > 0, null, { timeout: 6000 });
+    assert.deepEqual(errors, []);
+  } catch (e) { await shot(p, 'FAILED-v050-sync').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
 
 test('[library] admin: Library tab lists books and opens the form', async () => {
@@ -1414,7 +1466,17 @@ test('[site+copilot+admin] v0.46: event model — place line on cards (option A)
         {
           assert.ok(ok, 'the home program is on Today');
           const txt = await p.locator('#homeEvents .evc', { hasText: 'Home satsang (v046)' }).first().textContent();
-          assert.match(txt, /Private home · Plymouth/); assert.match(txt, /Community/);
+          assert.match(txt, /Private home · Plymouth/);
+          // v0.50 (B-063): the Community word became an icon; tapping it explains and doesn't open the event
+          const card = p.locator('#homeEvents .evc', { hasText: 'Home satsang (v046)' }).first();
+          assert.doesNotMatch(txt, /Community/, 'no Community word on the card');
+          assert.equal(await card.locator('[data-comm]').getAttribute('aria-label'), 'Community program, not open to the public');
+          const before = p.url(); await card.locator('[data-comm]').click();
+          await p.waitForSelector('dialog.comm-note[open]', { timeout: 5000 });
+          assert.match(await p.textContent('dialog.comm-note'), /For Satsangis and Initiates, not open to the public/);
+          assert.equal(p.url(), before, 'the event did not open');
+          await shot(p, 'v050-copilot-community-note');
+          await p.click('dialog.comm-note button'); assert.equal(await p.$('dialog.comm-note[open]'), null);
           await shot(p, 'v046-copilot-home-card');
         }
         assert.deepEqual(errors, []);
@@ -1653,6 +1715,9 @@ test('[srm] v0.48: the Check in tab (search anyone, check in, undo, add a walk-i
 });
 
 test('[release] v0.49: What’s new per tool — Copilot card once after an update and its own sheet; sosmn.org lists only the site; SRM tab; the admin master log', async () => {
+  // v0.50: the newest released version comes from the built lists, so this test doesn't need changing at each release
+  const newest = async (f) => (await (await fetch(SITE + '/whats-new/' + f)).json()).releases[0].label.replace(/\./g, '\\.');
+  const CP = new RegExp(await newest('copilot.json')), SR = new RegExp(await newest('srm.json'));
   {
     const { p, ctx, errors } = await page(PHONE);
     try {
@@ -1663,12 +1728,12 @@ test('[release] v0.49: What’s new per tool — Copilot card once after an upda
       await p.evaluate(() => localStorage.setItem('meditation-copilot:whatsnew-seen', JSON.stringify('0.40.0')));
       await p.reload({ waitUntil: 'networkidle' });
       await p.waitForSelector('#wnCard .wn-card', { timeout: 10000 });
-      assert.match(await p.textContent('#wnCard'), /New in Copilot\s*v0\.48/);
+      assert.match(await p.textContent('#wnCard'), new RegExp('New in Copilot\\s*' + CP.source));
       assert.ok(await p.locator('#wnCard li').count() <= 3, 'three lines at most');
       await shot(p, 'v049-copilot-card');
       await p.click('#wnAll'); await p.waitForSelector('#wnDlg[open] .wn-rel', { timeout: 10000 });
       const rels = await p.$$eval('#wnDlg .wn-rel h3', (l) => l.map((h) => h.textContent));
-      assert.ok(rels.length >= 5 && /v0\.48/.test(rels[0]) && rels.some((x) => /v0\.16 – v0\.24/.test(x)), rels.join(' | '));
+      assert.ok(rels.length >= 5 && CP.test(rels[0]) && rels.some((x) => /v0\.16 – v0\.24/.test(x)), rels.join(' | '));
       assert.doesNotMatch(await p.textContent('#wnDlg'), /Host Admin|admin:|Seva Portal/, 'only Copilot');
       await shot(p, 'v049-copilot-sheet');
       await p.click('#wnClose');
@@ -1692,7 +1757,7 @@ test('[release] v0.49: What’s new per tool — Copilot card once after an upda
       await p.goto(ADMIN + '/whats-new.html', { waitUntil: 'networkidle' });
       assert.match(await p.textContent('body'), /Public What’s new before v0\.49/);
       const srm = await (await fetch(SITE + '/whats-new/srm.json')).json();
-      assert.deepEqual(srm.releases.map((r) => r.label), ['v0.48', 'v0.47']);
+      assert.deepEqual(srm.releases.map((r) => r.label).slice(-2), ['v0.48', 'v0.47'], 'SRM starts at v0.47 (releases before it had nothing for SRM)');
     } finally { await ctx.close(); }
   }
   {
@@ -1701,7 +1766,7 @@ test('[release] v0.49: What’s new per tool — Copilot card once after an upda
       await p.goto(SITE + '/srm/#new', { waitUntil: 'networkidle' });
       await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'host@example.com'); await p.click('#tBtn');
       if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
-      await p.waitForFunction(() => /What’s new for Host Admins/.test(document.getElementById('srmNew')?.textContent || '') && /v0\.48/.test(document.getElementById('srmNew').textContent), null, { timeout: 15000 });
+      await p.waitForFunction((src) => /What’s new for Host Admins/.test(document.getElementById('srmNew')?.textContent || '') && new RegExp(src).test(document.getElementById('srmNew').textContent), SR.source, { timeout: 15000 });
       await shot(p, 'v049-srm-whats-new');
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }

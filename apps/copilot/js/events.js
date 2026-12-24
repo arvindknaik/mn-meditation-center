@@ -27,6 +27,8 @@
   var MSG_KEY = 'meditation-copilot:event-messages';      // events I've left a note on for the center (for the +5 reward; was: public reflections)
   var SETTINGS_KEY = 'meditation-copilot:center-settings';
   function badge(e) { var a = e.access || 'public'; return a === 'public' ? '' : '<span class="badge ' + a + '">' + ACCESS[a] + '</span>'; }
+  // v0.50 (B-063): on cards and rows, Community is a small icon (tap for a note) and Initiates stays a word; the event page keeps the words
+  function cardBadge(e) { var T = window.SOS_TYPES; return T && T.audTag ? T.audTag(e, 'badge initiates') : badge(e); }
   function flyerUrl(id, size) { return base() + '/api/flyers/' + encodeURIComponent(id) + (size ? '?size=' + (size === true ? 'thumb' : size) : ''); }   // v0.37: true/'thumb', 'medium' or full
 
   function base() { return String(MC.store.get('meditation-copilot:api-override', null) || CFG.apiBase || '').replace(/\/+$/, ''); }
@@ -255,7 +257,7 @@
     return '<a class="ev-row' + (e.status === 'cancelled' ? ' cx' : '') + '" href="' + MC.esc(linkFor(e)) + '"><span class="ev-date"><b>' + new Date(e.startsAt).getDate() + '</b>' +
       new Date(e.startsAt).toLocaleDateString(undefined, { month: 'short' }) + '</span>' +
       (e.flyerId ? '<img class="ev-thumb" src="' + MC.esc(flyerUrl(e.flyerId, true)) + '" alt="" loading="lazy">' : '') +
-      '<span class="ag-main"><b>' + MC.esc(e.title) + '</b> ' + badge(e) + '<small>' +
+      '<span class="ag-main"><b>' + MC.esc(e.title) + '</b> ' + cardBadge(e) + '<small>' +
       MC.esc(fmtWhen(e).split(' · ')[1]) + ' · ' + MC.esc(FORMAT[e.format] || '') + (e.going ? ' · ' + e.going + ' going' : '') + '</small></span>' + tag + '</a>';
   }
   /* v0.16: events live on sosmn.org (RSVP, calendar, check-in). The app only links there and keeps the
@@ -326,7 +328,7 @@
     // v0.45: the labels in the same order as sosmn.org: event type · audience · In person / Online; then ☆ to save it.
     // People who are signed in and have RSVP'd at least once also see how many are going.
     var fav = favOf(e), count = showCounts() && e.going ? ' · ' + e.going + ' going' : '';
-    var tags = (T ? '<span class="ev-type">' + MC.esc(T.label(e.kind)) + '</span>' : '') + badge(e) + fmtChip(e) +
+    var tags = (T ? '<span class="ev-type">' + MC.esc(T.label(e.kind)) + '</span>' : '') + cardBadge(e) + fmtChip(e) +
       (past || !signedInMode() ? '' : '<button class="evc-fav' + (fav ? ' on' : '') + '" type="button" data-fav-ev="' + MC.esc(e.id) + '" data-fav-kind="' + (fav || '') + '" aria-pressed="' + !!fav + '" aria-label="' + (fav ? 'Saved in your favorites' : 'Save to your favorites') + '" title="' + (fav ? 'In your favorites' : 'Save to your favorites') + '">' + (fav ? '★' : '☆') + '</button>');
     // v0.45: one RSVP status per event, wherever the card shows (Today, Upcoming, Your favorites)
     var rs = rsvpOf(e);
@@ -491,6 +493,7 @@
     html += '<div class="card">' + (e.flyerId ? '<a href="' + MC.esc(flyerUrl(e.flyerId)) + '" target="_blank" rel="noopener"><img class="flyer" src="' + MC.esc(flyerUrl(e.flyerId, 'medium')) + '" alt="Event flyer"></a>' : '') +
       '<span class="ev-format">' + MC.esc(FORMAT[e.format] || '') + '</span> ' + badge(e) +
       '<h1 class="ev-title">' + MC.esc(e.title) + '</h1>' +
+      (e.access === 'satsang' && window.SOS_TYPES && window.SOS_TYPES.commColour ? '<p class="comm-line">' + window.SOS_TYPES.commColour(30) + ' <span><b>Community program:</b> for Satsangis and Initiates, not open to the public. Please don\u2019t share it outside the satsang community.</span></p>' : '') +
       '<p class="ev-when">' + MC.ui('calendar', 16) + ' ' + MC.esc(fmtWhen(e)) + (e.repeats ? '<br><span class="small muted">↻ ' + MC.esc(REPEAT[e.repeats] || '') + '</span>' : '') + '</p>' +
       (cancelled ? '<div class="status behind" style="margin:10px 0">This event has been cancelled.</div>' : '') +
       (e.venue || e.address ? '<p class="small" style="margin:6px 0">' + MC.ui('pin', 15) + ' <b>' + MC.esc(e.venue || '') + '</b>' + (e.address ? '<br><a href="https://maps.google.com/?q=' + encodeURIComponent(e.address) + '" target="_blank" rel="noopener">' + MC.esc(e.address) + ' ↗</a>' : '') + '</p>' : '') +

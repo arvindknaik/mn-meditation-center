@@ -213,7 +213,7 @@
   // v0.45: the labels in one order on both sites: event type · audience · In person / Online, then ☆ to save it (signed in)
   function cardTags(e, past) {
     var fav = favLocal[e.id] !== undefined ? favLocal[e.id] : e.myFav;
-    return '<span class="evc-tags"><span class="ev-type">' + esc(T.label(e.kind)) + '</span>' + (e.access !== 'public' ? '<span class="ev-aud">' + esc(T.AUDIENCE[e.access] || '') + '</span>' : '') + fmtChips(e) +
+    return '<span class="evc-tags"><span class="ev-type">' + esc(T.label(e.kind)) + '</span>' + T.audTag(e) + fmtChips(e) +
       (past || !S.valid() ? '' : '<button class="evc-fav' + (fav ? ' on' : '') + '" type="button" data-fav-ev="' + esc(e.id) + '" data-fav-kind="' + (fav || '') + '" aria-pressed="' + !!fav + '" aria-label="' + (fav ? 'In your favorites' : 'Save to your favorites') + '" title="' + (fav ? 'In your favorites' : 'Save to your favorites') + '">' + (fav ? '★' : '☆') + '</button>') + '</span>';
   }
   // "12 going" for people who are signed in and have RSVP'd at least once (remembered on this device)
@@ -475,6 +475,7 @@
     var html = '<article class="card ev-page">' + (img ? '<a class="ev-flyer" href="' + esc(big) + '" target="_blank" rel="noopener" title="Open the full flyer"><img src="' + esc(img) + '" alt="Event flyer"></a>' : '') +
       '<div class="ev-page-body"><div class="ev-type">' + T.icon(e.kind, 40) + '<p class="kicker">' + kicker(e) + (e.repeats ? ' · repeats ' + esc(e.repeats) : '') + '</p></div>' +
       '<h1>' + esc(e.title) + '</h1>' + (cx ? '<p class="notice warn"><b>This event was cancelled.</b></p>' : '') +
+      (e.access === 'satsang' ? '<p class="comm-line">' + T.commColour(30) + ' <span><b>Community program:</b> for Satsangis and Initiates, not open to the public. Please don\u2019t share it outside the satsang community.</span></p>' : '') +
       '<p class="free-line">' + FREE + ' <span>This program is free of charge, like all our programs. No registration fee, no donations expected.</span></p>' +
       '<p class="ev-when big">' + T.ui('calendar', 18) + ' ' + esc(fmtE(e, e.startsAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })) + '<br>' + T.ui('clock', 18) + ' ' +
         esc(fmtE(e, e.startsAt, { hour: 'numeric', minute: '2-digit' }) + ' – ' + fmtE(e, e.endsAt, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })) + '</p>' +

@@ -38,8 +38,6 @@ Ideas and requests not built yet. Each item gets an ID; when it's built, it move
 | B-032 | Automatic texts from the center's number (e.g. reminders an hour before) | Later | Dec 22, 2026 | Twilio + US carrier registration; about $5–7 a month; `SOSMN-MESSAGING.md` |
 | B-033 | Audience suggestions for a new event (by stage, interest, last visit) | Later | SRM 6.5, Nov 25, 2026 | |
 | B-034 | Interests and language in Your details; unsubscribe link in every email | Later | SRM phase 2 | |
-| B-035 | Host Admin becomes the mentor for seekers: assigning a Host Admin to a seeker (Potential, New, Seeker) with no mentor makes the first Host Admin their mentor; a mentor set by hand always wins; Satsangis and Initiates get a mentor separately; becoming Satsangi/Initiate keeps the mentor. Removing that Host Admin moves the mentor to the next Host Admin (or none). Fill in existing seekers once. Show "Mentor" on seeker cards in the portal | Built in v0.49 | Arvind, Dec 23, 2026 | Mentor and Host Admins stay separate concepts |
-| B-036 | Follow-up templates: 10 follow-ups (A Coming for the first time?, 1 Trouble getting started, 2 Welcome, 3 Missed you, 4–6 reminders at 3–5 / 5–10 / 10+ weeks for people who came 2+ times, 7 Welcome back after 5+ weeks, 8 Keep it up every 4 weeks for regulars, 9 Orientation done), each with an email and a short text; editable in admin → Settings → Message templates (Super Admins and Admins) | Built in v0.49 | Arvind, Dec 24, 2026 | Drafts: project doc `SOSMN-FOLLOWUP-TEMPLATES.md`; reminders skipped when they've said Going to an upcoming program |
 
 ## Seva
 | ID | Item | Status | Source | Notes |
@@ -60,3 +58,9 @@ Ideas and requests not built yet. Each item gets an ID; when it's built, it move
 | — | SRM portal, check-in, contact history, merging accounts | v0.47, v0.48 |
 | B-001 | Public What's new per tool (Copilot, sosmn.org, SRM): by release, only new and improved features people notice, releases with nothing left out; admin What's new is the master log. History v0.16–v0.48 written once (some combined). Decided with Arvind Dec 23, 2026 | v0.49 |
 | B-002 | "New in Copilot" card on Today, once after an update (not on a first visit) | v0.49 |
+| B-035 | Host Admin becomes the mentor for seekers (moves to the next Host Admin when removed; a mentor set by hand wins; not for Satsangis and Initiates) | v0.49 |
+| B-036 | Follow-up templates (10 follow-ups, email and short text), editable in admin → Settings → Message templates | v0.49 |
+| B-060 | Sync that copes with iPhone network drops: quiet retries, a calm message (red only after 30 minutes), no sync during a sitting, diagnostics name the failing step | v0.50 |
+| B-061 | One-tap sign-in and sync: an expired sign-in is renewed from the account button without opening the Account sheet | v0.50 |
+| B-062 | Talks play inside Copilot with YouTube's own player ("Open it in YouTube" as a way out; if it isn't satisfying, switch to opening YouTube in the same tab) | v0.50 |
+| B-063 | Community icon (people holding hands in a closed circle) on event cards, with a tap note; "Initiates" stays a tag; event pages keep the words with a colour icon | v0.50 |

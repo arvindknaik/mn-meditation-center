@@ -24,6 +24,16 @@
   var state = { status: 'idle', error: '' };
 
   function err(msg, extra) { var e = new Error(msg); if (extra) Object.keys(extra).forEach(function (k) { e[k] = extra[k]; }); return e; }
+  // v0.50 (B-060): a fetch that marks network drops ("Load failed" on iPhone, "Failed to fetch" elsewhere) and busy servers,
+  // so sync can try again quietly instead of showing a red problem.
+  var step = '';
+  function net(url, opts, name) {
+    if (name) step = name;
+    return fetch(url, opts).then(function (r) {
+      if (r.status === 429 || r.status >= 500) throw err((name || 'Request') + ' error ' + r.status, { network: true, status: r.status });
+      return r;
+    }, function (e) { throw err(String((e && e.message) || e || 'Network error'), { network: true }); });
+  }
 
   function loadScript(src) {
     return new Promise(function (res, rej) {
@@ -96,11 +106,11 @@
     },
     pull: function () {
       var q = encodeURIComponent("name='" + FILE + "' and trashed=false");
-      return gApi('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=' + q + '&fields=files(id,modifiedTime)&orderBy=modifiedTime%20desc')
+      return gApi('https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=' + q + '&fields=files(id,modifiedTime)&orderBy=modifiedTime%20desc', null, 'find')
         .then(function (list) {
           var f = list && list.files && list.files[0];
           if (!f) return { data: null, ref: null };
-          return gApi('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?alt=media')
+          return gApi('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?alt=media', null, 'download')
             .then(function (data) { return { data: data, ref: f.id }; });
         });
     },
@@ -108,21 +118,21 @@
       var body = JSON.stringify(snap);
       if (ref) {
         return gApi('https://www.googleapis.com/upload/drive/v3/files/' + encodeURIComponent(ref) + '?uploadType=media&fields=id',
-          { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: body });
+          { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: body }, 'save');
       }
       var b = 'mc' + Math.random().toString(36).slice(2);
       var multipart = '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' +
         JSON.stringify({ name: FILE, parents: ['appDataFolder'], mimeType: 'application/json' }) + '\r\n' +
         '--' + b + '\r\nContent-Type: application/json\r\n\r\n' + body + '\r\n--' + b + '--';
       return gApi('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',
-        { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: multipart });
+        { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: multipart }, 'save');
     }
   };
-  function gApi(url, opts) {
+  function gApi(url, opts, name) {
     if (!G.canSync()) return Promise.reject(err('Google sign-in has expired.', { needsAuth: true }));
     opts = opts || {};
     opts.headers = Object.assign({ Authorization: 'Bearer ' + tokens.google.access }, opts.headers || {});
-    return fetch(url, opts).then(function (r) {
+    return net(url, opts, name).then(function (r) {
       if (r.status === 401) { tokens.google.exp = 0; saveTokens(); throw err('Google sign-in has expired.', { needsAuth: true }); }
       if (!r.ok) throw err('Google Drive error ' + r.status);
       return r.status === 204 ? null : r.json();
@@ -152,7 +162,7 @@
   }
   function msToken(params) {
     params.client_id = CFG.microsoftClientId;
-    return fetch(MS_AUTH + '/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(params) })
+    return net(MS_AUTH + '/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(params) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         if (!x.ok || !x.j.access_token) throw err('Microsoft sign-in failed' + (x.j && x.j.error ? ' (' + x.j.error + ')' : '') + '.', { needsAuth: true });
@@ -194,11 +204,12 @@
     },
     signOut: function () { delete tokens.microsoft; saveTokens(); return Promise.resolve(); },
     pull: function () {
+      step = 'find';
       return msApi(GRAPH + '/me/drive/special/approot:/' + FILE, null, true).then(function (item) {
         if (!item) return { data: null, ref: null };
         var url = item['@microsoft.graph.downloadUrl'];
         if (!url) throw err('OneDrive did not return a download link.');
-        return fetch(url).then(function (r) {
+        return net(url, null, 'download').then(function (r) {
           if (!r.ok) throw err('OneDrive download error ' + r.status);
           return r.json();
         }).then(function (data) { return { data: data, ref: item.eTag }; });
@@ -207,6 +218,7 @@
     push: function (snap, ref) {
       var headers = { 'Content-Type': 'application/json' };
       if (ref) headers['If-Match'] = ref;
+      step = 'save';
       return msApi(GRAPH + '/me/drive/special/approot:/' + FILE + ':/content', { method: 'PUT', headers: headers, body: JSON.stringify(snap) });
     }
   };
@@ -220,7 +232,7 @@
     return msEnsure().then(function () {
       var o = Object.assign({}, opts || {});
       o.headers = Object.assign({ Authorization: 'Bearer ' + tokens.microsoft.access }, (opts && opts.headers) || {});
-      return fetch(url, o);
+      return net(url, o);
     }).then(function (r) {
       if (r.status === 401 && !retried) { tokens.microsoft.exp = 0; saveTokens(); return msApi(url, opts, allow404, true); }
       if (r.status === 401) { var t = tokens.microsoft; if (t) { t.refresh = ''; t.exp = 0; saveTokens(); } throw err('Microsoft sign-in has expired.', { needsAuth: true }); }
@@ -269,6 +281,10 @@
   }
 
   var running = null, again = false, timer = null;
+  // v0.50 (B-060): network drops are retried quietly (after ~5 s, ~30 s, ~3 min, then every 10 min, and whenever the app
+  // comes back on screen or online). Only after 30 minutes of failing does the status turn into a real "Sync problem".
+  var RETRY = [5000, 30000, 180000, 600000], fails = 0, failingSince = 0, LONG = 30 * 60000;
+  function sitting() { return !!(MC.timerActive && MC.timerActive()); }
   function attempt(p, n) {
     return p.pull().then(function (r) {
       if (r.data) MC.mergeSnapshot(r.data);
@@ -286,21 +302,37 @@
     if (running) { again = true; return running; }
     if (!navigator.onLine) { setStatus('offline'); return Promise.resolve(); }
     if (!p.canSync()) { setStatus('needs-auth'); return Promise.resolve(); }
-    setStatus('syncing');
+    // v0.50: no sync during a sitting (the phone usually locks and drops the connection); it runs once the sitting is saved
+    if (sitting()) { pendingAfterSit = true; return Promise.resolve(); }
+    if (state.status !== 'waiting') setStatus('syncing');
+    var t0 = Date.now(); step = '';
     running = attempt(p, 0).then(function () {
+      if (fails) MC.diag.add('sync_recovered', { provider: p.id, after: fails, mins: Math.round((Date.now() - failingSince) / 60000) });
+      fails = 0; failingSince = 0;
       meta.lastSyncAt = Date.now(); saveMeta(); setStatus('ok');
-      MC.diag.add('sync_ok', { provider: p.id });
+      MC.diag.add('sync_ok', { provider: p.id, ms: Date.now() - t0 });
     }).catch(function (e) {
-      if (e.needsAuth) { setStatus('needs-auth'); MC.diag.add('sync_needs_auth', { provider: p.id }); }
-      else { setStatus('error', e.message); MC.diag.add('sync_error', { provider: p.id, msg: String(e.message || e) }); }
+      var info = { provider: p.id, step: step || 'start', ms: Date.now() - t0, msg: String(e.message || e) };
+      if (e.needsAuth) { fails = 0; failingSince = 0; setStatus('needs-auth'); MC.diag.add('sync_needs_auth', info); return; }
+      if (e.network) {
+        fails++; if (!failingSince) failingSince = t0;
+        info.try = fails; MC.diag.add('sync_network', info);
+        if (Date.now() - failingSince > LONG) setStatus('error', 'Couldn\u2019t reach ' + p.storeName + ' for a while. Your sittings are safe on this phone. Check your internet connection, then tap Sync now.');
+        else setStatus('waiting');
+        schedule(RETRY[Math.min(fails - 1, RETRY.length - 1)]);
+        return;
+      }
+      setStatus('error', e.message); MC.diag.add('sync_error', info);
     }).then(function () {
       running = null;
       if (again) { again = false; return run(); }
     });
     return running;
   }
+  var pendingAfterSit = false;
   function schedule(ms) {
     if (!current()) return;
+    if (sitting()) { pendingAfterSit = true; return; }
     clearTimeout(timer);
     timer = setTimeout(run, ms == null ? 4000 : ms);
   }
@@ -373,6 +405,7 @@
 
   // Sync after local changes, when the app returns to the foreground, and when back online
   MC.on('changed', function () { schedule(); });
+  MC.on('timer', function (t) { if (!(t && t.active) && pendingAfterSit) { pendingAfterSit = false; schedule(1500); } });
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') schedule(500); });
   window.addEventListener('online', function () { schedule(500); });
   window.addEventListener('offline', function () { if (current()) setStatus('offline'); });

@@ -67,7 +67,7 @@
   $('welcomeProviders').addEventListener('click', onProvider);
 
   /* ---------- Header badge ---------- */
-  var ICON = { ok: '✓', syncing: '⟳', connecting: '⟳', 'needs-auth': '!', error: '⚠', offline: '⦸', idle: '' };
+  var ICON = { ok: '✓', syncing: '⟳', connecting: '⟳', waiting: '⟳', 'needs-auth': '!', error: '⚠', offline: '⦸', idle: '' };
   function renderBadge() {
     var b = $('accountBtn'), st = MC.sync ? MC.sync.state().status : 'idle';
     // v0.31: the person's first name (the sign-in provider only if we don't know their name yet)
@@ -103,7 +103,7 @@
         ' sign-in expires after a while. Reconnect to save your latest sittings. Nothing is lost in the meantime; everything stays on this device until then.</p>' +
         '<button class="btn btn-gold btn-sm btn-block" id="bbReconnect">Reconnect ' + MC.esc(p.name) + '</button>';
       el.hidden = false;
-      $('bbReconnect').addEventListener('click', reconnect);
+      $('bbReconnect').addEventListener('click', function () { reconnect().catch(function () {}); });
       return;
     }
     if (!needsBackup() || Date.now() < acct.snoozeUntil) { el.hidden = true; return; }
@@ -117,8 +117,8 @@
     $('bbLater').addEventListener('click', function () { acct.snoozeUntil = Date.now() + 7 * DAY; save(); renderBanner(); });
   }
   function reconnect() {
-    MC.sync.reconnect().then(function () { MC.toast('Reconnected. Your data is in sync.'); })
-      .catch(function (e) { MC.toast(e.message || 'Could not reconnect.', 4500); });
+    return MC.sync.reconnect().then(function () { close($('accountDlg')); MC.toast('Reconnected. Your data is in sync.'); })
+      .catch(function (e) { MC.toast(e.message || 'Could not reconnect.', 4500); throw e; });
   }
 
   /* ---------- Account sheet ---------- */
@@ -133,7 +133,7 @@
   }
   var STATUS_TEXT = {
     ok: 'Up to date', syncing: 'Syncing…', connecting: 'Connecting…', 'needs-auth': 'Reconnect needed',
-    error: 'Sync problem', offline: 'Offline, will sync when back online', idle: 'Waiting to sync'
+    error: 'Sync problem', offline: 'Offline, will sync when back online', idle: 'Waiting to sync', waiting: 'Will sync when it can'
   };
   function renderSheet() {
     var st = MC.sync.state(), html = '';
@@ -147,6 +147,8 @@
         (acct.mode === 'microsoft' ? ' (Apps › Meditation Copilot)' : ' (hidden app folder)') + '.') + '</div>' +
         '<div class="small" style="margin-top:4px"><b>Sync:</b> ' + MC.esc(STATUS_TEXT[st.status] || st.status) + ' · last synced ' + ago(MC.sync.lastSyncAt()) + '</div>' +
         (st.status === 'error' && st.error ? '<div class="small" style="color:var(--danger);margin-top:4px">' + MC.esc(st.error) + '</div>' : '') +
+        // v0.50 (B-060): a dropped connection is not a problem: say so calmly
+        (st.status === 'waiting' ? '<div class="small muted" style="margin-top:4px">Couldn\u2019t reach ' + MC.esc(p.storeName) + ' just now. Your sittings are safe on this phone and will sync when it can.</div>' : '') +
         '<div class="tool-row two" style="margin-top:12px">' +
         (st.status === 'needs-auth'
           ? '<button class="btn btn-gold btn-sm" id="acReconnect">Reconnect</button>'
@@ -193,7 +195,7 @@
     if (MC.events && MC.events.bindAccount) MC.events.bindAccount(function () { close($('accountDlg')); });
     if (MC.bindBuddiesAccount) MC.bindBuddiesAccount(function () { close($('accountDlg')); });
     if ($('acSync')) $('acSync').addEventListener('click', function () { MC.sync.run(); });
-    if ($('acReconnect')) $('acReconnect').addEventListener('click', reconnect);
+    if ($('acReconnect')) $('acReconnect').addEventListener('click', function () { reconnect().catch(function () {}); });
     if ($('acSignOut')) $('acSignOut').addEventListener('click', signOut);
     $('acExport').addEventListener('click', function () { MC.exportCSV(); renderSheet(); });
     $('acImport').addEventListener('click', function () { close($('accountDlg')); });
@@ -204,7 +206,20 @@
     $('acStats').addEventListener('change', function () { MC.saveSettings({ analyticsOptOut: !$('acStats').checked }); });
     $('acDiag').addEventListener('click', sendDiagnostics);
   }
-  $('accountBtn').addEventListener('click', function () { renderSheet(); open($('accountDlg')); });
+  // v0.50 (B-061): when the sign-in has expired, one tap signs in again and syncs, without opening the Account sheet.
+  // If that's cancelled or fails, the sheet opens. When signed in, the button opens the sheet as before.
+  var quick = false;
+  $('accountBtn').addEventListener('click', function () {
+    var st = MC.sync ? MC.sync.state().status : 'idle';
+    if (signedIn() && acct.mode !== 'test' && st === 'needs-auth' && !quick) {
+      quick = true; MC.diag.add('quick_reconnect', { provider: acct.mode });
+      MC.sync.reconnect().then(function () { MC.toast('Signed in again. Your data is in sync. Tap your name for account details.', 4000); })
+        .catch(function (e) { MC.toast(e.message || 'Could not sign in.', 4000); renderSheet(); open($('accountDlg')); })
+        .then(function () { quick = false; });
+      return;
+    }
+    renderSheet(); open($('accountDlg'));
+  });
   $('accountClose').addEventListener('click', function () { close($('accountDlg')); });
 
   function signOut() {
