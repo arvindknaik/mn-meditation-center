@@ -1,12 +1,12 @@
-# Test report — v0.50-b1 — ✅ passed
+# Test report — v0.50.1-b1 — ✅ passed
 
-Dec 24, 2026, 12:08 PM · commit 76d89f2 · suites: unit, api, e2e
+Dec 24, 2026, 5:55 PM · commit a7584c8 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 41 | 0 | 4 s |
-| api | 44 | 0 | 53 s |
-| e2e | 54 | 0 | 171 s |
+| unit | 41 | 0 | 5 s |
+| api | 44 | 0 | 65 s |
+| e2e | 55 | 0 | 176 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -27,7 +27,7 @@ Dec 24, 2026, 12:08 PM · commit 76d89f2 · suites: unit, api, e2e
 | release | 11 | 0 |
 | session | 2 | 0 |
 | seva | 2 | 0 |
-| site | 13 | 0 |
+| site | 14 | 0 |
 | smile | 10 | 0 |
 | srm | 13 | 0 |
 | start | 1 | 0 |
@@ -178,6 +178,7 @@ Dec 24, 2026, 12:08 PM · commit 76d89f2 · suites: unit, api, e2e
 - ✅ [copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card (e2e)
 - ✅ [site+copilot+admin] v0.46: event model — place line on cards (option A), private home shows the city only, Community audience label, admin location form and saved places (e2e)
 - ✅ [srm] v0.48: the Check in tab (search anyone, check in, undo, add a walk-in); check in and History from a seeker card; Possible duplicates in admin (e2e)
+- ✅ [site] v0.50.1: the holiday greeting shows on Home and on Copilot’s Today, and is gone after Jan 1 (e2e)
 
 </details>
 

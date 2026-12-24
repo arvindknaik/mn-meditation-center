@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.50.1-b1 | 2026-12-24 | a7584c8 | 140/140 | Holiday greeting |
 | v0.50-b1 | 2026-12-24 | 76d89f2 | 139/139 | v0.50: one-page landscape check-in poster, steadier sync on iPhone, one-tap sign-in, talks play inside Copilot, Community icon on event cards. |
 | v0.49-b1 | 2026-12-24 | d014357 | 137/137 | v0.49 What's new per tool (Copilot sheet and once-after-update card, sosmn.org and SRM lists), follow-up templates editable in admin with new follow-ups (first-time note, welcome back, keep it up, three reminders), the Host Admin as a seeker's mentor, and SRM portal polish. |
 | v0.48-b1 | 2026-12-22 | 57ceb2d | 132/132 | v0.48 SRM: Check in tab (search anyone, only part of the email, add walk-ins), check in and 90-day contact history with notes on seeker cards; one person with several accounts: Super Admin merges with the old sign-in kept as an alias, and a Possible duplicates list. |
