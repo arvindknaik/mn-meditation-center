@@ -1,6 +1,94 @@
 {
   "releases": [
     {
+      "version": "0.49.0",
+      "date": "2026-12-24",
+      "summary": "What's new for each tool, follow-up templates, and the Host Admin as a seeker's mentor",
+      "highlights": [],
+      "items": [
+        {
+          "type": "new",
+          "text": "Copilot: What's new in its own sheet (Account → What's new), from Copilot's own list.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Copilot: a \"New in Copilot\" card on Today, once, the first time someone opens Copilot after an update with Copilot changes (not on a first visit).",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "SRM portal: What's new tab.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "Each release's notes have ## Copilot, ## sosmn.org and ## SRM sections: plain words, only new and improved features people notice. A release with nothing for a tool is left out of that tool's list. release prod shows them before you confirm.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Public lists for v0.16 to v0.48 written once from the full log (some releases combined): releases/public-history.json, shown at the bottom of the admin What's new.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Backlog started: docs/BACKLOG.md (project doc SOSMN-BACKLOG.md).",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Follow-ups (B-036): Coming for the first time (before a new person's first program), Trouble getting started (said Going to their first program, didn't come), Welcome, Missed you, Welcome back (after 5+ weeks), Keep it up (3+ in 5 weeks, nobody contacted them in 4), reminders at 3–5, 5–10 and 10+ weeks for people who came 2+ times (once per absence, only the current step, skipped when they've said Going to an upcoming program; \"Drifted\" is replaced), Orientation done. Ready to be Satsangi and No mentor yet stay admin tasks.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "Settings → Message templates (Super Admins and Admins): subject, email and short text for each follow-up, fill-ins, Preview, Back to the starting text. Text and WhatsApp use the short text. Project doc SOSMN-FOLLOWUP-TEMPLATES.md.",
+          "audience": "admin"
+        },
+        {
+          "type": "new",
+          "text": "The Host Admin becomes a seeker's mentor (B-035): assigning a Host Admin to a seeker with no mentor makes them the mentor; removing them moves it to the next Host Admin; a mentor set by hand always wins; not for Satsangis and Initiates. Existing seekers with Host Admins and no mentor were filled in once.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "SRM portal: selected tabs readable in the Dark theme; \"Not found or walking-in new? Register as new visitor\" on the Check in tab; seeker cards show the mentor.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "A check-in made in the portal after a program ended counts at the program's start time.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "sosmn.org/whats-new shows only sosmn.org's own changes.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "The admin What's new is the master log; each release shows its public lines under \"Public What's new\".",
+          "audience": "admin"
+        }
+      ],
+      "public": {
+        "copilot": [
+          "What's new in Copilot opens right in the app (Account, at the bottom), with only Copilot's changes.",
+          "After an update, a short \"New in Copilot\" card on Today tells you what changed. Tap Got it and it's gone."
+        ],
+        "site": [
+          "What's new on sosmn.org now lists only what changed on the website."
+        ],
+        "srm": [
+          "New follow-ups: Coming for the first time, Trouble getting started, Welcome back, Keep it up, and three gentle reminders at 3–5, 5–10 and 10+ weeks.",
+          "Ready-made messages for each follow-up, with a short version for Text and WhatsApp.",
+          "Seeker cards show their mentor; the Check in tab can register a new visitor; easier to read selected tabs.",
+          "A What's new tab with the changes for Host Admins."
+        ]
+      }
+    },
+    {
       "version": "0.48.0",
       "date": "2026-12-23",
       "summary": "",
