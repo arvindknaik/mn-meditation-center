@@ -1,12 +1,12 @@
-# Test report — v0.49-b1 — ✅ passed
+# Test report — v0.50-b1 — ✅ passed
 
-Dec 24, 2026, 1:37 AM · commit d014357 · suites: unit, api, e2e
+Dec 24, 2026, 12:08 PM · commit 76d89f2 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
 | unit | 41 | 0 | 4 s |
-| api | 44 | 0 | 52 s |
-| e2e | 52 | 0 | 154 s |
+| api | 44 | 0 | 53 s |
+| e2e | 54 | 0 | 171 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -15,9 +15,9 @@ Dec 24, 2026, 1:37 AM · commit d014357 · suites: unit, api, e2e
 | calendar | 1 | 0 |
 | challenges | 14 | 0 |
 | checkin | 5 | 0 |
-| copilot | 8 | 0 |
+| copilot | 9 | 0 |
 | events | 5 | 0 |
-| library | 15 | 0 |
+| library | 16 | 0 |
 | newsletter | 3 | 0 |
 | other | 4 | 0 |
 | people | 5 | 0 |
@@ -127,23 +127,7 @@ Dec 24, 2026, 1:37 AM · commit d014357 · suites: unit, api, e2e
 - ✅ [site] home page shows upcoming events on a phone (e2e)
 - ✅ [start] a new user lands on Today: Getting started, the tour, a sitting time and a first challenge (e2e)
 - ✅ [library] books: choose a book, tick chapters, finish it; mark an article as read (e2e)
-- ✅ [release] What’s new pages open on the site and the admin site (e2e)
-- ✅ [admin] v0.31: the menu order for the Super Admin (e2e)
-- ✅ [challenges] "Create your own" uses the same kind of sheet (Amrit Vela) (e2e)
-- ✅ [public] public calendar and program page: thin header, no sign-in or counts; RSVP with an email (e2e)
-- ✅ [auction] admin sets up and opens an auction; a Satsangi must tick the guidelines before the first bid, then bids on a phone (e2e)
-- ✅ [smile] v0.33: a teacher checks a child in (with a parent) and out to a named guardian on a phone; the coordinator sees attendance (e2e)
-- ✅ [site] v0.35: the 3-second page goes to sos.org; someone signed in stays; Copilot shows the release; the public page offers signed-in people the full page (e2e)
-- ✅ [admin] v0.37: Settings → Pictures converts older pictures to WebP in the browser (e2e)
-- ✅ [challenges] v0.39: the Weekly Attendance Challenge starts on the chosen date, not the next Monday (e2e)
-- ✅ [checkin] v0.39: after checking in online, the join link stays to rejoin or switch devices (e2e)
-- ✅ [timer] v0.42: simpler lengths (no 120 or Open), up to 999 minutes, and the end-of-sitting voice file (e2e)
-- ✅ [copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card (e2e)
-- ✅ [site+copilot+admin] v0.46: event model — place line on cards (option A), private home shows the city only, Community audience label, admin location form and saved places (e2e)
-- ✅ [srm] v0.48: the Check in tab (search anyone, check in, undo, add a walk-in); check in and History from a seeker card; Possible duplicates in admin (e2e)
-- ✅ [site] the header stays in the same place on every page (e2e)
-- ✅ [srm] admin: local test sign-in, follow-ups and journey (e2e)
-- ✅ [library] Learn hub: top 5 of each type, search with quotes, Saved, and a quiz (e2e)
+- ✅ [copilot] v0.50: a dropped connection while syncing is retried quietly (no red "Sync problem"), and there is no sync during a sitting (e2e)
 - ✅ [site] calendar: Upcoming (yesterday + 30 days), Recent with Show earlier, Month; home upcoming and recent (e2e)
 - ✅ [admin] visitor log, suggestions and settings tabs (e2e)
 - ✅ [newsletter] comms team: make drafts, write a note, publish; readers see it on sosmn.org and in Copilot (e2e)
@@ -158,8 +142,9 @@ Dec 24, 2026, 1:37 AM · commit d014357 · suites: unit, api, e2e
 - ✅ [copilot] v0.44: event cards in three lines with short times ("7–9 PM") (e2e)
 - ✅ [admin] v0.47: follow-ups — Text and WhatsApp for people who said OK; Host Admins see the list without send buttons (e2e)
 - ✅ [release] v0.49: What’s new per tool — Copilot card once after an update and its own sheet; sosmn.org lists only the site; SRM tab; the admin master log (e2e)
-- ✅ [site] event page says FREE and explains children and guidelines (e2e)
-- ✅ [library] Daily Quote: read the quote of the day and it counts toward the challenge (e2e)
+- ✅ [site] the header stays in the same place on every page (e2e)
+- ✅ [srm] admin: local test sign-in, follow-ups and journey (e2e)
+- ✅ [library] Learn hub: top 5 of each type, search with quotes, Saved, and a quiz (e2e)
 - ✅ [library] admin: Library tab lists books and opens the form (e2e)
 - ✅ [copilot] an initiate begins the 10,000-hour journey (target year, recommended daily time) (e2e)
 - ✅ [site] after checking in: a private note for the center, and ☆ favourites (e2e)
@@ -176,7 +161,24 @@ Dec 24, 2026, 1:37 AM · commit d014357 · suites: unit, api, e2e
 - ✅ [site+copilot] v0.45: sosmn.org event cards match Copilot (RSVP from the card, Checked in / Missed), logo keeps its shape, layout switch in the footer; Copilot favorites RSVP and the daily commitment (e2e)
 - ✅ [srm] v0.48: sosmn.org/srm — a Host Admin signs in with Google only, sees their own seekers with engagement, reaches out and notes it; a seeker is turned away (e2e)
 - ✅ [admin] v0.49: Settings → Message templates: edit, preview, reset; Follow-ups use the short text for Text and WhatsApp (e2e)
+- ✅ [site] event page says FREE and explains children and guidelines (e2e)
+- ✅ [library] Daily Quote: read the quote of the day and it counts toward the challenge (e2e)
+- ✅ [library] v0.50: a YouTube talk plays inside Copilot (no new tab) and asks "Did you watch it?" on close (e2e)
+- ✅ [release] What’s new pages open on the site and the admin site (e2e)
+- ✅ [admin] v0.31: the menu order for the Super Admin (e2e)
+- ✅ [challenges] "Create your own" uses the same kind of sheet (Amrit Vela) (e2e)
+- ✅ [public] public calendar and program page: thin header, no sign-in or counts; RSVP with an email (e2e)
+- ✅ [auction] admin sets up and opens an auction; a Satsangi must tick the guidelines before the first bid, then bids on a phone (e2e)
+- ✅ [smile] v0.33: a teacher checks a child in (with a parent) and out to a named guardian on a phone; the coordinator sees attendance (e2e)
+- ✅ [site] v0.35: the 3-second page goes to sos.org; someone signed in stays; Copilot shows the release; the public page offers signed-in people the full page (e2e)
+- ✅ [admin] v0.37: Settings → Pictures converts older pictures to WebP in the browser (e2e)
+- ✅ [challenges] v0.39: the Weekly Attendance Challenge starts on the chosen date, not the next Monday (e2e)
+- ✅ [checkin] v0.39: after checking in online, the join link stays to rejoin or switch devices (e2e)
+- ✅ [timer] v0.42: simpler lengths (no 120 or Open), up to 999 minutes, and the end-of-sitting voice file (e2e)
+- ✅ [copilot] v0.43: event cards (picture, two-line title, day and time, format, RSVP menu) and the "15 of 60" commitment card (e2e)
+- ✅ [site+copilot+admin] v0.46: event model — place line on cards (option A), private home shows the city only, Community audience label, admin location form and saved places (e2e)
+- ✅ [srm] v0.48: the Check in tab (search anyone, check in, undo, add a walk-in); check in and History from a seeker card; Possible duplicates in admin (e2e)
 
 </details>
 
-Screenshots: reports/artifacts/ (118 files, kept on this computer).
+Screenshots: reports/artifacts/ (121 files, kept on this computer).
