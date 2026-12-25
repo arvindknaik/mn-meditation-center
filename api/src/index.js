@@ -364,7 +364,10 @@ function normPhone(v) {
   throw bad('Please enter a valid phone number (e.g. 612-555-1234).');
 }
 // The privacy notice (sosmn.org/privacy) people confirm they have read (v0.31). Raise it when the notice changes in meaning: everyone is asked again.
-const PRIVACY_VERSION = 2;
+const PRIVACY_VERSION = 3;
+// v0.51: the only center settings anyone may read without signing in (GET /api/centers/…/settings). Everything else, such as the
+// seva documents folder, stays on the server. Add a key here only if it is meant for the public.
+const PUBLIC_SETTINGS = ['featuredVideos', 'featuredVideo', 'heroArticle'];   // featuredVideo: the older single item, which Copilot still reads
 function contactOf(u) {
   return { email: u.email, phone: u.phone || null, smsOk: !!u.sms_ok, confirmedAt: u.contact_ack_at || null,
     privacyOk: (u.privacy_version || 0) >= PRIVACY_VERSION, privacyVersion: PRIVACY_VERSION, privacyAgreedAt: u.privacy_ack_at || null,
@@ -1359,7 +1362,7 @@ async function handle(request, env) {
   /* ---- center settings (featured content on Today) ---- */
   if ((m = /^\/api\/centers\/([\w-]+)\/settings$/.exec(path)) && request.method === 'GET') {
     const rows = (await db.prepare('SELECT key, value FROM settings WHERE center_id = ?1').bind(m[1]).all()).results;
-    const out = {}; rows.forEach((r) => { try { out[r.key] = JSON.parse(r.value); } catch { out[r.key] = null; } });
+    const out = {}; rows.filter((r) => PUBLIC_SETTINGS.includes(r.key)).forEach((r) => { try { out[r.key] = JSON.parse(r.value); } catch { out[r.key] = null; } });
     return new Response(JSON.stringify({ settings: out }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300', ...cors(request, env) } });
   }
   if ((m = /^\/api\/admin\/centers\/([\w-]+)\/settings$/.exec(path)) && request.method === 'PUT') {
@@ -1399,7 +1402,7 @@ async function handle(request, env) {
     }
     if (stmts.length) { await db.batch(stmts); await logAdmin(env, s, 'settings', m[1], Object.keys(b).join(', ')); }
     const rows = (await db.prepare('SELECT key, value FROM settings WHERE center_id = ?1').bind(m[1]).all()).results;
-    const out = {}; rows.forEach((r) => { try { out[r.key] = JSON.parse(r.value); } catch { out[r.key] = null; } });
+    const out = {}; rows.filter((r) => PUBLIC_SETTINGS.includes(r.key)).forEach((r) => { try { out[r.key] = JSON.parse(r.value); } catch { out[r.key] = null; } });
     return J({ settings: out });
   }
 

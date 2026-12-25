@@ -137,6 +137,16 @@ export async function smileRoutes(request, env, path, url, J, h) {
     ...(full ? { allergies: c.allergies, careNeeds: c.care_needs, teacherNotes: c.teacher_notes } : {}),
     registration: reg ? { id: reg.id, year: reg.year, status: reg.status, note: reg.note, submittedAt: reg.submitted_at, decidedAt: reg.decided_at } : null
   });
+  // v0.51: registration is closed until a SMiLE Coordinator opens it, and it can only be open while the guidelines are published.
+  // While closed: no new families, children or registrations, and no health details (parents can still remove them, or withdraw).
+  const regSetting = async () => { const r = await db.prepare("SELECT value FROM settings WHERE center_id = 'mpls' AND key = 'smileRegistration'").first(); return !!r && r.value === '"open"'; };
+  const regOpen = async () => (await regSetting()) && !!(await guidelines());
+  const mustOpen = async () => { if (!(await regOpen())) throw new h.HttpError(403, 'SMiLE registration is closed for now. We’ll share the news when it opens.'); };
+  const HEALTH = { allergies: 'allergies', careNeeds: 'care_needs', teacherNotes: 'teacher_notes' };
+  const noNewHealth = async (b, cur) => {
+    if (await regOpen()) return;
+    for (const k in HEALTH) { const v = b[k] === undefined ? '' : txt(b[k], 1000); if (v && v !== cur[HEALTH[k]]) throw new h.HttpError(403, 'We can’t take health or care details while SMiLE registration is closed.'); }
+  };
   const childFields = (b, cur) => {
     const f = {};
     if (b.firstName !== undefined || !cur) { const v = txt(b.firstName, 60); if (!v) throw bad('First name is needed'); f.first_name = v; }
@@ -208,7 +218,7 @@ export async function smileRoutes(request, env, path, url, J, h) {
   if (path === '/api/smile/me' && method === 'GET') {
     const f = await myFamily(), st = await statusOf(s.uid), g = await guidelines();
     const teenOf = (await db.prepare("SELECT c.id, c.first_name, c.family_id, c.birth_ym, c.group_override FROM smile_children c WHERE c.teen_user_id = ?1 AND c.status = 'active'").bind(s.uid).all()).results;
-    const base = { year, groups: GROUPS, isCoordinator: isCoord, isTeam, teen: teenOf.map((c) => ({ childId: c.id, firstName: c.first_name })), guidelines: g ? { id: g.id, title: g.title, body: g.body, version: g.version } : null, ...st };
+    const base = { year, registrationOpen: await regOpen(), groups: GROUPS, isCoordinator: isCoord, isTeam, teen: teenOf.map((c) => ({ childId: c.id, firstName: c.first_name })), guidelines: g ? { id: g.id, title: g.title, body: g.body, version: g.version } : null, ...st };
     if (!f) return J({ ...base, family: null, children: [], guardians: [], events: [] });
     const kids = (await db.prepare("SELECT * FROM smile_children WHERE family_id = ?1 AND status != 'archived' ORDER BY birth_ym").bind(f.id).all()).results;
     const regs = (await db.prepare(`SELECT * FROM smile_registrations WHERE year = ?1 AND child_id IN (SELECT id FROM smile_children WHERE family_id = ?2)`).bind(year, f.id).all()).results;
@@ -231,6 +241,7 @@ export async function smileRoutes(request, env, path, url, J, h) {
   }
   if (path === '/api/smile/family' && method === 'POST') {
     if (await myFamily()) throw bad('You already have a family set up');
+    await mustOpen();
     const b = await h.body(request), id = crypto.randomUUID(), u = await h.loadUser(db, s.uid);
     await db.batch([
       db.prepare('INSERT INTO smile_families (id, emergency_name, emergency_relation, emergency_phone, created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)')
@@ -270,14 +281,16 @@ export async function smileRoutes(request, env, path, url, J, h) {
   }
   // Children
   if (path === '/api/smile/children' && method === 'POST') {
+    await mustOpen();
     const f = await mustFamily(), b = await h.body(request), c = childFields(b, null), id = crypto.randomUUID(), cols = Object.keys(c);
     await db.prepare(`INSERT INTO smile_children (id, family_id, ${cols.join(', ')}, created_by, created_at, updated_at, last_active_at) VALUES (?1, ?2, ${cols.map((_, i) => '?' + (i + 3)).join(', ')}, ?${cols.length + 3}, ?${cols.length + 4}, ?${cols.length + 4}, ?${cols.length + 4})`)
       .bind(id, f.id, ...cols.map((k) => c[k]), s.uid, t).run();
     return J({ childId: id }, 201);
   }
   if ((m = /^\/api\/smile\/children\/([\w-]+)$/.exec(path)) && method === 'PATCH') {
-    const f = await mustFamily(), cur = await childOf(f.id, m[1]), c = childFields(await h.body(request), cur), cols = Object.keys(c);
+    const f = await mustFamily(), cur = await childOf(f.id, m[1]), b = await h.body(request), c = childFields(b, cur), cols = Object.keys(c);
     if (cur.status !== 'active') throw bad('This child is being withdrawn');
+    await noNewHealth(b, cur);
     if (cols.length) await db.prepare(`UPDATE smile_children SET ${cols.map((k, i) => `${k} = ?${i + 2}`).join(', ')}, updated_at = ?${cols.length + 2} WHERE id = ?1`).bind(cur.id, ...cols.map((k) => c[k]), t).run();
     return J({ ok: true });
   }
@@ -310,6 +323,7 @@ export async function smileRoutes(request, env, path, url, J, h) {
   }
   // The yearly registration (calendar year) for one or more children
   if (path === '/api/smile/register' && method === 'POST') {
+    await mustOpen();
     const f = await mustFamily(), b = await h.body(request), st = await statusOf(s.uid), need = readiness(st);
     if (need.length) throw bad(need.join('. ') + '.');
     if (!f.emergency_phone) throw bad('Please add an emergency contact first');
@@ -602,6 +616,18 @@ export async function smileRoutes(request, env, path, url, J, h) {
     await db.prepare("UPDATE smile_children SET status = 'active', withdrawn_at = NULL, withdrawn_by = NULL, delete_after = NULL, withdraw_requested_at = NULL, updated_at = ?2 WHERE id = ?1").bind(c.id, t).run();
     await log('smile_restore', c.id, c.first_name + ' ' + c.last_name);
     return J({ ok: true });
+  }
+  // Open or close registration (v0.51). Opening needs the published guidelines.
+  if (path === '/api/smile/admin/registration' && (method === 'GET' || method === 'PUT')) {
+    if (method === 'PUT') {
+      mustLead();
+      const open = (await h.body(request)).open === true;
+      if (open && !(await guidelines())) throw bad('Publish the guidelines first (Guidelines & training), once the organization has approved them.');
+      await db.prepare("INSERT INTO settings (center_id, key, value, updated_at, updated_by) VALUES ('mpls', 'smileRegistration', ?1, ?2, ?3) ON CONFLICT(center_id, key) DO UPDATE SET value = ?1, updated_at = ?2, updated_by = ?3")
+        .bind(JSON.stringify(open ? 'open' : 'closed'), t, s.uid).run();
+      await log('smile_registration_' + (open ? 'open' : 'close'), 'smile');
+    }
+    return J({ isLead, open: await regOpen(), guidelinesPublished: !!(await guidelines()) });
   }
   // Guidelines and training modules
   if (path === '/api/smile/admin/docs' && method === 'GET') {

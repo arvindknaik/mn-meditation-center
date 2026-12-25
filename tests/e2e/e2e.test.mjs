@@ -589,6 +589,8 @@ testAfterPrevious('[people] admin adds someone by email and puts them on a team;
     assert.equal(await b.p.$('#cCult'), null);
     await b.p.click('#cSave'); assert.match(await b.p.textContent('#cErr'), /privacy notice/, 'v0.31: the privacy notice box is required');
     await shot(b.p, 'privacy-agree-phone');
+    // v0.51: a phone number shows the text and WhatsApp box, unticked: only she ticks it
+    await b.p.fill('#cPhone', '612-555-0111'); assert.equal(await b.p.isVisible('#cSmsRow'), true); assert.equal(await b.p.isChecked('#cSms'), false); await shot(b.p, 'contact-consent-phone');
     await b.p.check('#cPriv'); await b.p.click('#cSave');
     await b.p.waitForFunction(() => /Welcome, [\s\S]*Satsangi[\s\S]*Langar[\s\S]*Please review and accept/.test(document.getElementById('wBody')?.textContent || ''), null, { timeout: 15000 });
     await shot(b.p, 'welcome-signed-in-phone');
@@ -739,12 +741,17 @@ test('[smile] v0.32: a parent sets up the family and registers a child at sosmn.
   const coordTok = (await api('POST', '/api/test/as', null, { role: 'smile' })).token;
   await api('PATCH', '/api/smile/admin/docs/smile-guidelines', coordTok, { body: 'Made-up approved guidelines.\n\nA parent or guardian stays at the center.', status: 'published' });
   const y = new Date().getFullYear();
+  await api('PUT', '/api/smile/admin/registration', coordTok, { open: false });
   const { p, ctx, errors } = await page(PHONE);
   try {
     await p.goto(SITE + '/smile/', { waitUntil: 'networkidle' });
     assert.equal(await p.$('a[href="/smile/"]'), null, 'not linked from the menu');
     await p.click('#smSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'ravi@example.com'); await p.click('#tBtn');
     if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
+    // v0.51: closed: nothing to fill in; once the coordinator opens it, the form is there
+    await p.waitForSelector('#smClosed', { timeout: 15000 }); assert.equal(await p.$('#fmSave'), null); await shot(p, 'smile-closed-phone');
+    assert.equal((await api('PUT', '/api/smile/admin/registration', coordTok, { open: true })).open, true);
+    await p.reload({ waitUntil: 'networkidle' });
     await p.waitForSelector('#fmSave', { timeout: 15000 });
     await p.fill('#fmRel', 'Father'); await p.fill('#fmEN', 'Aunt Leela'); await p.fill('#fmER', 'Aunt'); await p.fill('#fmEP', '612-555-0199'); await p.click('#fmSave');
     await p.waitForSelector('#smAdd', { timeout: 15000 }); await p.click('#smAdd');
@@ -768,6 +775,8 @@ test('[smile] v0.32: a parent sets up the family and registers a child at sosmn.
     assert.match(await a.p.textContent('#app'), /Anaya Test[\s\S]*Allergies \/ care needs/);
     assert.ok(!(await a.p.textContent('#app')).includes('Cashews'), 'allergy details only on the child’s page');
     await a.p.click('[data-dec="approved"]'); await a.p.waitForFunction(() => /Approved/.test(document.getElementById('app').textContent) && !document.querySelector('[data-dec]'), null, { timeout: 15000 });
+    await a.p.waitForSelector('#smRegBtn'); assert.match(await a.p.textContent('#smRegOpen'), /Registration is open/); await a.p.click('#smRegBtn');
+    await a.p.waitForFunction(() => /Registration is closed/.test(document.getElementById('smRegOpen').textContent), null, { timeout: 15000 }); await shot(a.p, 'smile-admin-closed-desktop');
     await a.p.click('text=Anaya Test'); await a.p.waitForFunction(() => /Cashews/.test(document.getElementById('app').textContent), null, { timeout: 15000 });
     await shot(a.p, 'smile-admin-child-desktop');
     assert.deepEqual(a.errors, []);
@@ -780,6 +789,7 @@ test('[smile] v0.33: a teacher checks a child in (with a parent) and out to a na
   const coord = (await api('POST', '/api/test/as', null, { role: 'smile' })).token, owner = await login('owner@example.com', 'Arvind Owner'), mom = await login('kavya@example.com', 'Kavya Test');
   const y = new Date().getFullYear(), t = Date.now(), H = 3600000;
   await api('PATCH', '/api/smile/admin/docs/smile-guidelines', coord, { body: 'Made-up approved guidelines.', status: 'published' });
+  await api('PUT', '/api/smile/admin/registration', coord, { open: true });
   await api('POST', '/api/smile/family', mom, { relation: 'Mother', emergency: { name: 'Uncle Dev', relation: 'Uncle', phone: '612-555-0177' } });
   const kid = (await api('POST', '/api/smile/children', mom, { firstName: 'Ishan', lastName: 'Test', birthYm: `${y - 6}-02`, allergies: 'Sesame' })).childId;
   const me = await api('GET', '/api/smile/me', mom); await api('POST', '/api/smile/consents', mom, { kind: 'guidelines', agree: true, version: me.guidelines.version });
@@ -823,6 +833,8 @@ test('[smile] v0.34: the coordinator writes a milestone and sets a level; a teac
   const api = (method, p, tok, body) => fetch(srv.base + p, { method, headers: { 'Content-Type': 'application/json', Origin: ADMIN, ...(tok ? { Authorization: 'Bearer ' + tok } : {}) }, body: body && JSON.stringify(body) }).then((r) => r.json());
   const login = async (email, name) => (await api('POST', '/api/session', null, { provider: 'dev', email, name })).token;
   const coord = (await api('POST', '/api/test/as', null, { role: 'smile' })).token, mom = await login('rita@example.com', 'Rita Test');
+  await api('PATCH', '/api/smile/admin/docs/smile-guidelines', coord, { body: 'Made-up approved guidelines.', status: 'published' });
+  await api('PUT', '/api/smile/admin/registration', coord, { open: true });
   const y = new Date().getFullYear(), t = Date.now(), H = 3600000;
   await api('POST', '/api/smile/family', mom, { relation: 'Mother', emergency: { name: 'Uncle Om', relation: 'Uncle', phone: '612-555-0188' } });
   const kid = (await api('POST', '/api/smile/children', mom, { firstName: 'Anya', lastName: 'Light', birthYm: `${y - 5}-01` })).childId;

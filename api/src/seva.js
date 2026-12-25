@@ -81,7 +81,9 @@ export async function sevaRoutes(request, env, path, url, J, h) {
   const userOf = async (uid) => { const u = await h.loadUser(db, uid); if (!u) throw new h.HttpError(404, 'Person not found'); return u; };
   const teamOut = (r, extra) => ({ id: r.id, name: r.name, satsangId: r.satsang_id || null, kind: r.kind, description: r.description, requirements: J2(r.requirements) || [],
     trainings: J2(r.trainings) || [], initiateOnly: !!r.initiate_only, openStatus: r.open_status || 'open',
-    folderUrl: r.folder_url || '', active: !!r.active, priority: r.priority, ...(extra || {}) });
+    active: !!r.active, priority: r.priority, ...(extra || {}) });
+  // v0.51: links to the documents only go to people who are on the team now, and to those who manage it
+  const folderOut = (r) => ({ folderUrl: r.folder_url || '' });
   const roleOut = (r) => ({ id: r.id, teamId: r.team_id, name: r.name, description: r.description, minStatus: r.min_status, tcOnly: !!r.tc_only, needed: r.needed, openSignup: !!r.open_signup, priority: r.priority });
   const tplOut = (r) => ({ id: r.id, teamId: r.team_id, kind: r.kind, title: r.title, description: r.description, minutes: r.minutes, people: r.people, roleId: r.role_id || null,
     seriesId: r.series_id || null, offsetMin: r.offset_min, every: r.every || null, startDate: r.start_date || null, endDate: r.end_date || null, active: !!r.active });
@@ -267,9 +269,9 @@ export async function sevaRoutes(request, env, path, url, J, h) {
     const counts = (await db.prepare(`SELECT team_id, COUNT(*) AS n FROM seva_members WHERE ${activeSql} GROUP BY team_id`).all()).results;
     const interest = isCoord ? (await db.prepare('SELECT team_id, COUNT(*) AS n FROM seva_interest GROUP BY team_id').all()).results : [];
     return J({
-      status: myStatus, rootFolder: await rootFolder(),
+      status: myStatus, ...(isCoord ? { rootFolder: await rootFolder() } : {}),
       satsangs: sat.map((r) => ({ id: r.id, name: r.name, priority: r.priority, active: !!r.active })),
-      teams: teams.map((r) => teamOut(r, { coordinators: tcs.filter((x) => x.team_id === r.id).map((x) => x.name), members: (counts.find((x) => x.team_id === r.id) || {}).n || 0,
+      teams: teams.map((r) => teamOut(r, { ...(isCoord ? folderOut(r) : {}), coordinators: tcs.filter((x) => x.team_id === r.id).map((x) => x.name), members: (counts.find((x) => x.team_id === r.id) || {}).n || 0,
         interested: isCoord ? (interest.find((x) => x.team_id === r.id) || {}).n || 0 : undefined }))
     });
   }
@@ -287,8 +289,9 @@ export async function sevaRoutes(request, env, path, url, J, h) {
           startDate: x.start_date || h.centerDay(x.joined_at), acceptedAt: x.accepted_at || null, signedIn: x.provider !== 'manual' }
       : { name: x.name, role: x.role, roleName: x.role_name });
     const roles = (await db.prepare('SELECT * FROM seva_roles WHERE team_id = ?1 ORDER BY priority, name').bind(r.id).all()).results.map(roleOut);
-    const out = { team: teamOut(r), canManage: manage, isSevaCoordinator: isCoord, onTeam, myRole: onTeam ? mine.role : null, members,
-      mine: onTeam ? { role: mine.role, roleName: mine.role_name, startDate: mine.start_date || h.centerDay(mine.joined_at), acceptedAt: mine.accepted_at || null } : null, roles, rootFolder: await rootFolder() };
+    const docs = manage || (onTeam && live(mine));
+    const out = { team: teamOut(r, docs ? folderOut(r) : {}), canManage: manage, isSevaCoordinator: isCoord, onTeam, myRole: onTeam ? mine.role : null, members,
+      mine: onTeam ? { role: mine.role, roleName: mine.role_name, startDate: mine.start_date || h.centerDay(mine.joined_at), acceptedAt: mine.accepted_at || null } : null, roles, ...(docs ? { rootFolder: await rootFolder() } : {}) };
     if (manage) out.templates = (await db.prepare('SELECT * FROM seva_task_templates WHERE team_id = ?1 ORDER BY kind, title').bind(r.id).all()).results.map(tplOut);
     if (onTeam || manage) out.tasks = await tasksOf(r.id, manage);
     if (manage) {

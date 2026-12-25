@@ -556,7 +556,20 @@ test('[seva] v0.27: set-up by the Seva Coordinator; status rules (seeker = helpe
   // Seva Coordinators are appointed by admins
   assert.equal((await c.call('POST', '/api/seva/coordinators', lena, { email: 'x@example.com' })).status, 403);
   assert.equal((await c.call('GET', '/api/seva/me', lena)).isCoordinator, true);
-  assert.equal((await c.call('GET', '/api/seva/settings', lena)).rootFolder.includes('sharepoint.com'), true, 'root folder for documents');
+  // v0.51: the Seva Coordinator sets the documents folder in admin; its link only reaches people on the team
+  const root = 'https://docs.example.com/seva', sub = 'https://docs.example.com/seva/langar';
+  assert.equal((await c.call('GET', '/api/seva/settings', lena)).rootFolder, '', 'no link in the source');
+  assert.equal((await c.call('PUT', '/api/seva/settings', kim, { rootFolder: root })).status, 403);
+  assert.match((await c.call('PUT', '/api/seva/settings', lena, { rootFolder: 'http://x' })).error, /https/);
+  assert.equal((await c.call('PUT', '/api/seva/settings', lena, { rootFolder: root })).rootFolder, root);
+  assert.equal((await c.call('PATCH', '/api/seva/teams/langar', lena, { folderUrl: sub })).ok, true);
+  for (const p of ['/api/seva/teams', '/api/seva/teams/langar', '/api/seva/me']) assert.ok(!JSON.stringify(await c.call('GET', p, priya)).includes('docs.example.com'), 'no folder link for others: ' + p);
+  assert.ok(!JSON.stringify(await c.call('GET', '/api/seva/teams', kim)).includes('docs.example.com'));
+  const kt = await c.call('GET', '/api/seva/teams/langar', kim); assert.equal(kt.rootFolder, root); assert.equal(kt.team.folderUrl, sub);
+  assert.equal((await c.call('GET', '/api/seva/teams', lena)).teams.find((x) => x.id === 'langar').folderUrl, sub);
+  // The center settings anyone can read (no sign-in) never include it, or any other private setting
+  const pub = await c.call('GET', '/api/centers/mpls/settings'); assert.equal(pub.status, 200);
+  assert.deepEqual(Object.keys(pub.settings).filter((k) => !['featuredVideos', 'featuredVideo', 'heroArticle'].includes(k)), []);
   // Team set-up is for the Seva Coordinator only (a team coordinator can't change it)
   assert.equal((await c.call('PATCH', '/api/seva/teams/langar', kim, { description: 'x' })).status, 403);
   assert.equal((await c.call('PATCH', '/api/seva/teams/langar', lena, { trainings: [{ name: 'Food safety' }], openStatus: 'open' })).ok, true);
@@ -785,7 +798,7 @@ test('[admin] v0.31: tabs by role — Host Admin, Comms Admin, Social Admin (the
 test('[privacy] v0.31: people confirm the privacy notice at first sign-in; it is stored with the date; admins see it', async () => {
   const t = await c.login('new.privacy@example.com', 'New Privacy');
   let me = await c.call('GET', '/api/me', t);
-  assert.equal(me.contact.privacyOk, false); assert.equal(me.contact.privacyVersion, 2);
+  assert.equal(me.contact.privacyOk, false); assert.equal(me.contact.privacyVersion, 3);
   me = await c.call('PUT', '/api/me/contact', t, { name: 'New Privacy', privacyAgree: true });
   assert.equal(me.contact.privacyOk, true); assert.ok(me.contact.privacyAgreedAt);
   const comms = (await c.call('POST', '/api/test/as', null, { role: 'comms' })).token;
@@ -809,6 +822,15 @@ test('[smile] v0.32: a family registers a child; the SMiLE Coordinator approves 
   assert.equal((await c.call('GET', '/api/smile/admin/overview', parent)).status, 403, 'coordinators only');
   let me = await c.call('GET', '/api/smile/me', parent);
   assert.equal(me.family, null); assert.equal(me.hasPublishedGuidelines, false);
+  // v0.51: registration is closed until it's opened, and it can't be opened before the guidelines are published
+  const fam = { relation: 'Mother', emergency: { name: 'Aunt May', relation: 'Aunt', phone: '612-555-0101' } };
+  assert.equal(me.registrationOpen, false);
+  const shut = await c.call('POST', '/api/smile/family', parent, fam); assert.equal(shut.status, 403); assert.match(shut.error, /closed for now/);
+  assert.equal((await c.call('PUT', '/api/smile/admin/registration', parent, { open: true })).status, 403);
+  assert.match((await c.call('PUT', '/api/smile/admin/registration', coord, { open: true })).error, /Publish the guidelines first/);
+  assert.equal((await c.call('PATCH', '/api/smile/admin/docs/smile-guidelines', coord, { body: 'First text (made up).', status: 'published' })).ok, true);
+  assert.equal((await c.call('GET', '/api/smile/me', parent)).registrationOpen, false, 'publishing alone doesn’t open it');
+  assert.equal((await c.call('PUT', '/api/smile/admin/registration', coord, { open: true })).open, true);
   // Family, emergency contact, a child, a second guardian
   assert.equal((await c.call('POST', '/api/smile/family', parent, { relation: 'Mother', emergency: { name: 'Aunt May', relation: 'Aunt', phone: '612-555-0101' } })).status, 201);
   const y = new Date().getFullYear(), ym = (age) => `${y - age}-01`;
@@ -817,8 +839,17 @@ test('[smile] v0.32: a family registers a child; the SMiLE Coordinator approves 
   assert.equal((await c.call('POST', '/api/smile/guardians', parent, { email: 'omar@example.com', name: 'Omar Test', relation: 'Uncle' })).status, 201);
   me = await c.call('GET', '/api/smile/me', other);
   assert.equal(me.family.id !== undefined, true, 'the guardian sees the family'); assert.equal(me.children[0].group, 'juniors');
-  // Registration needs published guidelines, orientation and this year's training
-  assert.match((await c.call('POST', '/api/smile/register', parent, { childIds: [kid] })).error, /guidelines aren’t published/);
+  // v0.51: closed again: no new child, registration or health details; what was given can be removed, other details changed
+  assert.equal((await c.call('PUT', '/api/smile/admin/registration', coord, { open: false })).open, false);
+  assert.equal((await c.call('POST', '/api/smile/children', parent, { firstName: 'New', birthYm: ym(8) })).status, 403);
+  assert.equal((await c.call('POST', '/api/smile/register', parent, { childIds: [kid] })).status, 403);
+  assert.match((await c.call('PATCH', `/api/smile/children/${kid}`, parent, { allergies: 'Peanuts and milk' })).error, /health or care details/);
+  assert.match((await c.call('PATCH', `/api/smile/children/${kid}`, parent, { teacherNotes: 'Asthma' })).error, /health or care details/);
+  assert.equal((await c.call('PATCH', `/api/smile/children/${kid}`, parent, { lastName: 'Test', careNeeds: '' })).ok, true);
+  const kept = (await c.call('GET', '/api/smile/me', parent)).children[0]; assert.equal(kept.careNeeds, ''); assert.equal(kept.allergies, 'Peanuts');
+  assert.equal((await c.call('PUT', '/api/smile/admin/registration', coord, { open: true })).open, true);
+  assert.equal((await c.call('PATCH', `/api/smile/children/${kid}`, parent, { careNeeds: 'Inhaler' })).ok, true);
+  // Registration needs the guidelines, orientation and this year's training
   const docs = (await c.call('GET', '/api/smile/admin/docs', coord)).docs;
   assert.equal((await c.call('PATCH', '/api/smile/admin/docs/smile-guidelines', coord, { body: 'Approved guidelines (made up). A parent or guardian stays on site.', status: 'published' })).ok, true);
   me = await c.call('GET', '/api/smile/me', parent);

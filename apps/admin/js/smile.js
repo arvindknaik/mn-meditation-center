@@ -24,13 +24,27 @@
   }
 
   /* ---------- children and registrations ---------- */
+  // v0.51: registration open or closed. Closed: no new families, children, registrations or health details.
+  function drawRegOpen() {
+    var k = K();
+    S.api('GET', '/api/smile/admin/registration').then(function (r) {
+      var el = $('smRegOpen'); if (!el) return;
+      el.innerHTML = '<div class="card"><b>Registration is ' + (r.open ? 'open' : 'closed') + '</b><p class="small muted">' + (r.open ? 'Parents can set up a family, add children with health and care details, and register.' :
+        'Parents can’t set up a family, add a child or register, and no health details are taken. Families already here can still change or remove details and withdraw.') + '</p>' +
+        (r.isLead ? (r.open || r.guidelinesPublished ? '<button class="btn btn-ghost btn-sm" type="button" id="smRegBtn">' + (r.open ? 'Close registration' : 'Open registration') + '</button>' : '<p class="small">To open it, first publish the approved guidelines in <a href="#smile/docs">Guidelines & training</a>.</p>') : '') + '</div>';
+      if ($('smRegBtn')) $('smRegBtn').onclick = function () {
+        if (!r.open && !window.confirm('Open registration? Parents will be able to add children and their health details.')) return;
+        S.api('PUT', '/api/smile/admin/registration', { open: !r.open }).then(function () { k.toast('Saved.'); drawRegOpen(); }).catch(function (x) { k.toast(x.message); });
+      };
+    }).catch(function () {});
+  }
   var filter = { group: '', status: '' };
   function drawHome() {
     var k = K(); k.loading();
     S.api('GET', '/api/smile/admin/overview').then(function (j) {
       var T = j.totals, wait = j.children.filter(function (c) { return c.registration && c.registration.status === 'submitted'; });
       var wd = j.children.filter(function (c) { return c.status === 'withdraw_requested'; });
-      var h = nav('') + '<p class="small muted">Parents’ portal (not linked from the site yet): <a href="' + esc(SITE_SMILE()) + '" target="_blank" rel="noopener">' + esc(SITE_SMILE()) + '</a> <button class="linkbtn" type="button" id="smCopy">Copy link</button></p>';
+      var h = nav('') + '<p class="small muted">Parents’ portal (not linked from the site yet): <a href="' + esc(SITE_SMILE()) + '" target="_blank" rel="noopener">' + esc(SITE_SMILE()) + '</a> <button class="linkbtn" type="button" id="smCopy">Copy link</button></p><div id="smRegOpen"></div>';
       h += '<div class="kpi-grid">' + k.tile('Approved for ' + j.year, T.approved, T.families + ' families') + k.tile('Waiting for review', T.pending) + k.tile('Withdrawal requests', T.withdrawals) + k.tile('Initiated (approved)', T.initiated) + '</div>';
       h += '<div class="card tbl-wrap"><table class="tbl"><thead><tr><th>Group</th><th>Approved</th><th>Waiting</th></tr></thead><tbody>' + GKEYS.map(function (g) { return '<tr><td>' + GROUP[g] + '</td><td>' + j.counts[g].approved + '</td><td>' + j.counts[g].pending + '</td></tr>'; }).join('') + '</tbody></table></div>';
       if (wd.length) h += '<h2>Withdrawal requests</h2>' + wd.map(function (c) {
@@ -55,6 +69,7 @@
             (c.status === 'withdrawn' && j.isLead ? '<button class="btn btn-ghost btn-sm" type="button" data-restore="' + esc(c.id) + '">Restore</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' + (list.length ? '' : '<p class="muted">No children here.</p>');
       k.app.innerHTML = h;
+      drawRegOpen();
       $('smCopy').onclick = function () { k.copy(SITE_SMILE(), 'Link copied.'); };
       $('fG').onchange = function () { filter.group = this.value; drawHome(); };
       $('fS').onchange = function () { filter.status = this.value; drawHome(); };

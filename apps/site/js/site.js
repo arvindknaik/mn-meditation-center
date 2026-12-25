@@ -112,25 +112,22 @@
     return new Promise(function (res, rej) {
       var needPriv = !c.privacyOk;   // v0.31: first sign-in, or the notice changed since they last agreed
       sheet('<h2 class="sheet-title">Your details</h2>' +
-        (needPriv && c.confirmedAt ? '<p class="notice small">We’ve updated our privacy notice, including how photos and video are taken at center programs. Please read it and tick the box below.</p>' : '') +
+        (needPriv && c.confirmedAt ? '<p class="notice small">We’ve updated our privacy notice: who sees what, seva, and children’s details. Please read it and tick the box below.</p>' : '') +
         '<label class="field" for="cName">Your name</label><input class="input" id="cName" autocomplete="name" maxlength="80" value="' + esc(nm) + '">' +
         (c.providerName && c.providerName !== nm ? '<p class="small muted" style="margin:4px 0 0">From ' + (s.provider === 'microsoft' ? 'Microsoft' : 'Google') + ': ' + esc(c.providerName) + '</p>' : '') +
         '<label class="field">Email</label><input class="input" value="' + esc(c.email || (s && s.user && s.user.email) || '') + '" disabled>' +
         '<label class="field" for="cZip">ZIP code <span class="muted">(optional)</span></label><input class="input" id="cZip" inputmode="numeric" autocomplete="postal-code" maxlength="10" placeholder="55421" value="' + esc(c.zip || '') + '">' +
         '<label class="field" for="cPhone">Mobile phone <span class="muted">(optional)</span></label><input class="input" id="cPhone" type="tel" autocomplete="tel" value="' + esc(c.phone || '') + '" placeholder="612-555-0100">' +
-        '<label class="check" id="cSmsRow"' + (c.phone ? '' : ' hidden') + '><input type="checkbox" id="cSms"' + (c.smsOk || !c.phone ? ' checked' : '') + '> OK to contact me by text or WhatsApp (event reminders, and now and then a personal note from the center) <span class="muted">(uncheck if you’d rather not)</span></label>' +
+        '<label class="check" id="cSmsRow"' + (c.phone ? '' : ' hidden') + '><input type="checkbox" id="cSms"' + (c.smsOk ? ' checked' : '') + '> <span>OK to contact me by text or WhatsApp (event reminders, and now and then a personal note from the center) <span class="muted">(optional)</span></span></label>' +
         '<label class="check"><input type="checkbox" id="cNoMsg"' + (c.noMessages ? ' checked' : '') + '> Please don’t send me any messages from the center</label>' +
         '<p class="privacy-note small">' + T.ui('lock', 14) + ' <b>Your privacy:</b> we use your details only to share center programs and reminders, and to know roughly where our visitors come from (ZIP code). They are kept confidential by the Minneapolis Center volunteers, never sold or shared, and you can ask us to delete them at any time. <a href="/privacy/">Privacy notice</a></p>' +
         (needPriv ? '<label class="check priv-agree"><input type="checkbox" id="cPriv"> <span>I have read the <a href="/privacy/" target="_blank" rel="noopener">privacy notice</a>, including <a href="/privacy/#photos" target="_blank" rel="noopener">photos and video at center programs</a>.</span></label>' :
           '<p class="small muted">✓ You confirmed reading the privacy notice' + (c.privacyAgreedAt ? ' on ' + esc(new Date(c.privacyAgreedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })) : '') + '.</p>') +
         '<p class="error" id="cErr" role="alert"></p>' +
         '<div class="actions"><button class="btn btn-ghost" data-close type="button">Cancel</button><button class="btn btn-primary" id="cSave" type="button">Save</button></div>');
-      // Typing a number ticks the reminders box (people can untick it); clearing the number hides it
-      var hadPhone = !!c.phone;
+      // v0.51: the box shows once there's a number, and only the person ticks it
       $('cPhone').addEventListener('input', function () {
-        var has = !!this.value.trim(); $('cSmsRow').hidden = !has;
-        if (has && !hadPhone && !$('cNoMsg').checked) $('cSms').checked = true;
-        hadPhone = has;
+        $('cSmsRow').hidden = !this.value.trim();
       });
       $('cNoMsg').addEventListener('change', function () { if (this.checked) $('cSms').checked = false; });
       $('cSave').onclick = function () {

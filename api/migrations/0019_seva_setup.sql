@@ -53,6 +53,5 @@ CREATE TABLE IF NOT EXISTS seva_task_templates (
 );
 CREATE INDEX IF NOT EXISTS idx_seva_templates_team ON seva_task_templates(team_id, kind);
 
--- The root folder for seva documents (one subfolder per team). Changeable in admin → Seva → Settings.
-INSERT OR IGNORE INTO settings (center_id, key, value, updated_at) VALUES ('mpls', 'sevaRootFolder',
-  '"https://scienceofspirituality-my.sharepoint.com/:f:/g/personal/anaik_sos_org/IgDK_2RSV7pYSJ7p2Ypb4oXiAQ6NR7InsaHxo0oPbb7HZxk?e=qVIivx"', strftime('%s','now') * 1000);
+-- The root folder for seva documents (one subfolder per team) is set by the Seva Coordinator in admin → Seva → Settings
+-- (setting 'sevaRootFolder'). v0.51: the link is no longer in the source.

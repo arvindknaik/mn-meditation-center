@@ -118,6 +118,8 @@ Thirteen levels from **Spark to Sun**, in three phases: **Kindle** (levels 1–4
 A library of lesson plans and teaching materials, organized by group (Juniors, Seniors, Teens, Senior Teens) and also for adult sessions and speakers. It's visible to the Children Team and to approved adult speakers, not to the public. It builds on the existing Learn hub (articles, videos, books, quizzes) with "teachers only" visibility.
 
 ## 8. Privacy and safety
+**v0.51: registration is closed until a SMiLE Coordinator opens it** (admin → SMiLE → Children), and it can only be open while the guidelines are published. While closed, the server refuses new families, children, registrations and health or care details; families already there can change or remove details and withdraw. Children already registered, event sign-ups and check-in work as before.
+
 
 - **Collect only what's needed:** birth month and year, not the full date; no school; no address beyond the family's own.
 - **Health and care details:** visible only to the Children Coordinator and that day's teachers. Every view is recorded in Activity. Deleted 14 days after an approved withdrawal; cleared when a child is archived after 12 months without a registration or program.

@@ -7,6 +7,7 @@
   'use strict';
   var S = window.SOS, T = window.SOS_TYPES, $ = function (id) { return document.getElementById(id); }, esc = S.esc, TZ = 'America/Chicago';
   var box = $('pubBody'), page = document.body.dataset.page;
+  var PRIVACY = 3;   // the privacy notice's version (PRIVACY_VERSION in api/src/index.js)
   var FREE = '<span class="tag free">FREE</span>';
   var KEY = 'sosmn:public-me';   // name, email, phone and ZIP, remembered on this device only, to fill the forms next time
 
@@ -77,7 +78,7 @@
         '<form id="pRsvp" novalidate>' + who +
         '<div class="grid2"><div><label class="field" for="pPhone">Mobile phone <span class="muted">(optional)</span></label><input class="input" id="pPhone" type="tel" autocomplete="tel" value="' + esc(me.phone || '') + '"></div>' +
         '<div><label class="field" for="pZip">ZIP code <span class="muted">(optional)</span></label><input class="input" id="pZip" inputmode="numeric" autocomplete="postal-code" maxlength="10" value="' + esc(me.zip || '') + '"></div></div>' +
-        '<label class="check small priv-agree"><input type="checkbox" id="pPriv"' + (me.privacyVersion === 2 ? ' checked' : '') + '> <span>I have read the <a href="/privacy/" target="_blank" rel="noopener">privacy notice</a>, including <a href="/privacy/#photos" target="_blank" rel="noopener">photos and video at center programs</a>.</span></label>' +
+        '<label class="check small priv-agree"><input type="checkbox" id="pPriv"' + (me.privacyVersion === PRIVACY ? ' checked' : '') + '> <span>I have read the <a href="/privacy/" target="_blank" rel="noopener">privacy notice</a>, including <a href="/privacy/#photos" target="_blank" rel="noopener">photos and video at center programs</a>.</span></label>' +
         '<div class="rsvp" role="group" aria-label="RSVP">' + [['going', 'Going'], ['maybe', 'Tentative'], ['no', 'Declined']].map(function (o) {
           return '<button type="button" class="rsvp-btn" data-st="' + o[0] + '" aria-pressed="false">' + o[1] + '</button>'; }).join('') + '</div>' +
         '<div class="guests" id="pGuestsRow" hidden><span>Bringing anyone? <small class="muted">family or friends, not counting you</small></span>' +
@@ -114,7 +115,7 @@
       if (typeof v === 'string') { $('pErr').textContent = v; $('pSaved').hidden = true; return; }
       v.phone = $('pPhone').value.trim(); v.zip = $('pZip').value.trim();
       if (!$('pPriv').checked) { $('pErr').textContent = 'Please tick that you have read the privacy notice.'; $('pSaved').hidden = true; return; }
-      v.privacyVersion = 2;
+      v.privacyVersion = PRIVACY;
       call('POST', '/api/public/events/' + encodeURIComponent(e.id) + '/rsvp', { name: v.name, email: v.email, phone: v.phone, zip: v.zip, status: st, guests: guests, noMessages: $('pNoMsg').checked, privacyAgree: true, website: $('pWeb').value })
         .then(function () { put(v); $('pSaved').hidden = false; toast(st === 'no' ? 'Thanks for letting us know.' : 'Thank you! We look forward to seeing you. 🙏'); })
         .catch(function (x) { $('pSaved').hidden = true; $('pErr').textContent = x.message; });

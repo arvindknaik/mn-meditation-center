@@ -47,6 +47,9 @@
       '<b>A parent or a guardian you name stays at the center during the program.</b> Children under 5 stay with a parent.</p>');
     if ((me.teen || []).length) h += '<section class="card sm-teen" id="smTeen"><h2>Your check-in</h2><p class="small muted">Loading today’s programs…</p></section>';
     if (!f && (me.teen || []).length) { box.innerHTML = h; drawTeen(); return; }
+    var open = me.registrationOpen;
+    if (!open) h += '<div class="notice" id="smClosed"><b>Registration is closed for now.</b> We’ll share the news when it opens. ' + (f ? 'You can still see your family’s details, change them, or withdraw a child.' : 'There’s nothing you need to do yet.') + '</div>';
+    if (!f && !open) { box.innerHTML = h; if ((me.teen || []).length) drawTeen(); return; }
     if (!f) {
       h += step(1, false, 'Set up your family', '<p class="small muted">You can add your children, another parent or guardian, and an emergency contact.</p>' + famForm(null, true));
       box.innerHTML = h; bindFam(true); return;
@@ -66,7 +69,7 @@
         (attText(c.attendance) ? ' <small class="muted">' + attText(c.attendance) + '</small>' : '') + teen + lightBar(c.lightPath) +
         (r && r.note && r.status !== 'approved' ? '<small class="sm-note">' + esc(r.note) + '</small>' : '') + '</div>' +
         (c.status === 'active' ? '<button class="btn btn-ghost btn-sm" type="button" data-edit="' + esc(c.id) + '">Edit</button>' : c.status === 'withdraw_requested' ? '<button class="btn btn-ghost btn-sm" type="button" data-unw="' + esc(c.id) + '">Cancel request</button>' : '') + '</div>';
-    }).join('') : '<p class="muted">No children added yet.</p>') + '<div class="sm-row"><button class="btn btn-soft btn-sm" type="button" id="smAdd">Add a child</button></div>');
+    }).join('') : '<p class="muted">No children added yet.</p>') + (open ? '<div class="sm-row"><button class="btn btn-soft btn-sm" type="button" id="smAdd">Add a child</button></div>' : ''));
     // 3. Guidelines
     h += step(3, guideOk, 'Guidelines for ' + me.year, !me.guidelines ? '<p class="muted">The guidelines are being reviewed. You’ll be able to read and agree to them here soon.</p>' :
       (guideOk ? '<p class="small">You agreed to the guidelines for ' + me.year + '. <a href="#guidelines">Read them again</a></p>' : '<p>Please read the guidelines and agree to them. You agree once each year, and again if they change.</p><a class="btn btn-primary btn-sm" href="#guidelines">Read the guidelines</a>'));
@@ -78,7 +81,7 @@
     var canReg = active.filter(function (c) { return !c.registration || ['info_needed', 'withdrawn', 'declined'].indexOf(c.registration.status) >= 0; });
     var ready = guideOk && trainOk && !!f.emergency.phone;
     h += step(5, active.length > 0 && !canReg.length, 'Register for ' + me.year, '<p class="small muted">One registration a year (January–December). The SMiLE Coordinator reviews it; after that, you sign your children up for each program yourself.</p>' +
-      (canReg.length ? (ready ? '<div class="sm-pick" id="smRegPick">' + canReg.map(function (c) { return '<label class="chk"><input type="checkbox" value="' + esc(c.id) + '" checked> ' + esc(c.firstName) + '</label>'; }).join('') + '</div>' +
+      (!open ? '<p class="small">Registration is closed for now.</p>' : canReg.length ? (ready ? '<div class="sm-pick" id="smRegPick">' + canReg.map(function (c) { return '<label class="chk"><input type="checkbox" value="' + esc(c.id) + '" checked> ' + esc(c.firstName) + '</label>'; }).join('') + '</div>' +
         '<button class="btn btn-primary btn-sm" type="button" id="smReg">Register for ' + me.year + '</button>' : '<p class="notice small">First: ' + [!f.emergency.phone ? 'an emergency contact' : '', !guideOk ? 'the guidelines' : '', !trainOk ? 'orientation and training' : ''].filter(Boolean).join(', ') + '.</p>') :
         (active.length ? '<p class="small">All your children are registered for ' + me.year + '.</p>' : '<p class="small muted">Add a child first.</p>')));
     // 6. Programs
@@ -97,7 +100,7 @@
     box.innerHTML = h;
     $('smEm').onclick = function () { var b = sheet('<h2 class="sheet-title">Emergency contact</h2><p class="small muted">Someone other than the parents we can call in an emergency.</p>' + famForm(f, false) + '<div class="actions"><button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn btn-primary" type="button" id="fmSave">Save</button></div>'); bindFam(false, b); };
     $('smGuard').onclick = guardianSheet;
-    $('smAdd').onclick = function () { childSheet(null); };
+    if ($('smAdd')) $('smAdd').onclick = function () { childSheet(null); };
     box.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { childSheet(kids.filter(function (c) { return c.id === b.dataset.edit; })[0]); }; });
     box.querySelectorAll('[data-unw]').forEach(function (b) { b.onclick = function () { call('DELETE', '/api/smile/children/' + encodeURIComponent(b.dataset.unw) + '/withdraw', undefined, 'Request cancelled.'); }; });
     box.querySelectorAll('[data-rmg]').forEach(function (b) { b.onclick = function () { if (window.confirm('Remove ' + b.dataset.rmg + ' from your family?')) call('DELETE', '/api/smile/guardians/' + encodeURIComponent(b.dataset.rmg), undefined, 'Removed.'); }; });
@@ -293,15 +296,20 @@
       '<div class="sm-2"><div><label class="field" for="chF">First name</label><input class="input" id="chF" maxlength="60" value="' + esc(c ? c.firstName : '') + '"></div>' +
       '<div><label class="field" for="chL">Last name</label><input class="input" id="chL" maxlength="60" value="' + esc(c ? c.lastName : '') + '"></div></div>' +
       '<label class="field" for="chB">Birth month and year</label><input class="input" id="chB" type="month" value="' + esc(c ? c.birthYm : '') + '">' +
-      '<label class="field" for="chA">Food allergies</label><input class="input" id="chA" maxlength="500" value="' + esc(c ? c.allergies : '') + '" placeholder="None, or e.g. peanuts">' +
+      (me.registrationOpen ? '<label class="field" for="chA">Food allergies</label><input class="input" id="chA" maxlength="500" value="' + esc(c ? c.allergies : '') + '" placeholder="None, or e.g. peanuts">' +
       '<label class="field" for="chC">Health or care needs</label><textarea class="input" id="chC" rows="2" maxlength="1000" placeholder="Anything the teachers should know to care for your child">' + esc(c ? c.careNeeds : '') + '</textarea>' +
-      '<label class="field" for="chT">Notes for the teachers (optional)</label><textarea class="input" id="chT" rows="2" maxlength="1000">' + esc(c ? c.teacherNotes : '') + '</textarea>' +
+      '<label class="field" for="chT">Notes for the teachers (optional)</label><textarea class="input" id="chT" rows="2" maxlength="1000">' + esc(c ? c.teacherNotes : '') + '</textarea>'
+        // v0.51: while registration is closed no health details are taken; what was given before can be removed
+        : c && (c.allergies || c.careNeeds || c.teacherNotes) ? '<p class="small"><b>Health and care details you gave earlier:</b> ' + esc([c.allergies, c.careNeeds, c.teacherNotes].filter(Boolean).join(' · ')) + '</p><label class="chk"><input type="checkbox" id="chX"> Delete these health and care details</label>'
+        : '<p class="small muted">We don’t take health or care details while registration is closed.</p>') +
       '<label class="chk"><input type="checkbox" id="chI"' + (c && c.initiated ? ' checked' : '') + '> Initiated</label>' +
       '<label class="chk"><input type="checkbox" id="chP"' + (c && c.photoOk ? ' checked' : '') + '> OK to feature in center photos (never with their name)</label>' +
       '<p class="small muted">Health and care details are seen only by the SMiLE Coordinator and your child’s teachers.</p>' +
       '<div class="actions">' + (c ? '<button class="btn btn-ghost" type="button" id="chW">Withdraw…</button>' : '') + '<button class="btn btn-ghost" type="button" data-close>Cancel</button><button class="btn btn-primary" type="button" id="chOk">Save</button></div>');
     b.querySelector('#chOk').onclick = function () {
-      var body = { firstName: $('chF').value, lastName: $('chL').value, birthYm: $('chB').value, allergies: $('chA').value, careNeeds: $('chC').value, teacherNotes: $('chT').value, initiated: $('chI').checked, photoOk: $('chP').checked };
+      var body = { firstName: $('chF').value, lastName: $('chL').value, birthYm: $('chB').value, initiated: $('chI').checked, photoOk: $('chP').checked };
+      if ($('chA')) { body.allergies = $('chA').value; body.careNeeds = $('chC').value; body.teacherNotes = $('chT').value; }
+      else if ($('chX') && $('chX').checked) { body.allergies = ''; body.careNeeds = ''; body.teacherNotes = ''; }
       S.api(c ? 'PATCH' : 'POST', '/api/smile/children' + (c ? '/' + encodeURIComponent(c.id) : ''), body).then(function () { closeSheet(); toast('Saved.'); return load().then(route); }).catch(function (x) { toast(x.message); });
     };
     if (b.querySelector('#chW')) b.querySelector('#chW').onclick = function () {
