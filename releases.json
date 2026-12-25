@@ -1,6 +1,57 @@
 {
   "releases": [
     {
+      "version": "0.51.0",
+      "date": "2026-12-25",
+      "summary": "A clearer privacy notice, and tighter rules on who sees what",
+      "highlights": [],
+      "items": [
+        {
+          "type": "new",
+          "text": "sosmn.org: privacy notice version 3, with sections on seva teams and children, and a more exact description of who sees what. Everyone is asked to read it once at their next visit.",
+          "audience": "all"
+        },
+        {
+          "type": "new",
+          "text": "SMiLE → Children shows whether registration is open or closed, with a button for SMiLE Coordinators. It can be opened only after the guidelines are published.",
+          "audience": "admin"
+        },
+        {
+          "type": "improved",
+          "text": "sosmn.org: SMiLE registration is closed for now. No new families, children, registrations or health details are taken; families already there can change or remove details, or withdraw.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "sosmn.org: the \"OK to contact me by text or WhatsApp\" box starts unticked, also after typing a phone number.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "Seva: links to a team's documents go only to people on that team and those who look after it.",
+          "audience": "all"
+        },
+        {
+          "type": "improved",
+          "text": "the seva documents folder is set only in Seva → Settings (Seva Coordinators and admins); it's no longer part of the source code.",
+          "audience": "admin"
+        },
+        {
+          "type": "fixed",
+          "text": "The center settings that anyone can read without signing in now include only the featured content on Today.",
+          "audience": "all"
+        }
+      ],
+      "public": {
+        "copilot": [],
+        "site": [
+          "A clearer privacy notice: who sees what, seva teams, and children's details. You'll be asked to read it once.",
+          "Texts and WhatsApp are now something you choose: the box starts empty."
+        ],
+        "srm": []
+      }
+    },
+    {
       "version": "0.50.1",
       "date": "2026-12-24",
       "summary": "A holiday greeting on sosmn.org and in Copilot",
