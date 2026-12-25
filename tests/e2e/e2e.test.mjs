@@ -50,6 +50,15 @@ async function shot(p, name) {
   try { await p.screenshot({ path: file, fullPage: true, timeout: 20000 }); return; } catch (e) { console.log('  (full-page screenshot slow: ' + name + ', taking the visible screen)'); }
   try { await p.screenshot({ path: file, timeout: 15000 }); } catch (e) { console.log('  (no screenshot: ' + name + ')'); }
 }
+// How long to wait for something to appear. A step that's done sooner goes on at once, so this only matters on a busy or slow
+// computer (v0.51: a run on Windows took 5 times longer than usual, and 15 seconds wasn't enough).
+const WAIT = 60000;
+// After signing in on the site: someone who hasn't agreed to the current privacy notice is asked for their details. Wait until
+// the page knows which it is, then agree (v0.51: it used to look for 4 seconds, and missed the form on a slow computer).
+async function agreeIfAsked(p) {
+  await p.waitForFunction(() => document.querySelector('#cPriv') || (window.SOS && window.SOS.contactOk()), null, { timeout: WAIT });
+  if (await p.$('#cPriv')) { await p.check('#cPriv'); await p.click('#cSave'); }
+}
 // Open a page and wait for it to be ready. On a cold start (the first load of a page in a run, mostly on Windows) the browser
 // sometimes stalls; reload once before failing. A real problem fails both tries.
 async function openReady(p, url, selector, timeout = 15000) {
@@ -64,7 +73,7 @@ async function signInCopilot(p, email) {
   assert.equal(await p.$('#guestBtn'), null, 'no guest option any more');
   await p.fill('[data-test-email]', email); await p.click('[data-provider="test"]');
   // v0.24: no questions at sign-in; new users land on Today with "Getting started"
-  await p.waitForSelector('#gettingStarted .gs-card', { timeout: 15000 });
+  await p.waitForSelector('#gettingStarted .gs-card', { timeout: WAIT });
   assert.ok(!(await p.evaluate(() => document.querySelector('dialog[open]'))), 'no dialog at sign-in');
 }
 
@@ -124,7 +133,7 @@ test('[start] a new user lands on Today: Getting started, the tour, a sitting ti
     assert.match(await p.textContent('#s-challenge'), /I’ve been initiated/);
     // one list, sections in order, and the same sign-up sheet for every challenge
     // the center's challenges arrive from the server a moment after the starter list: wait for them (slower computers)
-    await p.waitForFunction(() => [...document.querySelectorAll('#goalsCard .ch-sec')].some((x) => x.textContent === 'Read & learn'), null, { timeout: 15000 }).catch(() => {});
+    await p.waitForFunction(() => [...document.querySelectorAll('#goalsCard .ch-sec')].some((x) => x.textContent === 'Read & learn'), null, { timeout: WAIT }).catch(() => {});
     const secs = await p.$$eval('#goalsCard .ch-sec', (l) => l.map((x) => x.textContent));
     assert.deepEqual(secs, ['Your challenges', 'Meditation', 'Attend the center', 'Read & learn', 'Create your own'], 'sections: ' + secs);
     await p.click('[data-cc="c21-foundation"]'); await p.waitForSelector('#startDlg[open]');
@@ -139,9 +148,9 @@ test('[srm] admin: local test sign-in, follow-ups and journey', async () => {
   const { p, ctx, errors } = await page(DESKTOP);
   try {
     await p.goto(ADMIN + '/', { waitUntil: 'networkidle' });
-    await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.waitForSelector('#tEmail', { timeout: WAIT });
     await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn');
-    await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
+    await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: WAIT }).catch(() => {});
     await p.goto(ADMIN + '/#followups');
     // wait for the list rather than a fixed time (slower computers)
     await p.waitForFunction(() => document.querySelectorAll('.fu-row').length >= 3, null, { timeout: 20000 }).catch(() => {});
@@ -152,14 +161,14 @@ test('[srm] admin: local test sign-in, follow-ups and journey', async () => {
     assert.match(await p.textContent('#app'), /Drifted/);
     await shot(p, 'admin-journey-desktop');
     // Duplicate an event: a new draft with the same details, a week later; nothing saved until Create
-    await p.goto(ADMIN + '/#events'); await p.waitForSelector('a.adm-ev', { timeout: 15000 });
-    await p.click('a.adm-ev >> nth=0'); await p.waitForSelector('#aDup', { timeout: 15000 });
+    await p.goto(ADMIN + '/#events'); await p.waitForSelector('a.adm-ev', { timeout: WAIT });
+    await p.click('a.adm-ev >> nth=0'); await p.waitForSelector('#aDup', { timeout: WAIT });
     const srcId = decodeURIComponent(await p.evaluate(() => location.hash.split('/')[1]));
-    await p.click('#aDup'); await p.waitForSelector('#ef', { timeout: 15000 });
+    await p.click('#aDup'); await p.waitForSelector('#ef', { timeout: WAIT });
     assert.match(await p.textContent('.sheet-title'), /copy of/);
     const srcTitle = await p.inputValue('#fTitle'); assert.ok(srcTitle.length > 0, 'title copied');
     await p.fill('#fTitle', srcTitle + ' (copy test)'); await p.click('#ef button[type="submit"]');
-    await p.waitForFunction((id) => /^#event\//.test(location.hash) && !location.hash.includes(encodeURIComponent(id)) && /\(copy test\)/.test(document.getElementById('app')?.textContent || ''), srcId, { timeout: 15000 });
+    await p.waitForFunction((id) => /^#event\//.test(location.hash) && !location.hash.includes(encodeURIComponent(id)) && /\(copy test\)/.test(document.getElementById('app')?.textContent || ''), srcId, { timeout: WAIT });
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-admin').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
@@ -167,7 +176,7 @@ test('[srm] admin: local test sign-in, follow-ups and journey', async () => {
 let seq = 0;
 async function newGuest(p) {   // a new Copilot user (seeker, local test sign-in) who has chosen the 21-Day Foundation
   await signInCopilot(p, 'seeker' + (++seq) + '@example.com');
-  await p.goto(SITE + '/copilot/#roadmap'); await p.waitForSelector('[data-cc="c21-foundation"]', { timeout: 10000 });
+  await p.goto(SITE + '/copilot/#roadmap'); await p.waitForSelector('[data-cc="c21-foundation"]', { timeout: WAIT });
   await p.click('[data-cc="c21-foundation"]'); await p.waitForSelector('#startDlg[open]'); await p.click('#stGo'); await p.waitForTimeout(800);
 }
 test('[library] Daily Quote: read the quote of the day and it counts toward the challenge', async () => {
@@ -175,13 +184,13 @@ test('[library] Daily Quote: read the quote of the day and it counts toward the 
   p.on('dialog', (d) => d.accept());
   try {
     await newGuest(p);
-    await p.goto(SITE + '/copilot/#roadmap'); await p.waitForSelector('[data-cc="e-quote30"]', { timeout: 15000 });
+    await p.goto(SITE + '/copilot/#roadmap'); await p.waitForSelector('[data-cc="e-quote30"]', { timeout: WAIT });
     await p.click('[data-cc="e-quote30"]'); await p.waitForSelector('#startDlg[open]'); await p.click('#stGo'); await p.waitForTimeout(500);
     assert.match(await p.textContent('#goalsCard'), /0 of 30 quotes/);
     await p.goto(SITE + '/copilot/#home'); await p.waitForSelector('#thought [data-quote]');
     await p.click('#thought [data-quote]'); await p.waitForTimeout(300);
     assert.match(await p.textContent('#thought'), /✓ Read/);
-    await p.goto(SITE + '/copilot/#roadmap'); await p.waitForFunction(() => /1 of 30 quotes/.test(document.getElementById('goalsCard')?.textContent || ''), null, { timeout: 10000 });
+    await p.goto(SITE + '/copilot/#roadmap'); await p.waitForFunction(() => /1 of 30 quotes/.test(document.getElementById('goalsCard')?.textContent || ''), null, { timeout: WAIT });
     await shot(p, 'copilot-daily-thought-phone'); assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-daily-thought').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
@@ -192,7 +201,7 @@ test('[library] books: choose a book, tick chapters, finish it; mark an article 
   await p.addInitScript(() => setInterval(() => { const d = document.getElementById('shareDlg'); if (d && d.open) document.getElementById('shNo').click(); }, 150));
   try {
     await newGuest(p);
-    await p.goto(SITE + '/copilot/#roadmap'); await p.waitForSelector('[data-cc="e-book"]', { timeout: 15000 });
+    await p.goto(SITE + '/copilot/#roadmap'); await p.waitForSelector('[data-cc="e-book"]', { timeout: WAIT });
     await p.click('[data-cc="e-book"]'); await p.waitForSelector('#startDlg[open] #stBook'); await p.click('#stBook');
     await p.waitForSelector('#bkDlg[open] [data-pick="t-book"]'); await p.click('#bkDlg [data-pick="t-book"]');
     await p.waitForSelector('#startDlg[open] #stGo:not([disabled])'); await p.click('#stGo'); await p.waitForTimeout(500);
@@ -208,7 +217,7 @@ test('[library] books: choose a book, tick chapters, finish it; mark an article 
     await p.locator('#artEnd').scrollIntoViewIfNeeded(); await p.waitForFunction(() => !document.getElementById('artRead').disabled);
     await p.$eval('#artRead', (b) => b.scrollIntoView({ block: 'center' })); await p.waitForTimeout(300);
     await p.$eval('#artRead', (b) => b.click());   // the fixed tab bar can cover it mid-scroll on slower computers
-    await p.waitForFunction(() => /✓ Read/.test(document.getElementById('artEnd')?.textContent || ''), null, { timeout: 10000 });
+    await p.waitForFunction(() => /✓ Read/.test(document.getElementById('artEnd')?.textContent || ''), null, { timeout: WAIT });
     await p.goto(SITE + '/copilot/#learn'); await p.waitForSelector('.reading-card');
     assert.match(await p.textContent('.reading-card'), /6\s*chapters/);
     await shot(p, 'copilot-learn-library-phone'); assert.deepEqual(errors, []);
@@ -220,7 +229,7 @@ test('[library] Learn hub: top 5 of each type, search with quotes, Saved, and a 
   p.on('dialog', (d) => d.accept());
   try {
     await newGuest(p);
-    await p.goto(SITE + '/copilot/#learn'); await p.waitForFunction(() => /Quizzes/.test(document.getElementById('learnBrowse')?.textContent || ''), null, { timeout: 15000 });
+    await p.goto(SITE + '/copilot/#learn'); await p.waitForFunction(() => /Quizzes/.test(document.getElementById('learnBrowse')?.textContent || ''), null, { timeout: WAIT });
     const t = await p.textContent('#learnBrowse');
     for (const h of ['Articles', 'Talks & videos', 'Books', 'Quizzes']) assert.ok(t.includes(h), h + ' section');
     assert.ok((await p.$$('#learnBrowse .k-list')).length >= 4);
@@ -255,7 +264,7 @@ test('[library] v0.50: a YouTube talk plays inside Copilot (no new tab) and asks
     await signInCopilot(p, 'talks50@example.com');
     let newTabs = 0; ctx.on('page', () => newTabs++);
     await p.evaluate(() => MC.library.openLink({ id: 'v50-talk', kind: 'video', title: 'A short talk (v050)', url: 'https://www.youtube.com/watch?v=abcdefghijk&t=1m30s' }));
-    await p.waitForSelector('#playDlg[open] iframe', { timeout: 5000 });
+    await p.waitForSelector('#playDlg[open] iframe', { timeout: WAIT });
     const src = await p.getAttribute('#playDlg iframe', 'src');
     assert.match(src, /^https:\/\/www\.youtube-nocookie\.com\/embed\/abcdefghijk\?autoplay=1&playsinline=1&rel=0&start=90$/);
     assert.match(await p.getAttribute('#playOut', 'href'), /youtube\.com\/watch\?v=abcdefghijk/, 'a way out to YouTube if it won’t play here');
@@ -263,7 +272,7 @@ test('[library] v0.50: a YouTube talk plays inside Copilot (no new tab) and asks
     await shot(p, 'v050-copilot-talk-player');
     await p.evaluate(() => { document.getElementById('playDlg').dataset.at = Date.now() - 60000; });   // as if watched for a minute
     await p.click('#playClose');
-    await p.waitForSelector('#askDlg[open]', { timeout: 5000 });
+    await p.waitForSelector('#askDlg[open]', { timeout: WAIT });
     assert.match(await p.textContent('#askDlg'), /Did you watch it\?[\s\S]*A short talk \(v050\)/);
     assert.equal(await p.$('#playDlg iframe'), null, 'closing stops the video');
     await p.click('#askYes');
@@ -295,7 +304,7 @@ test('[copilot] v0.50: a dropped connection while syncing is retried quietly (no
     await p.evaluate(() => { window.__realActive = MC.timerActive; MC.timerActive = () => true; const X = MC.sync.providers.test; window.__pulls = 0; const real = window.__pull; X.pull = () => { window.__pulls++; return real(); }; return MC.sync.run(); });
     assert.equal(await p.evaluate(() => window.__pulls), 0, 'no sync during a sitting');
     await p.evaluate(() => { MC.timerActive = window.__realActive; MC.emit('timer', { active: false }); });
-    await p.waitForFunction(() => window.__pulls > 0, null, { timeout: 6000 });
+    await p.waitForFunction(() => window.__pulls > 0, null, { timeout: WAIT });
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-v050-sync').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
@@ -303,9 +312,9 @@ test('[copilot] v0.50: a dropped connection while syncing is retried quietly (no
 test('[library] admin: Library tab lists books and opens the form', async () => {
   const { p, ctx, errors } = await page(DESKTOP);
   try {
-    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: WAIT });
     await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn'); await p.waitForTimeout(800);
-    await p.goto(ADMIN + '/#library'); await p.waitForSelector('.lib-row', { timeout: 15000 });
+    await p.goto(ADMIN + '/#library'); await p.waitForSelector('.lib-row', { timeout: WAIT });
     assert.match(await p.textContent('#app'), /Learn to Meditate/, 'Learn articles are in the library');
     await p.click('[data-lk="quiz"]'); await p.waitForSelector('[data-lr]');
     await p.click('[data-lr]'); await p.waitForSelector('.q-rev'); assert.ok((await p.$$('.q-rev > li')).length === 10, 'quiz review lists 10 questions');
@@ -357,7 +366,7 @@ test('[copilot] an initiate begins the 10,000-hour journey (target year, recomme
     await p.waitForSelector('#typeDlg[open]'); await p.fill('#tyDate', '2015-06-14'); await p.selectOption('#tyBy', 'Sant Rajinder Singh Ji Maharaj');
     await p.click('#tyForm [type="submit"]'); await p.waitForTimeout(800);
     if (await p.evaluate(() => document.getElementById('firstDlg')?.open)) { await p.click('#firstDlg .cp-opt [data-go]'); await p.waitForTimeout(600); }
-    await p.goto(SITE + '/copilot/#roadmap'); await p.waitForSelector('#jStart', { timeout: 10000 });
+    await p.goto(SITE + '/copilot/#roadmap'); await p.waitForSelector('#jStart', { timeout: WAIT });
     await p.click('#jStart'); await p.click('#s-welcome [data-next]');
     assert.equal(await p.inputValue('#start'), '2015-06-14', 'initiation date carried over');
     await p.click('#s-q2 [data-next]');
@@ -367,7 +376,7 @@ test('[copilot] an initiate begins the 10,000-hour journey (target year, recomme
     await p.waitForSelector('#s-results.active');
     const t = await p.textContent('#s-results'); assert.match(t, /Recommended/); assert.match(t, /Goal Year/); assert.doesNotMatch(t, /Age/);
     await p.goto(SITE + '/copilot/#home');   // v0.47: was a click on a tab that no longer exists, which waited 30 s before giving up
-    await p.waitForFunction(() => /10,000-hour journey/.test(document.getElementById('journeyCard')?.textContent || ''), null, { timeout: 10000 });
+    await p.waitForFunction(() => /10,000-hour journey/.test(document.getElementById('journeyCard')?.textContent || ''), null, { timeout: WAIT });
     // Account: no old admin, no events status, no "Your practice"
     await p.click('#accountBtn'); await p.waitForTimeout(300);
     const a = await p.textContent('#accountBody'); assert.doesNotMatch(a, /Open Admin|Events status|Your practice/); assert.match(a, /Contact details/); assert.match(a, /Send a suggestion/);
@@ -378,8 +387,8 @@ test('[copilot] an initiate begins the 10,000-hour journey (target year, recomme
 test('[admin] v0.31: the menu order for the Super Admin', async () => {
   const { p, ctx, errors } = await page(DESKTOP);
   try {
-    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
-    await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn'); await p.waitForSelector('#admNav a', { timeout: 15000 });
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: WAIT });
+    await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn'); await p.waitForSelector('#admNav a', { timeout: WAIT });
     assert.deepEqual(await p.$$eval('#admNav a', (a) => a.map((x) => x.textContent)), ['Overview', 'Events', 'Visitor log', 'Suggestions', 'People', 'Follow-ups', 'Invite', 'Newsletter', 'News', 'Seva', 'SMiLE',
       'Auction', 'Team', 'Journey', 'Library', 'Quotes & tips', 'Challenges', 'Activity', 'Settings']);
     assert.deepEqual(errors, []);
@@ -389,13 +398,13 @@ test('[admin] v0.31: the menu order for the Super Admin', async () => {
 test('[admin] visitor log, suggestions and settings tabs', async () => {
   const { p, ctx, errors } = await page(DESKTOP);
   try {
-    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: WAIT });
     await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn'); await p.waitForTimeout(800);
-    await p.goto(ADMIN + '/#visitors'); await p.waitForFunction(() => /Visitor log/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
-    await p.click('[data-vs=""]'); await p.waitForFunction(() => document.querySelectorAll('.vl-note').length > 0, null, { timeout: 15000 });
+    await p.goto(ADMIN + '/#visitors'); await p.waitForFunction(() => /Visitor log/.test(document.getElementById('app')?.textContent || ''), null, { timeout: WAIT });
+    await p.click('[data-vs=""]'); await p.waitForFunction(() => document.querySelectorAll('.vl-note').length > 0, null, { timeout: WAIT });
     await shot(p, 'admin-visitor-log-desktop');
-    await p.goto(ADMIN + '/#suggestions'); await p.waitForFunction(() => /Suggestions/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
-    await p.goto(ADMIN + '/#settings'); await p.waitForSelector('#fvForm', { timeout: 15000 }); assert.ok(await p.$('#posterBtn'));
+    await p.goto(ADMIN + '/#suggestions'); await p.waitForFunction(() => /Suggestions/.test(document.getElementById('app')?.textContent || ''), null, { timeout: WAIT });
+    await p.goto(ADMIN + '/#settings'); await p.waitForSelector('#fvForm', { timeout: WAIT }); assert.ok(await p.$('#posterBtn'));
     await shot(p, 'admin-settings-desktop'); assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-admin-visitors').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
@@ -406,7 +415,7 @@ test('[site] after checking in: a private note for the center, and ☆ favourite
   try {
     await p.goto(SITE + '/event/?id=seed-23', { waitUntil: 'networkidle' });
     await p.click('#favSign'); await p.waitForSelector('#tEmail'); await p.fill('#tEmail', 'priya@example.com'); await p.click('#tBtn');
-    await p.waitForSelector('#noteBody', { timeout: 15000 });
+    await p.waitForSelector('#noteBody', { timeout: WAIT });
     assert.match(await p.inputValue('#noteBody'), /first visit/, 'her note is there to edit');
     await p.fill('#noteBody', 'Thank you, see you next week. (made-up)'); await p.click('#noteSave');
     await p.waitForFunction(() => /Sent/.test(document.getElementById('noteCard')?.textContent || ''));
@@ -434,46 +443,46 @@ test('[newsletter] comms team: make drafts, write a note, publish; readers see i
   const { p, ctx, errors } = await page(DESKTOP);
   p.on('dialog', (d) => d.accept());
   try {
-    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: WAIT });
     await p.fill('#tEmail', 'comms@example.com'); await p.click('#tBtn');
-    await p.waitForSelector('#admNav a', { timeout: 15000 });
+    await p.waitForSelector('#admNav a', { timeout: WAIT });
     const tabs = await p.$$eval('#admNav a', (a) => a.map((x) => x.textContent));
     assert.deepEqual(tabs, ['Overview', 'Events', 'People', 'Invite', 'Newsletter', 'News'], 'v0.31: Comms Admin tabs');
-    await p.goto(ADMIN + '/#newsletter'); await p.waitForFunction(() => /Weekly issues/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
-    await p.click('#nlNext'); await p.waitForSelector('a.ad-row[href^="#nl/"]', { timeout: 15000 });
-    await p.click('a.ad-row[href^="#nl/"] >> text=/^Week of/'); await p.waitForSelector('#nlF', { timeout: 15000 });
+    await p.goto(ADMIN + '/#newsletter'); await p.waitForFunction(() => /Weekly issues/.test(document.getElementById('app')?.textContent || ''), null, { timeout: WAIT });
+    await p.click('#nlNext'); await p.waitForSelector('a.ad-row[href^="#nl/"]', { timeout: WAIT });
+    await p.click('a.ad-row[href^="#nl/"] >> text=/^Week of/'); await p.waitForSelector('#nlF', { timeout: WAIT });
     assert.ok(await p.$('.nl-preview .nl-intros img[src*="sant-rajinder"]'), 'Who we are with Maharaj Ji’s picture');
     assert.match(await p.textContent('.nl-preview'), /Made-up Peace Fest/, 'Save the date: featured event a month ahead');
     assert.match(await p.textContent('.nl-preview'), /Made-up family picnic/, 'recent news');
     await p.fill('#nlNoteT', 'From the center'); await p.fill('#nlNoteB', 'Welcome to our **first** newsletter! (made-up)');
-    await p.click('#nlF button[type=submit]'); await p.waitForFunction(() => /first newsletter/.test(document.querySelector('.nl-preview .nl-note')?.textContent || ''), null, { timeout: 15000 });
+    await p.click('#nlF button[type=submit]'); await p.waitForFunction(() => /first newsletter/.test(document.querySelector('.nl-preview .nl-note')?.textContent || ''), null, { timeout: WAIT });
     await shot(p, 'admin-newsletter-editor-desktop');
-    await p.click('#nlPub'); await p.waitForSelector('#nlUnpub', { timeout: 15000 });
+    await p.click('#nlPub'); await p.waitForSelector('#nlUnpub', { timeout: WAIT });
     // The email version (for iContact): one HTML file with built-in styles and full links
     const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#nlHtml')]);
     assert.match(dl.suggestedFilename(), /^sosmn-newsletter-\d{4}-\d{2}-\d{2}\.html$/);
     const html = fs.readFileSync(await dl.path(), 'utf8');
     assert.match(html, /^<!DOCTYPE html>/); assert.match(html, /first<\/b> newsletter/); assert.match(html, /Contact us/); assert.match(html, /img src="http[^"]+\/img\/nl\/banner\.jpg"/);
     assert.doesNotMatch(html, /<link |<script|class="nl/, 'no outside styles or scripts');
-    await p.goto(ADMIN + '/#quotes/tips'); await p.waitForFunction(() => location.hash === '#events', null, { timeout: 15000 });   // not for Comms Admins: back to their first tab
+    await p.goto(ADMIN + '/#quotes/tips'); await p.waitForFunction(() => location.hash === '#events', null, { timeout: WAIT });   // not for Comms Admins: back to their first tab
     await p.waitForLoadState('networkidle');
     // "Test as" (local and test only): switch to Super Admin for site content
-    await p.waitForSelector('#taRole', { timeout: 15000 });
+    await p.waitForSelector('#taRole', { timeout: WAIT });
     await Promise.all([p.waitForEvent('load'), p.selectOption('#taRole', 'super')]);
-    await p.waitForFunction(() => [...document.querySelectorAll('#admNav a')].some((a) => a.textContent === 'Quotes & tips'), null, { timeout: 15000 });
-    await p.goto(ADMIN + '/#quotes/tips'); await p.waitForFunction(() => /Set your daily sitting time/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    await p.waitForFunction(() => [...document.querySelectorAll('#admNav a')].some((a) => a.textContent === 'Quotes & tips'), null, { timeout: WAIT });
+    await p.goto(ADMIN + '/#quotes/tips'); await p.waitForFunction(() => /Set your daily sitting time/.test(document.getElementById('app')?.textContent || ''), null, { timeout: WAIT });
     // News: edit an old-site article
-    await p.goto(ADMIN + '/#news'); await p.waitForSelector('[data-ns="review"]', { timeout: 15000 });
+    await p.goto(ADMIN + '/#news'); await p.waitForSelector('[data-ns="review"]', { timeout: WAIT });
     assert.match(await p.textContent('[data-ns="review"]'), /Needs review 3\d/);
     await p.click('.ad-row:has-text("Celebrates 10 Years of Peace") [data-nw]'); await p.waitForSelector('#nwF');
     await p.fill('#nwT', 'Meditation Center Celebrates 10 Years (Edited in admin)'); await p.check('#nwRev'); await p.click('#nwF button[type=submit]');
-    await p.waitForFunction(() => /Edited in admin/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    await p.waitForFunction(() => /Edited in admin/.test(document.getElementById('app')?.textContent || ''), null, { timeout: WAIT });
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-admin-newsletter').catch(() => {}); throw e; } finally { await ctx.close(); }
 
   const r = await page(PHONE);
   try {
-    await r.p.goto(SITE + '/newsletter/', { waitUntil: 'networkidle' }); await r.p.waitForSelector('.nl-note', { timeout: 15000 });
+    await r.p.goto(SITE + '/newsletter/', { waitUntil: 'networkidle' }); await r.p.waitForSelector('.nl-note', { timeout: WAIT });
     assert.match(await r.p.textContent('.nl-note'), /first newsletter/);
     assert.ok(await r.p.$('.nl-quote cite'), 'the quote shows its source');
     assert.equal(await r.p.$('.nl-tabs'), null, 'no initiates’ tab for visitors');
@@ -484,14 +493,14 @@ test('[newsletter] comms team: make drafts, write a note, publish; readers see i
     assert.ok(await r.p.$('.nl-banner img[src*="banner"]'), 'banner on top'); assert.ok(await r.p.$('.nl-copilot'), 'Copilot section');
     assert.doesNotMatch(await r.p.textContent('.nl-tipsec'), /sosmn\.org · tip/i, 'tip heading without sosmn.org');
     await shot(r.p, 'site-newsletter-phone');
-    await r.p.goto(SITE + '/newsletter/archive/', { waitUntil: 'networkidle' }); await r.p.waitForSelector('.nl-arch', { timeout: 15000 });
+    await r.p.goto(SITE + '/newsletter/archive/', { waitUntil: 'networkidle' }); await r.p.waitForSelector('.nl-arch', { timeout: WAIT });
     // News: the list comes from the database (old-site articles + new stories); an old article shows its edited text
-    await r.p.goto(SITE + '/news/', { waitUntil: 'networkidle' }); await r.p.waitForFunction(() => /Made-up family picnic/.test(document.getElementById('newsList')?.textContent || ''), null, { timeout: 15000 });
+    await r.p.goto(SITE + '/news/', { waitUntil: 'networkidle' }); await r.p.waitForFunction(() => /Made-up family picnic/.test(document.getElementById('newsList')?.textContent || ''), null, { timeout: WAIT });
     assert.match(await r.p.textContent('#newsList'), /10 Years/, 'old-site articles are listed');
-    await r.p.click('#newsList a.card-link >> text=Made-up family picnic'); await r.p.waitForFunction(() => /Second paragraph/.test(document.getElementById('postBody')?.textContent || ''), null, { timeout: 15000 });
-    await r.p.goto(SITE + '/news/ten-year-anniversary-2025/', { waitUntil: 'networkidle' }); await r.p.waitForFunction(() => /Edited in admin/.test(document.getElementById('postTitle')?.textContent || ''), null, { timeout: 15000 });
+    await r.p.click('#newsList a.card-link >> text=Made-up family picnic'); await r.p.waitForFunction(() => /Second paragraph/.test(document.getElementById('postBody')?.textContent || ''), null, { timeout: WAIT });
+    await r.p.goto(SITE + '/news/ten-year-anniversary-2025/', { waitUntil: 'networkidle' }); await r.p.waitForFunction(() => /Edited in admin/.test(document.getElementById('postTitle')?.textContent || ''), null, { timeout: WAIT });
     // Home: tip of the day
-    await r.p.goto(SITE + '/', { waitUntil: 'networkidle' }); await r.p.waitForSelector('#tipDay h3', { timeout: 15000 });
+    await r.p.goto(SITE + '/', { waitUntil: 'networkidle' }); await r.p.waitForSelector('#tipDay h3', { timeout: WAIT });
     assert.deepEqual(r.errors, []);
   } catch (e) { await shot(r.p, 'FAILED-site-newsletter').catch(() => {}); throw e; } finally { await r.ctx.close(); }
 });
@@ -500,48 +509,48 @@ test('[seva] Seva Coordinator sets up a team in admin; the team coordinator tick
   const a = await page(DESKTOP);
   a.p.on('dialog', (d) => d.accept());
   try {
-    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: WAIT });
     await a.p.fill('#tEmail', 'lena@example.com'); await a.p.click('#tBtn');
-    await a.p.waitForSelector('a.ad-row[href="#sv/langar"]', { timeout: 15000 });
+    await a.p.waitForSelector('a.ad-row[href="#sv/langar"]', { timeout: WAIT });
     assert.deepEqual(await a.p.$$eval('#admNav a', (x) => x.map((y) => y.textContent)), ['Seva'], 'a Seva Coordinator sees only the Seva tab');
-    await a.p.click('a.ad-row[href="#sv/langar"]'); await a.p.waitForSelector('#svTF', { timeout: 15000 });
+    await a.p.click('a.ad-row[href="#sv/langar"]'); await a.p.waitForSelector('#svTF', { timeout: WAIT });
     assert.match(await a.p.textContent('#app'), /Kim Test[\s\S]*Sara Test/, 'coordinator and members');
     assert.match(await a.p.textContent('#app'), /Free on Sundays/, 'interest shows');
     // A required training (renewed every 12 months)
     await a.p.fill('.sv-tr:last-child .sv-trn', 'Food safety'); await a.p.click('#svTF button[type="submit"]');
-    await a.p.waitForFunction(() => /Food safety/.test(document.querySelector('.sv-readies')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => /Food safety/.test(document.querySelector('.sv-readies')?.textContent || ''), null, { timeout: WAIT });
     // A job role and a one-time task
     await a.p.click('[data-role=""]'); await a.p.fill('#jrN', 'Cook'); await a.p.fill('#jrK', '2'); await a.p.click('#jrGo');
-    await a.p.waitForFunction(() => /Cook[\s\S]*needs 2/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => /Cook[\s\S]*needs 2/.test(document.getElementById('app')?.textContent || ''), null, { timeout: WAIT });
     await a.p.click('[data-newtpl="once"]'); await a.p.fill('#tkT', 'Deep-clean the kitchen (test)'); await a.p.fill('#tkF', '2030-01-15'); await a.p.click('#tkGo');
-    await a.p.waitForFunction(() => /Deep-clean the kitchen \(test\)[\s\S]*On 2030-01-15/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => /Deep-clean the kitchen \(test\)[\s\S]*On 2030-01-15/.test(document.getElementById('app')?.textContent || ''), null, { timeout: WAIT });
     // Add someone first, then choose their job role (and team role) in the row
     await a.p.fill('#svMPick input', 'asha'); await a.p.click('#svMPick .sv-pick >> text=Asha Test'); await a.p.click('#svMGo');
-    await a.p.waitForSelector('select[data-jrole="dev:asha@example.com"]', { timeout: 15000 });
+    await a.p.waitForSelector('select[data-jrole="dev:asha@example.com"]', { timeout: WAIT });
     await a.p.selectOption('select[data-jrole="dev:asha@example.com"]', 'Cook');
-    await a.p.waitForFunction(() => document.querySelector('select[data-jrole="dev:asha@example.com"]')?.value === 'Cook' && /Saved/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => document.querySelector('select[data-jrole="dev:asha@example.com"]')?.value === 'Cook' && /Saved/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: WAIT });
     // Mark is a New seeker: a helper, not a member
     await a.p.fill('#svHPick input', 'mark'); await a.p.click('#svHPick .sv-pick >> text=Mark Test'); await a.p.click('#svHGo');
-    await a.p.waitForFunction(() => /Helpers \(1\)/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => /Helpers \(1\)/.test(document.getElementById('app')?.textContent || ''), null, { timeout: WAIT });
     assert.equal(await a.p.$('#svTDel'), null, 'a team that has people can’t be deleted');
     await shot(a.p, 'admin-seva-team-desktop');
     assert.deepEqual(a.errors, []);
   } catch (e) { await shot(a.p, 'FAILED-admin-seva').catch(() => {}); throw e; } finally { await a.ctx.close(); }
   const b = await page(PHONE);
   try {
-    await b.p.goto(SITE + '/seva/#team/langar', { waitUntil: 'networkidle' }); await b.p.click('#svSign'); await b.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await b.p.goto(SITE + '/seva/#team/langar', { waitUntil: 'networkidle' }); await b.p.click('#svSign'); await b.p.waitForSelector('#tEmail', { timeout: WAIT });
     await b.p.fill('#tEmail', 'kim@example.com'); await b.p.click('#tBtn');
-    await b.p.waitForSelector('[data-ready]', { timeout: 15000 });
+    await b.p.waitForSelector('[data-ready]', { timeout: WAIT });
     const body = await b.p.textContent('#svBody');
     assert.match(body, /Food safety training \(renewed every 12 months\)/, 'required trainings listed');
     assert.match(body, /Cook/, 'job roles listed');
     assert.equal(await b.p.$('#svInvPick'), null, 'team coordinators no longer invite or add people');
     await b.p.check('label.sv-ready:has-text("Food safety") >> nth=0 >> input');
-    await b.p.waitForFunction(() => /Food safety done/.test(document.getElementById('svBody')?.textContent || ''), null, { timeout: 15000 });
+    await b.p.waitForFunction(() => /Food safety done/.test(document.getElementById('svBody')?.textContent || ''), null, { timeout: WAIT });
     // The team coordinator creates a task and assigns a member
     await b.p.click('#svNewTask'); await b.p.fill('#tkT', 'Serve langar (e2e)'); await b.p.check('.sv-assign label:has-text("Sara Test") input');
     await b.p.click('#svTF button[type="submit"]');
-    await b.p.waitForFunction(() => /Serve langar \(e2e\)[\s\S]*Sara Test[\s\S]*Assigned/.test(document.getElementById('svTasks')?.textContent || ''), null, { timeout: 15000 });
+    await b.p.waitForFunction(() => /Serve langar \(e2e\)[\s\S]*Sara Test[\s\S]*Assigned/.test(document.getElementById('svTasks')?.textContent || ''), null, { timeout: WAIT });
     await shot(b.p, 'seva-team-coordinator-phone');
     assert.deepEqual(b.errors, []);
   } catch (e) { await shot(b.p, 'FAILED-seva-tc').catch(() => {}); throw e; } finally { await b.ctx.close(); }
@@ -552,54 +561,54 @@ testAfterPrevious('[people] admin adds someone by email and puts them on a team;
   const a = await page(DESKTOP);
   a.p.on('dialog', (d) => d.accept());
   try {
-    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: WAIT });
     await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
-    await a.p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
-    await a.p.goto(ADMIN + '/#people'); await a.p.waitForSelector('#pAdd', { timeout: 15000 });
+    await a.p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: WAIT }).catch(() => {});
+    await a.p.goto(ADMIN + '/#people'); await a.p.waitForSelector('#pAdd', { timeout: WAIT });
     await a.p.click('#pAdd'); await a.p.fill('#apN', 'Neha Welcome'); await a.p.fill('#apE', 'neha.welcome@example.com');
     await a.p.selectOption('#apS', 'satsangi'); await a.p.selectOption('#apC', 'indian'); await a.p.click('#apGo');
-    await a.p.waitForFunction(() => /1 added/.test(document.getElementById('apOut')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => /1 added/.test(document.getElementById('apOut')?.textContent || ''), null, { timeout: WAIT });
     await a.p.click('[data-close]');
-    await a.p.waitForSelector('#pList .ag-line', { timeout: 15000 });
+    await a.p.waitForSelector('#pList .ag-line', { timeout: WAIT });
     assert.match(await a.p.textContent('#pList'), /people[\s\S]*First signed in/, 'newest first, with when they first signed in');
     await shot(a.p, 'admin-people-desktop');
     await a.p.check('#pNever');
-    await a.p.waitForFunction(() => /Neha Welcome[\s\S]*Never signed in/.test(document.getElementById('pList')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => /Neha Welcome[\s\S]*Never signed in/.test(document.getElementById('pList')?.textContent || ''), null, { timeout: WAIT });
     // On a team, with a job role, before she ever signs in
-    await a.p.goto(ADMIN + '/#sv/langar'); await a.p.waitForSelector('#svMPick input', { timeout: 15000 });
+    await a.p.goto(ADMIN + '/#sv/langar'); await a.p.waitForSelector('#svMPick input', { timeout: WAIT });
     await a.p.fill('#svMPick input', 'neha'); await a.p.click('#svMPick .sv-pick >> text=Neha Welcome'); await a.p.click('#svMGo');
-    await a.p.waitForSelector('select[data-jrole="manual:neha.welcome@example.com"]', { timeout: 15000 });
+    await a.p.waitForSelector('select[data-jrole="manual:neha.welcome@example.com"]', { timeout: WAIT });
     await a.p.selectOption('select[data-jrole="manual:neha.welcome@example.com"]', 'Server');
-    await a.p.waitForFunction(() => document.querySelector('select[data-jrole="manual:neha.welcome@example.com"]')?.value === 'Server' && /Saved/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => document.querySelector('select[data-jrole="manual:neha.welcome@example.com"]')?.value === 'Server' && /Saved/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: WAIT });
     assert.match(await a.p.textContent('#app'), /Neha Welcome[\s\S]*Never signed in/);
     // The welcome email for iContact is ready in the Invite tab
-    await a.p.goto(ADMIN + '/#invite'); await a.p.waitForSelector('#wlHtml', { timeout: 15000 });
+    await a.p.goto(ADMIN + '/#invite'); await a.p.waitForSelector('#wlHtml', { timeout: WAIT });
     const [dl] = await Promise.all([a.p.waitForEvent('download'), a.p.click('#wlHtml')]);
     assert.equal(dl.suggestedFilename(), 'sosmn-welcome-email.html');
     assert.deepEqual(a.errors, []);
   } catch (e) { await shot(a.p, 'FAILED-people-add').catch(() => {}); throw e; } finally { await a.ctx.close(); }
   const b = await page(PHONE);
   try {
-    await b.p.goto(SITE + '/welcome/', { waitUntil: 'networkidle' }); await b.p.waitForSelector('#wSign', { timeout: 15000 });
+    await b.p.goto(SITE + '/welcome/', { waitUntil: 'networkidle' }); await b.p.waitForSelector('#wSign', { timeout: WAIT });
     await shot(b.p, 'welcome-signed-out-phone');
-    await b.p.click('#wSign'); await b.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await b.p.click('#wSign'); await b.p.waitForSelector('#tEmail', { timeout: WAIT });
     await b.p.fill('#tEmail', 'neha.welcome@example.com'); await b.p.click('#tBtn');
     // First sign-in: her details. v0.31: primary culture is set by the center team only, so it isn't shown here
-    await b.p.waitForSelector('#cSave', { timeout: 15000 });
+    await b.p.waitForSelector('#cSave', { timeout: WAIT });
     assert.equal(await b.p.$('#cCult'), null);
     await b.p.click('#cSave'); assert.match(await b.p.textContent('#cErr'), /privacy notice/, 'v0.31: the privacy notice box is required');
     await shot(b.p, 'privacy-agree-phone');
     // v0.51: a phone number shows the text and WhatsApp box, unticked: only she ticks it
     await b.p.fill('#cPhone', '612-555-0111'); assert.equal(await b.p.isVisible('#cSmsRow'), true); assert.equal(await b.p.isChecked('#cSms'), false); await shot(b.p, 'contact-consent-phone');
     await b.p.check('#cPriv'); await b.p.click('#cSave');
-    await b.p.waitForFunction(() => /Welcome, [\s\S]*Satsangi[\s\S]*Langar[\s\S]*Please review and accept/.test(document.getElementById('wBody')?.textContent || ''), null, { timeout: 15000 });
+    await b.p.waitForFunction(() => /Welcome, [\s\S]*Satsangi[\s\S]*Langar[\s\S]*Please review and accept/.test(document.getElementById('wBody')?.textContent || ''), null, { timeout: WAIT });
     await shot(b.p, 'welcome-signed-in-phone');
     await b.p.click('#wBody a[href="/seva/"]');
-    await b.p.waitForSelector('[data-accept="langar"]', { timeout: 15000 });
+    await b.p.waitForSelector('[data-accept="langar"]', { timeout: WAIT });
     assert.match(await b.p.textContent('.sv-accept'), /Server[\s\S]*Food safety training/, 'what she accepts: job role and trainings');
     await shot(b.p, 'seva-accept-phone');
     await b.p.click('[data-accept="langar"]');
-    await b.p.waitForFunction(() => !document.querySelector('[data-accept]') && /Langar/.test(document.getElementById('svBody')?.textContent || ''), null, { timeout: 15000 });
+    await b.p.waitForFunction(() => !document.querySelector('[data-accept]') && /Langar/.test(document.getElementById('svBody')?.textContent || ''), null, { timeout: WAIT });
     assert.deepEqual(b.errors, []);
   } catch (e) { await shot(b.p, 'FAILED-welcome').catch(() => {}); throw e; } finally { await b.ctx.close(); }
 });
@@ -608,25 +617,25 @@ test('[public] public calendar and program page: thin header, no sign-in or coun
   const b = await page(PHONE);
   try {
     await b.p.goto(SITE + '/public/calendar/', { waitUntil: 'networkidle' });
-    await b.p.waitForSelector('a.pub-ev', { timeout: 15000 });
+    await b.p.waitForSelector('a.pub-ev', { timeout: WAIT });
     assert.equal(await b.p.$('#signInBtn'), null, 'no sign-in'); assert.equal(await b.p.$('nav'), null, 'no menu');
     assert.equal(await b.p.$('#taBar, .ta-bar'), null, 'no Test as bar');
     assert.equal(await b.p.$('meta[name="robots"]'), null, 'v0.35: search engines may list the public pages');
     assert.doesNotMatch(await b.p.textContent('#pubBody'), /going|checked in/i, 'no counts');
     await shot(b.p, 'public-calendar-phone');
     await b.p.click('a.pub-ev >> nth=0');
-    await b.p.waitForSelector('#pRsvp', { timeout: 15000 });
+    await b.p.waitForSelector('#pRsvp', { timeout: WAIT });
     assert.match(b.p.url(), /\/public\/event\/\?id=/);
     assert.equal(await b.p.$('.fav-row, [data-fav]'), null, 'no favourites');
     assert.ok(await b.p.$('a[href="/public/calendar/"]'), 'back to the public list only');
     await b.p.click('[data-st="going"]');
-    await b.p.waitForFunction(() => /Please enter your name/.test(document.getElementById('pErr')?.textContent || ''), null, { timeout: 15000 });
+    await b.p.waitForFunction(() => /Please enter your name/.test(document.getElementById('pErr')?.textContent || ''), null, { timeout: WAIT });
     await b.p.fill('#pName', 'Riya Public'); await b.p.fill('#pEmail', 'riya.public@example.com'); await b.p.fill('#pZip', '55421');
     await b.p.click('[data-st="going"]'); assert.match(await b.p.textContent('#pErr'), /privacy notice/, 'v0.31: tick the privacy notice first');
     await b.p.check('#pPriv'); await b.p.click('[data-st="going"]');
-    await b.p.waitForSelector('#pSaved:not([hidden])', { timeout: 15000 });
+    await b.p.waitForSelector('#pSaved:not([hidden])', { timeout: WAIT });
     await b.p.click('[data-g="1"]');
-    await b.p.waitForFunction(() => document.getElementById('pGuests')?.textContent === '1', null, { timeout: 15000 });
+    await b.p.waitForFunction(() => document.getElementById('pGuests')?.textContent === '1', null, { timeout: WAIT });
     await shot(b.p, 'public-event-phone');
     assert.deepEqual(b.errors, []);
   } catch (e) { await shot(b.p, 'FAILED-public').catch(() => {}); throw e; } finally { await b.ctx.close(); }
@@ -635,18 +644,18 @@ test('[public] public calendar and program page: thin header, no sign-in or coun
 test('[checkin] an admin checks in walk-ins (no RSVP) days after the event: found by search, or added by email', async () => {
   const a = await page(DESKTOP);
   try {
-    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: WAIT });
     await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
-    await a.p.waitForSelector('#admNav a', { timeout: 15000 });
+    await a.p.waitForSelector('#admNav a', { timeout: WAIT });
     await a.p.goto(ADMIN + '/#event/seed-18');   // a satsang 24 days ago
-    await a.p.waitForSelector('[data-sub="checkin"]', { timeout: 15000 }); await a.p.click('[data-sub="checkin"]');
-    await a.p.waitForSelector('#ckWalk', { timeout: 15000 });
+    await a.p.waitForSelector('[data-sub="checkin"]', { timeout: WAIT }); await a.p.click('[data-sub="checkin"]');
+    await a.p.waitForSelector('#ckWalk', { timeout: WAIT });
     await a.p.click('#ckWalk summary'); await a.p.fill('#wkFind', 'mark');
     await a.p.click('#wkFound [data-wk]');
-    await a.p.waitForFunction(() => /Mark Test[\s\S]*checked in later/.test(document.getElementById('subBody')?.textContent || ''), null, { timeout: 15000 });
-    await a.p.click('[data-sub="checkin"]'); await a.p.waitForSelector('#ckWalk', { timeout: 15000 });
+    await a.p.waitForFunction(() => /Mark Test[\s\S]*checked in later/.test(document.getElementById('subBody')?.textContent || ''), null, { timeout: WAIT });
+    await a.p.click('[data-sub="checkin"]'); await a.p.waitForSelector('#ckWalk', { timeout: WAIT });
     await a.p.click('#ckWalk summary'); await a.p.fill('#wkName', 'Gail Walkin'); await a.p.fill('#wkEmail', 'gail.walkin@example.com'); await a.p.click('#wkNew button[type="submit"]');
-    await a.p.waitForFunction(() => /Gail Walkin[\s\S]*checked in later/.test(document.getElementById('subBody')?.textContent || ''), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => /Gail Walkin[\s\S]*checked in later/.test(document.getElementById('subBody')?.textContent || ''), null, { timeout: WAIT });
     await shot(a.p, 'admin-checkin-walkins-desktop');
     assert.deepEqual(a.errors, []);
   } catch (e) { await shot(a.p, 'FAILED-checkin-walkins').catch(() => {}); throw e; } finally { await a.ctx.close(); }
@@ -655,18 +664,18 @@ test('[checkin] an admin checks in walk-ins (no RSVP) days after the event: foun
 test('[session] admin: "You’ll be signed out in 10 min" with Stay signed in; activity keeps the session open', async () => {
   const a = await page(DESKTOP);
   try {
-    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: WAIT });
     await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
-    await a.p.waitForSelector('#admNav a', { timeout: 15000 });
+    await a.p.waitForSelector('#admNav a', { timeout: WAIT });
     // Pretend the session has 5 minutes left
     await a.p.evaluate(() => { const k = 'meditation-copilot:events-session', s = JSON.parse(localStorage.getItem(k)); s.exp = Date.now() + 5 * 60000; s.renewedAt = Date.now(); localStorage.setItem(k, JSON.stringify(s)); });
-    await a.p.reload({ waitUntil: 'networkidle' }); await a.p.waitForSelector('#admNav a', { timeout: 15000 });
+    await a.p.reload({ waitUntil: 'networkidle' }); await a.p.waitForSelector('#admNav a', { timeout: WAIT });
     await a.p.evaluate(() => window.SOS.checkSessionWarning());
-    await a.p.waitForSelector('.session-warn button', { timeout: 5000 });
+    await a.p.waitForSelector('.session-warn button', { timeout: WAIT });
     assert.match(await a.p.textContent('.session-warn'), /signed out in [45] min/);
     await shot(a.p, 'admin-session-warning-desktop');
     await a.p.click('.session-warn button');
-    await a.p.waitForFunction(() => !document.querySelector('.session-warn'), null, { timeout: 10000 });
+    await a.p.waitForFunction(() => !document.querySelector('.session-warn'), null, { timeout: WAIT });
     const left = await a.p.evaluate(() => JSON.parse(localStorage.getItem('meditation-copilot:events-session')).exp - Date.now());
     assert.ok(left > 3.5 * 3600000, 'renewed for 4 hours');
     assert.deepEqual(a.errors, []);
@@ -677,16 +686,16 @@ test('[auction] admin sets up and opens an auction; a Satsangi must tick the gui
   const a = await page(DESKTOP);
   a.p.on('dialog', (d) => d.accept());
   try {
-    await a.p.goto(ADMIN + '/#auction', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.goto(ADMIN + '/#auction', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: WAIT });
     await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
-    await a.p.waitForSelector('#auNew', { timeout: 15000 }); await a.p.click('#auNew');
+    await a.p.waitForSelector('#auNew', { timeout: WAIT }); await a.p.click('#auNew');
     await a.p.fill('#auT', 'Made-up e2e auction'); await a.p.fill('#auN', 'Pick up after Sunday satsang (made up).');
     const local = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);   // any time in the past is fine for the start
     await a.p.fill('#auS', local(Date.now() - 2 * 86400000));
-    await a.p.click('#auF button[type="submit"]'); await a.p.waitForSelector('#auAdd', { timeout: 15000 });
+    await a.p.click('#auF button[type="submit"]'); await a.p.waitForSelector('#auAdd', { timeout: WAIT });
     await a.p.click('#auAdd'); await a.p.fill('#itN', 'Made-up painting'); await a.p.fill('#itD', 'Watercolour, framed.'); await a.p.fill('#itP', '25');
-    await a.p.click('#itF button[type="submit"]'); await a.p.waitForFunction(() => /A-01[\s\S]*Made-up painting/.test(document.getElementById('app')?.textContent || ''), null, { timeout: 15000 });
-    await a.p.click('#auOpen'); await a.p.waitForSelector('#auClose', { timeout: 15000 });
+    await a.p.click('#itF button[type="submit"]'); await a.p.waitForFunction(() => /A-01[\s\S]*Made-up painting/.test(document.getElementById('app')?.textContent || ''), null, { timeout: WAIT });
+    await a.p.click('#auOpen'); await a.p.waitForSelector('#auClose', { timeout: WAIT });
     assert.match(await a.p.textContent('#app'), /Open/);
     assert.match(await a.p.textContent('#app'), /Pick up after Sunday satsang/, 'notes are part of the guidelines');
     await shot(a.p, 'admin-auction-desktop');
@@ -694,20 +703,20 @@ test('[auction] admin sets up and opens an auction; a Satsangi must tick the gui
   } catch (e) { await shot(a.p, 'FAILED-admin-auction').catch(() => {}); throw e; } finally { await a.ctx.close(); }
   const b = await page(PHONE);
   try {
-    await b.p.goto(SITE + '/auction/', { waitUntil: 'networkidle' }); await b.p.click('#auSign'); await b.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await b.p.goto(SITE + '/auction/', { waitUntil: 'networkidle' }); await b.p.click('#auSign'); await b.p.waitForSelector('#tEmail', { timeout: WAIT });
     await b.p.fill('#tEmail', 'asha@example.com'); await b.p.click('#tBtn');
-    await b.p.waitForSelector('.au-card', { timeout: 15000 });
-    await b.p.click('.au-card >> text=Made-up painting'); await b.p.waitForSelector('#auBid', { timeout: 15000 });
+    await b.p.waitForSelector('.au-card', { timeout: WAIT });
+    await b.p.click('.au-card >> text=Made-up painting'); await b.p.waitForSelector('#auBid', { timeout: WAIT });
     await b.p.click('#auBid button[type="submit"]');
     // The guidelines come first; "Agree" stays off until the box is ticked
-    await b.p.waitForSelector('#auAgree', { timeout: 15000 });
+    await b.p.waitForSelector('#auAgree', { timeout: WAIT });
     assert.match(await b.p.textContent('#sheetBody'), /A bid is a promise to pay[\s\S]*Pick up after Sunday satsang/);
     assert.equal(await b.p.isDisabled('#auOk'), true);
     await shot(b.p, 'auction-guidelines-phone');
     await b.p.check('#auAgree'); await b.p.click('#auOk');
-    await b.p.waitForSelector('#auYes', { timeout: 15000 }); await b.p.click('#auYes');
-    await b.p.waitForFunction(() => /You’re the highest bidder/.test(document.getElementById('auBody')?.textContent || ''), null, { timeout: 15000 });
-    await b.p.goto(SITE + '/auction/#mine'); await b.p.waitForFunction(() => /Your bid \$25/.test(document.getElementById('auBody')?.textContent || ''), null, { timeout: 15000 });
+    await b.p.waitForSelector('#auYes', { timeout: WAIT }); await b.p.click('#auYes');
+    await b.p.waitForFunction(() => /You’re the highest bidder/.test(document.getElementById('auBody')?.textContent || ''), null, { timeout: WAIT });
+    await b.p.goto(SITE + '/auction/#mine'); await b.p.waitForFunction(() => /Your bid \$25/.test(document.getElementById('auBody')?.textContent || ''), null, { timeout: WAIT });
     await shot(b.p, 'auction-my-bids-phone');
     assert.deepEqual(b.errors, []);
   } catch (e) { await shot(b.p, 'FAILED-auction-bidder').catch(() => {}); throw e; } finally { await b.ctx.close(); }
@@ -721,7 +730,7 @@ test('[copilot] v0.32: recent events show "✓ Checked in" for a check-in made b
   const { p, ctx, errors } = await page(PHONE);
   try {
     await signInCopilot(p, 'kim@example.com');
-    await p.waitForFunction(() => !!localStorage.getItem('meditation-copilot:events-session'), null, { timeout: 15000 });
+    await p.waitForFunction(() => !!localStorage.getItem('meditation-copilot:events-session'), null, { timeout: WAIT });
     // What used to go wrong: the events session had run out, so the first list was fetched signed out (no check-in marks) and kept
     await p.goto(SITE + '/privacy/');   // leave the app, so it can't save its session over ours
     await p.evaluate(() => {
@@ -746,38 +755,38 @@ test('[smile] v0.32: a parent sets up the family and registers a child at sosmn.
   try {
     await p.goto(SITE + '/smile/', { waitUntil: 'networkidle' });
     assert.equal(await p.$('a[href="/smile/"]'), null, 'not linked from the menu');
-    await p.click('#smSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'ravi@example.com'); await p.click('#tBtn');
-    if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
+    await p.click('#smSign'); await p.waitForSelector('#tEmail', { timeout: WAIT }); await p.fill('#tEmail', 'ravi@example.com'); await p.click('#tBtn');
+    await agreeIfAsked(p);
     // v0.51: closed: nothing to fill in; once the coordinator opens it, the form is there
-    await p.waitForSelector('#smClosed', { timeout: 15000 }); assert.equal(await p.$('#fmSave'), null); await shot(p, 'smile-closed-phone');
+    await p.waitForSelector('#smClosed', { timeout: WAIT }); assert.equal(await p.$('#fmSave'), null); await shot(p, 'smile-closed-phone');
     assert.equal((await api('PUT', '/api/smile/admin/registration', coordTok, { open: true })).open, true);
     await p.reload({ waitUntil: 'networkidle' });
-    await p.waitForSelector('#fmSave', { timeout: 15000 });
+    await p.waitForSelector('#fmSave', { timeout: WAIT });
     await p.fill('#fmRel', 'Father'); await p.fill('#fmEN', 'Aunt Leela'); await p.fill('#fmER', 'Aunt'); await p.fill('#fmEP', '612-555-0199'); await p.click('#fmSave');
-    await p.waitForSelector('#smAdd', { timeout: 15000 }); await p.click('#smAdd');
+    await p.waitForSelector('#smAdd', { timeout: WAIT }); await p.click('#smAdd');
     await p.fill('#chF', 'Anaya'); await p.fill('#chL', 'Test'); await p.fill('#chB', `${y - 10}-03`); await p.fill('#chA', 'Cashews'); await p.click('#chOk');
-    await p.waitForFunction(() => /Anaya Test/.test(document.getElementById('smBody').textContent), null, { timeout: 15000 });
+    await p.waitForFunction(() => /Anaya Test/.test(document.getElementById('smBody').textContent), null, { timeout: WAIT });
     assert.match(await p.textContent('#smBody'), /Seniors \(9–12\)/);
     await p.click('a[href="#guidelines"]'); await p.waitForSelector('#gAgree'); assert.equal(await p.isDisabled('#gOk'), true);
-    await p.check('#gAgree'); await p.click('#gOk'); await p.waitForSelector('#smAdd', { timeout: 15000 });
-    for (const id of ['smile-orientation', 'smile-training']) { await p.goto(SITE + '/smile/#training/' + id); await p.waitForSelector('#tDone'); await p.click('#tDone'); await p.waitForSelector('#smAdd', { timeout: 15000 }); }
+    await p.check('#gAgree'); await p.click('#gOk'); await p.waitForSelector('#smAdd', { timeout: WAIT });
+    for (const id of ['smile-orientation', 'smile-training']) { await p.goto(SITE + '/smile/#training/' + id); await p.waitForSelector('#tDone'); await p.click('#tDone'); await p.waitForSelector('#smAdd', { timeout: WAIT }); }
     await p.waitForSelector('#smReg'); await p.click('#smReg');
-    await p.waitForFunction(() => /Waiting for approval/.test(document.getElementById('smBody').textContent), null, { timeout: 15000 });
+    await p.waitForFunction(() => /Waiting for approval/.test(document.getElementById('smBody').textContent), null, { timeout: WAIT });
     await shot(p, 'smile-parent-phone');
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-smile-parent').catch(() => {}); throw e; } finally { await ctx.close(); }
   const a = await page(DESKTOP);
   a.p.on('dialog', (d) => d.accept(''));
   try {
-    await a.p.goto(ADMIN + '/smile/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.goto(ADMIN + '/smile/', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: WAIT });
     await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
-    await a.p.waitForSelector('[data-dec="approved"]', { timeout: 15000 });
+    await a.p.waitForSelector('[data-dec="approved"]', { timeout: WAIT });
     assert.match(await a.p.textContent('#app'), /Anaya Test[\s\S]*Allergies \/ care needs/);
     assert.ok(!(await a.p.textContent('#app')).includes('Cashews'), 'allergy details only on the child’s page');
-    await a.p.click('[data-dec="approved"]'); await a.p.waitForFunction(() => /Approved/.test(document.getElementById('app').textContent) && !document.querySelector('[data-dec]'), null, { timeout: 15000 });
+    await a.p.click('[data-dec="approved"]'); await a.p.waitForFunction(() => /Approved/.test(document.getElementById('app').textContent) && !document.querySelector('[data-dec]'), null, { timeout: WAIT });
     await a.p.waitForSelector('#smRegBtn'); assert.match(await a.p.textContent('#smRegOpen'), /Registration is open/); await a.p.click('#smRegBtn');
-    await a.p.waitForFunction(() => /Registration is closed/.test(document.getElementById('smRegOpen').textContent), null, { timeout: 15000 }); await shot(a.p, 'smile-admin-closed-desktop');
-    await a.p.click('text=Anaya Test'); await a.p.waitForFunction(() => /Cashews/.test(document.getElementById('app').textContent), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => /Registration is closed/.test(document.getElementById('smRegOpen').textContent), null, { timeout: WAIT }); await shot(a.p, 'smile-admin-closed-desktop');
+    await a.p.click('text=Anaya Test'); await a.p.waitForFunction(() => /Cashews/.test(document.getElementById('app').textContent), null, { timeout: WAIT });
     await shot(a.p, 'smile-admin-child-desktop');
     assert.deepEqual(a.errors, []);
   } catch (e) { await shot(a.p, 'FAILED-smile-admin').catch(() => {}); throw e; } finally { await a.ctx.close(); }
@@ -804,26 +813,26 @@ test('[smile] v0.33: a teacher checks a child in (with a parent) and out to a na
   const { p, ctx, errors } = await page(PHONE);
   try {
     await p.goto(SITE + '/smile/', { waitUntil: 'networkidle' });
-    await p.click('#smSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'teach@example.com'); await p.click('#tBtn');
-    if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
-    await p.waitForSelector('a[href="#team"]', { timeout: 15000 }); await p.click('a[href="#team"]');
-    await p.click(`a[href="#team/${ev.id}"]`); await p.waitForSelector(`[data-in="${kid}"]`, { timeout: 15000 });
+    await p.click('#smSign'); await p.waitForSelector('#tEmail', { timeout: WAIT }); await p.fill('#tEmail', 'teach@example.com'); await p.click('#tBtn');
+    await agreeIfAsked(p);
+    await p.waitForSelector('a[href="#team"]', { timeout: WAIT }); await p.click('a[href="#team"]');
+    await p.click(`a[href="#team/${ev.id}"]`); await p.waitForSelector(`[data-in="${kid}"]`, { timeout: WAIT });
     assert.match(await p.textContent('#smBody'), /Ishan Test[\s\S]*Allergy or care note[\s\S]*No guardian checked in yet/);
-    await p.click(`[data-info="${kid}"]`); await p.waitForFunction(() => /Sesame/.test(document.getElementById('sheetBody').textContent), null, { timeout: 15000 }); await p.click('#sheetBody [data-close]');
+    await p.click(`[data-info="${kid}"]`); await p.waitForFunction(() => /Sesame/.test(document.getElementById('sheetBody').textContent), null, { timeout: WAIT }); await p.click('#sheetBody [data-close]');
     await p.click(`[data-in="${kid}"]`); await p.waitForSelector('#ciG'); await p.selectOption('#ciG', 'kavya@example.com'); await p.click('#ciOk');
-    await p.waitForSelector(`[data-out="${kid}"]`, { timeout: 15000 });
+    await p.waitForSelector(`[data-out="${kid}"]`, { timeout: WAIT });
     assert.match(await p.textContent('#smBody'), /On site: Kavya Test/);
     await shot(p, 'smile-team-phone');
     await p.click(`[data-out="${kid}"]`); await p.waitForSelector('#sheetBody [data-g="kavya@example.com"]'); await p.click('#sheetBody [data-g="kavya@example.com"]');
-    await p.waitForFunction(() => /Picked up .* by Kavya Test/.test(document.getElementById('smBody').textContent), null, { timeout: 15000 });
+    await p.waitForFunction(() => /Picked up .* by Kavya Test/.test(document.getElementById('smBody').textContent), null, { timeout: WAIT });
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-smile-team').catch(() => {}); throw e; } finally { await ctx.close(); }
   const a = await page(DESKTOP);
   try {
-    await a.p.goto(ADMIN + '/#smile/attendance', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.goto(ADMIN + '/#smile/attendance', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: WAIT });
     await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
-    await a.p.waitForFunction(() => /Ishan Test/.test(document.getElementById('app').textContent) && /70%/.test(document.getElementById('app').textContent), null, { timeout: 15000 });
-    await a.p.goto(ADMIN + '/#smile/team', { waitUntil: 'networkidle' }); await a.p.waitForFunction(() => /teach@example.com/.test(document.getElementById('app').textContent), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => /Ishan Test/.test(document.getElementById('app').textContent) && /70%/.test(document.getElementById('app').textContent), null, { timeout: WAIT });
+    await a.p.goto(ADMIN + '/#smile/team', { waitUntil: 'networkidle' }); await a.p.waitForFunction(() => /teach@example.com/.test(document.getElementById('app').textContent), null, { timeout: WAIT });
     await shot(a.p, 'smile-admin-team-desktop');
     assert.deepEqual(a.errors, []);
   } catch (e) { await shot(a.p, 'FAILED-smile-admin-attendance').catch(() => {}); throw e; } finally { await a.ctx.close(); }
@@ -845,14 +854,14 @@ test('[smile] v0.34: the coordinator writes a milestone and sets a level; a teac
   // The coordinator (desktop): a Spark milestone, then Anya's starting level
   const a = await page(DESKTOP);
   try {
-    await a.p.goto(ADMIN + '/#smile/path/milestones', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: 15000 });
+    await a.p.goto(ADMIN + '/#smile/path/milestones', { waitUntil: 'networkidle' }); await a.p.waitForSelector('#tEmail', { timeout: WAIT });
     await a.p.fill('#tEmail', 'owner@example.com'); await a.p.click('#tBtn');
-    await a.p.waitForSelector('.sm-lvl', { timeout: 15000 }); await a.p.click('.sm-lvl summary');
+    await a.p.waitForSelector('.sm-lvl', { timeout: WAIT }); await a.p.click('.sm-lvl summary');
     await a.p.fill('[data-mnew="1|spirit"]', 'Sits still for one minute of meditation (made up)'); await a.p.click('[data-madd="1|spirit"]');
-    await a.p.waitForFunction(() => document.querySelector('[data-mtext]'), null, { timeout: 15000 });
-    await a.p.goto(ADMIN + '/#smile/path', { waitUntil: 'networkidle' }); await a.p.waitForSelector(`[data-lvl="${kid}"]`, { timeout: 15000 });
+    await a.p.waitForFunction(() => document.querySelector('[data-mtext]'), null, { timeout: WAIT });
+    await a.p.goto(ADMIN + '/#smile/path', { waitUntil: 'networkidle' }); await a.p.waitForSelector(`[data-lvl="${kid}"]`, { timeout: WAIT });
     await a.p.selectOption(`[data-lvl="${kid}"]`, '1');
-    await a.p.waitForFunction(() => /0 \/ 0|1 \/ 1|0 \/ 1/.test(document.getElementById('app').textContent), null, { timeout: 15000 });
+    await a.p.waitForFunction(() => /0 \/ 0|1 \/ 1|0 \/ 1/.test(document.getElementById('app').textContent), null, { timeout: WAIT });
     await shot(a.p, 'smile-lightpath-desktop');
     assert.deepEqual(a.errors, []);
   } catch (e) { await shot(a.p, 'FAILED-smile-lightpath-admin').catch(() => {}); throw e; } finally { await a.ctx.close(); }
@@ -860,18 +869,18 @@ test('[smile] v0.34: the coordinator writes a milestone and sets a level; a teac
   const { p, ctx, errors } = await page(PHONE);
   try {
     await p.goto(SITE + '/smile/', { waitUntil: 'networkidle' });
-    await p.click('#smSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'light.teacher@example.com'); await p.click('#tBtn');
-    if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
-    await p.waitForSelector('a[href="#team"]', { timeout: 15000 }); await p.goto(SITE + '/smile/#team/' + ev.id);
+    await p.click('#smSign'); await p.waitForSelector('#tEmail', { timeout: WAIT }); await p.fill('#tEmail', 'light.teacher@example.com'); await p.click('#tBtn');
+    await agreeIfAsked(p);
+    await p.waitForSelector('a[href="#team"]', { timeout: WAIT }); await p.goto(SITE + '/smile/#team/' + ev.id);
     // The screen may redraw once more after sign-in (slower computers), clearing the search: search again if so
     for (let i = 0; i < 3; i++) {
-      await p.waitForSelector('#tmQ', { timeout: 15000 }); await p.fill('#tmQ', 'Anya'); await p.click('#tmFind');
+      await p.waitForSelector('#tmQ', { timeout: WAIT }); await p.fill('#tmQ', 'Anya'); await p.click('#tmFind');
       if (await p.waitForSelector(`[data-add="${kid}"]`, { timeout: 6000 }).then(() => true, () => false)) break;
     }
     await p.click(`[data-add="${kid}"]`);
-    await p.waitForSelector(`[data-path="${kid}"]`, { timeout: 15000 }); await p.click(`[data-path="${kid}"]`);
-    await p.waitForSelector('#sheetBody [data-ms]', { timeout: 15000 }); await p.check('#sheetBody [data-ms]');
-    await p.waitForFunction(() => /1 of 1/.test(document.getElementById('pmCount').textContent), null, { timeout: 15000 });
+    await p.waitForSelector(`[data-path="${kid}"]`, { timeout: WAIT }); await p.click(`[data-path="${kid}"]`);
+    await p.waitForSelector('#sheetBody [data-ms]', { timeout: WAIT }); await p.check('#sheetBody [data-ms]');
+    await p.waitForFunction(() => /1 of 1/.test(document.getElementById('pmCount').textContent), null, { timeout: WAIT });
     await shot(p, 'smile-lightpath-teacher-phone');
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-smile-lightpath-teacher').catch(() => {}); throw e; } finally { await ctx.close(); }
@@ -879,9 +888,9 @@ test('[smile] v0.34: the coordinator writes a milestone and sets a level; a teac
   const par = await page(PHONE);
   try {
     await par.p.goto(SITE + '/smile/', { waitUntil: 'networkidle' });
-    await par.p.click('#smSign'); await par.p.waitForSelector('#tEmail', { timeout: 15000 }); await par.p.fill('#tEmail', 'rita@example.com'); await par.p.click('#tBtn');
-    if (await par.p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await par.p.check('#cPriv'); await par.p.click('#cSave'); }
-    await par.p.waitForSelector('.sm-bar', { timeout: 15000 });
+    await par.p.click('#smSign'); await par.p.waitForSelector('#tEmail', { timeout: WAIT }); await par.p.fill('#tEmail', 'rita@example.com'); await par.p.click('#tBtn');
+    await agreeIfAsked(par.p);
+    await par.p.waitForSelector('.sm-bar', { timeout: WAIT });
     assert.match(await par.p.textContent('.sm-light'), /Spark · on the way to Ember/);
     assert.equal(await par.p.$('[data-ms]'), null, 'parents don’t see the milestones');
     await par.p.evaluate(() => document.querySelector('.sm-light').scrollIntoView({ block: 'center' })); await shot(par.p, 'smile-lightpath-parent-phone');
@@ -912,7 +921,7 @@ test('[site] v0.35: no Seva tab; sos.org shown as text, not links; the 1-on-1 bu
     assert.match(await p.textContent('footer'), /www\.sos\.org/);
     assert.equal(await p.getAttribute('.one-on-one a', 'href'), 'https://zcal.co/i/gyihENlm');
     assert.match(await p.textContent('.one-on-one'), /Book a 1-on-1 session[\s\S]*Personal calendar for 1-on-1 sessions/);
-    await p.waitForFunction(() => { const i = document.querySelector('.ev-hero .ev-img img'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 15000 });
+    await p.waitForFunction(() => { const i = document.querySelector('.ev-hero .ev-img img'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: WAIT });
     const box = await p.$eval('.ev-hero .ev-img img', (i) => { const r = i.getBoundingClientRect(); return { w: r.width, h: r.height, fit: getComputedStyle(i).objectFit }; });
     assert.equal(box.fit, 'contain'); assert.ok(box.h / box.w > 1.2, 'the portrait flyer is shown whole, not cropped to 16:9: ' + JSON.stringify(box));
     await p.$eval('.ev-hero', (e) => e.scrollIntoView()); await shot(p, 'home-letter-flyer-phone');
@@ -939,7 +948,7 @@ test('[site] v0.35: the 3-second page goes to sos.org; someone signed in stays; 
   const a = await page(PHONE);
   try {
     await a.p.route(SITE + '/__door/', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: html }));
-    const out = a.p.waitForRequest((r) => /sos\.org\/location\/Minneapolis/.test(r.url()), { timeout: 8000 });
+    const out = a.p.waitForRequest((r) => /sos\.org\/location\/Minneapolis/.test(r.url()), { timeout: WAIT });
     await a.p.goto(SITE + '/__door/'); assert.match(await a.p.textContent('main'), /Go to demo\.sosmn\.org/);
     await out;
   } finally { await a.ctx.close(); }
@@ -947,7 +956,7 @@ test('[site] v0.35: the 3-second page goes to sos.org; someone signed in stays; 
   const b = await page(PHONE, { 'meditation-copilot:events-session': { token: 'x', exp: Date.now() + 3600000, user: { name: 'T' } } });
   try {
     let n = 0; await b.p.route(SITE + '/__door/', (r) => { n++; return n === 1 ? r.fulfill({ status: 200, contentType: 'text/html', body: html }) : r.fulfill({ status: 200, contentType: 'text/html', body: '<p id="home">Home</p>' }); });
-    await b.p.goto(SITE + '/__door/'); await b.p.waitForSelector('#home', { timeout: 8000 });
+    await b.p.goto(SITE + '/__door/'); await b.p.waitForSelector('#home', { timeout: WAIT });
     assert.ok((await b.ctx.cookies(SITE)).some((c) => c.name === 'sosmn_stay' && c.value === '1'), 'the pass is set');
   } finally { await b.ctx.close(); }
   // Copilot: the release at the bottom
@@ -962,7 +971,7 @@ test('[site] v0.35: the 3-second page goes to sos.org; someone signed in stays; 
   try {
     await d.p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' });
     await d.p.evaluate(() => window.SOS.signInTest('pub-full@example.com', 'Pub Full'));
-    await d.p.goto(SITE + '/public/calendar/'); await d.p.waitForSelector('.pub-full a', { timeout: 15000 });
+    await d.p.goto(SITE + '/public/calendar/'); await d.p.waitForSelector('.pub-full a', { timeout: WAIT });
     assert.equal(await d.p.getAttribute('.pub-full a', 'href'), '/calendar/');
     assert.deepEqual(d.errors, []);
   } catch (e) { await shot(d.p, 'FAILED-v035-public').catch(() => {}); throw e; } finally { await d.ctx.close(); }
@@ -971,13 +980,13 @@ test('[site] v0.35: the 3-second page goes to sos.org; someone signed in stays; 
 test('[admin] v0.33: a person opened from People goes back to People (not Journey)', async () => {
   const { p, ctx, errors } = await page(DESKTOP);
   try {
-    await p.goto(ADMIN + '/#people', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.goto(ADMIN + '/#people', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: WAIT });
     await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn');
-    await p.waitForSelector('#app a[href^="#person/"]', { timeout: 15000 }); await p.click('#app a[href^="#person/"]');
-    await p.waitForSelector('.crumbs a', { timeout: 15000 });
+    await p.waitForSelector('#app a[href^="#person/"]', { timeout: WAIT }); await p.click('#app a[href^="#person/"]');
+    await p.waitForSelector('.crumbs a', { timeout: WAIT });
     assert.equal((await p.textContent('.crumbs')).trim(), '‹ People');
-    await p.goto(ADMIN + '/#journey'); await p.waitForSelector('#app a[href^="#person/"]', { timeout: 15000 }); await p.click('#app a[href^="#person/"]');
-    await p.waitForFunction(() => /Journey/.test(document.querySelector('.crumbs')?.textContent || ''), null, { timeout: 15000 });
+    await p.goto(ADMIN + '/#journey'); await p.waitForSelector('#app a[href^="#person/"]', { timeout: WAIT }); await p.click('#app a[href^="#person/"]');
+    await p.waitForFunction(() => /Journey/.test(document.querySelector('.crumbs')?.textContent || ''), null, { timeout: WAIT });
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }
 });
@@ -1026,9 +1035,9 @@ test('[admin] v0.37: Settings → Pictures converts older pictures to WebP in th
   const old = (await api('POST', '/api/admin/flyers', owner, { mime: 'image/png', full: pngB64(600, 800), thumb: pngB64(120, 160) })).flyerId;
   const { p, ctx, errors } = await page(DESKTOP);
   try {
-    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: WAIT });
     await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn'); await p.waitForTimeout(800);
-    await p.goto(ADMIN + '/#settings'); await p.waitForSelector('#picBtn:not([hidden])', { timeout: 15000 });
+    await p.goto(ADMIN + '/#settings'); await p.waitForSelector('#picBtn:not([hidden])', { timeout: WAIT });
     await p.click('#picBtn'); await p.waitForFunction(() => /All \d+ pictures are converted/.test(document.getElementById('picStatus')?.textContent || ''), null, { timeout: 60000 });
     const r = await fetch(srv.base + '/api/flyers/' + old + '?size=medium', { headers: { Accept: 'image/webp' } });
     assert.equal(r.headers.get('content-type'), 'image/webp');
@@ -1041,7 +1050,7 @@ test('[copilot] v0.37: Today: counts and date in the header, thinner quote with 
   try {
     await signInCopilot(p, 'today37@example.com');
     assert.match(await p.textContent('#topDate'), /\w{3}, \w{3} \d+/, 'the date is in the header');
-    await p.waitForFunction(() => /Active \d+ · now \d+/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
+    await p.waitForFunction(() => /Active \d+ · now \d+/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: WAIT });
     assert.equal(await p.$('#presence .pr-row'), null, 'no counts card on Today');
     assert.equal(await p.$('#greetSub'), null, 'no streak line under the greeting');
     assert.ok(await p.$('#thought .qd-head [data-quote]'), '"I read it" sits beside "Quote of the day"');
@@ -1051,7 +1060,7 @@ test('[copilot] v0.37: Today: counts and date in the header, thinner quote with 
     await p.click('#cmStart');
     await p.waitForFunction(() => location.hash.startsWith('#timer'));
     await p.waitForSelector('#v-timer #hStreak', { state: 'visible' });
-    await p.waitForFunction(() => /Meditating \d+ · now \d+/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: 15000 });
+    await p.waitForFunction(() => /Meditating \d+ · now \d+/.test(document.getElementById('topLive')?.textContent || ''), null, { timeout: WAIT });
     await shot(p, 'v037-copilot-timer-phone');
     // log a sitting: the flag moves to In progress
     await p.goto(SITE + '/copilot/#home'); await p.evaluate(() => { MC.sessions.add({ id: 's-e2e', start: Date.now() - 600000, end: Date.now(), minutes: 5, quality: 80 }); MC.emit('data'); });
@@ -1071,11 +1080,11 @@ test('[checkin] v0.38: on sosmn.org and in Copilot, people check in with one tap
   try {
     await p.goto(SITE + '/event/?id=' + a.id, { waitUntil: 'networkidle' });
     await p.click('#ckSign'); await p.waitForSelector('#tEmail'); await p.fill('#tEmail', 'priya@example.com'); await p.click('#tBtn');
-    await p.waitForSelector('#ckGo', { timeout: 15000 }); assert.equal(await p.$('#ckCode'), null, 'no code box');
-    await p.click('#ckGo'); await p.waitForFunction(() => /You checked in/.test(document.body.textContent), null, { timeout: 15000 });
+    await p.waitForSelector('#ckGo', { timeout: WAIT }); assert.equal(await p.$('#ckCode'), null, 'no code box');
+    await p.click('#ckGo'); await p.waitForFunction(() => /You checked in/.test(document.body.textContent), null, { timeout: WAIT });
     await shot(p, 'v038-site-checkin-phone');
-    await p.goto(SITE + '/copilot/#event?e=' + encodeURIComponent(b.id)); await p.waitForSelector('#ckGo', { timeout: 15000 });
-    await p.click('#ckGo'); await p.waitForFunction(() => /checked in/i.test((document.querySelector('.ck-done, .notice.ok') || {}).textContent || ''), null, { timeout: 15000 });   // Copilot opens events on sosmn.org
+    await p.goto(SITE + '/copilot/#event?e=' + encodeURIComponent(b.id)); await p.waitForSelector('#ckGo', { timeout: WAIT });
+    await p.click('#ckGo'); await p.waitForFunction(() => /checked in/i.test((document.querySelector('.ck-done, .notice.ok') || {}).textContent || ''), null, { timeout: WAIT });   // Copilot opens events on sosmn.org
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-v038-checkin').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
@@ -1165,7 +1174,7 @@ test('[copilot] v0.39: journey bar marks the next milestone; All center events; 
     assert.equal(await p.$('#v-insights #calSchedule'), null, 'My sitting times moved to My Plan');
     const ids = await p.$$eval('#v-insights > *', (cs) => cs.map((c) => c.id || (c.querySelector('#logList') ? 'log' : c.querySelector('#patternTiles') ? 'patterns' : c.querySelector('#chartWrap') ? 'chart' : '')).filter(Boolean));
     assert.deepEqual(ids.slice(0, 5), ['sumTiles', 'chart', 'patterns', 'rewardsCard', 'log']);
-    await p.click('#pointsPill'); await p.waitForFunction(() => Math.abs(document.getElementById('rewardsCard').getBoundingClientRect().top) < 200, null, { timeout: 5000 });
+    await p.click('#pointsPill'); await p.waitForFunction(() => Math.abs(document.getElementById('rewardsCard').getBoundingClientRect().top) < 200, null, { timeout: WAIT });
     assert.deepEqual(errors, []);
   } catch (e) { await shot(p, 'FAILED-v039-plan').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
@@ -1178,11 +1187,11 @@ test('[checkin] v0.39: after checking in online, the join link stays to rejoin o
   try {
     await p.goto(SITE + '/event/?id=' + ev.id, { waitUntil: 'networkidle' });
     await p.click('#ckSign'); await p.waitForSelector('#tEmail'); await p.fill('#tEmail', 'priya@example.com'); await p.click('#tBtn');
-    await p.waitForSelector('#ckOnline', { timeout: 15000 });
+    await p.waitForSelector('#ckOnline', { timeout: WAIT });
     const [pop] = await Promise.all([ctx.waitForEvent('page'), p.click('#ckOnline')]); await pop.close().catch(() => {});
-    await p.waitForSelector('#ckRejoin', { timeout: 15000 });
+    await p.waitForSelector('#ckRejoin', { timeout: WAIT });
     assert.equal(await p.getAttribute('#ckRejoin', 'href'), 'https://zoom.example.com/j/123');
-    await p.reload({ waitUntil: 'networkidle' }); await p.waitForSelector('#ckRejoin', { timeout: 15000 });
+    await p.reload({ waitUntil: 'networkidle' }); await p.waitForSelector('#ckRejoin', { timeout: WAIT });
     assert.deepEqual(errors.filter((x) => !/zoom\.example/.test(x)), []);
   } catch (e) { await shot(p, 'FAILED-v039-rejoin').catch(() => {}); throw e; } finally { await ctx.close(); }
 });
@@ -1191,7 +1200,7 @@ test('[site] v0.40: Dawn look: hall photo hero, own fonts, one accent colour, da
   for (const [dev, name] of [[PHONE, 'phone'], [DESKTOP, 'desktop']]) {
     const { p, ctx, errors } = await page(dev);
     try {
-      await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#upcoming .evc-when', { timeout: 15000 });
+      await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#upcoming .evc-when', { timeout: WAIT });
       assert.match(await p.textContent('.hero'), /Always free\. Everyone welcome\./);
       assert.equal(await p.getAttribute('.hero-cta a:nth-child(1)', 'href'), '/calendar/');
       assert.equal(await p.getAttribute('.hero-cta a:nth-child(2)', 'href'), '/about/#first-visit');
@@ -1208,7 +1217,7 @@ test('[site] v0.40: Dawn look: hall photo hero, own fonts, one accent colour, da
       assert.equal(tiny, 0, 'labels are 13 px or larger');
       assert.equal(await p.$$eval('#upcoming', (l) => /[📍💻🗓🕒]/u.test(l[0].textContent)), false, 'line icons, not emoji');
       await shot(p, 'v040-home-' + name);
-      await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForSelector('.cal-dg .evc', { timeout: 15000 });
+      await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForSelector('.cal-dg .evc', { timeout: WAIT });
       if (name === 'desktop') {
         const cols = await p.$eval('.cal-dg-cards', (g) => getComputedStyle(g).gridTemplateColumns.split(' ').length);
         assert.equal(cols, 2, 'two columns of events on a computer');
@@ -1234,7 +1243,7 @@ test('[copilot] v0.41: Copilot has the Dawn look: site fonts, saffron main butto
       assert.ok(await p.$('#welcome .lotus svg.ui-ico'), 'line-drawn lotus on the welcome screen');
       await shot(p, 'v041-welcome-' + name);
       await p.fill('[data-test-email]', 'priya@example.com'); await p.click('[data-provider="test"]');
-      await p.waitForSelector('#cmStart', { state: 'visible', timeout: 15000 });
+      await p.waitForSelector('#cmStart', { state: 'visible', timeout: WAIT });
       assert.ok(await p.evaluate(async () => { await document.fonts.ready; return document.fonts.check('600 20px Fraunces') && document.fonts.check('16px Inter'); }), 'Fraunces and Inter load from sosmn.org/fonts/');
       assert.equal(await p.$eval('#cmStart', (b) => getComputedStyle(b).backgroundColor), 'rgb(227, 155, 45)', 'saffron Start button');
       assert.doesNotMatch(await p.textContent('#cmStart'), /🪷/u);
@@ -1271,7 +1280,7 @@ test('[library] v0.42: finished articles and watched talks are not suggested aga
   const { p, ctx, errors } = await page(PHONE);
   try {
     await newGuest(p);
-    await p.goto(SITE + '/copilot/#learn'); await p.waitForFunction(() => /Quizzes/.test(document.getElementById('learnBrowse')?.textContent || ''), null, { timeout: 15000 });
+    await p.goto(SITE + '/copilot/#learn'); await p.waitForFunction(() => /Quizzes/.test(document.getElementById('learnBrowse')?.textContent || ''), null, { timeout: WAIT });
     const secOf = (kind) => p.$$eval('#learnBrowse .section-title', (h, kind) => {
       const i = h.findIndex((x) => x.querySelector(`a[href="#learn?list=${kind}"]`)); const card = h[i].nextElementSibling;
       return [...card.querySelectorAll('[data-open]')].map((b) => b.dataset.open);
@@ -1286,7 +1295,7 @@ test('[library] v0.42: finished articles and watched talks are not suggested aga
     const total = await p.evaluate(() => MC.library.items('article').length + 0);
     if (all.length >= total) assert.equal(all.at(-1), before[0], 'in See all, the finished article is at the bottom');
     // Short talks on Today: a watched talk drops out of the five
-    await p.goto(SITE + '/copilot/#home'); await p.waitForSelector('#shortTalks [data-talk]', { timeout: 15000 });
+    await p.goto(SITE + '/copilot/#home'); await p.waitForSelector('#shortTalks [data-talk]', { timeout: WAIT });
     const t1 = await p.$$eval('#shortTalks [data-talk]', (l) => l.map((b) => b.dataset.talk));
     await p.evaluate((id) => { MC.library.mark('video', id); MC.renderShortTalks(); }, t1[0]);
     const t2 = await p.$$eval('#shortTalks [data-talk]', (l) => l.map((b) => b.dataset.talk));
@@ -1308,14 +1317,14 @@ test('[copilot] v0.42: header: full name, icon-only account with a mark, counts 
       const nm = await p.$eval('.brand-name', (e) => [e.scrollWidth <= e.clientWidth + 1, e.getBoundingClientRect().right, document.querySelector('.top-right').getBoundingClientRect().left]);
       assert.ok(nm[0] && nm[1] <= nm[2], 'Meditation Copilot shows in full at ' + w + ' px: ' + nm);
       assert.match(await p.textContent('#accountBtn .acct-mark'), /^✓$/, 'signed in: a green check');
-      await p.waitForFunction(() => /Active \d+ · now \d+/.test(document.querySelector('.brand-sub')?.textContent || ''), null, { timeout: 15000 });
+      await p.waitForFunction(() => /Active \d+ · now \d+/.test(document.querySelector('.brand-sub')?.textContent || ''), null, { timeout: WAIT });
       const fs = await p.$eval('#greet', (g) => parseFloat(getComputedStyle(g).fontSize)); assert.ok(fs <= 20, 'greeting at header size: ' + fs);
       await shot(p, 'v042-header-' + w);
       if (w === 390) {
         await p.evaluate(() => { MC.sync.state = () => ({ status: 'needs-auth' }); MC.emit('sync'); });
         await p.waitForTimeout(200);
         const t = await p.textContent('#accountBtn .acct-mark'); assert.ok(/^[!✓]$/.test(t));
-        await p.waitForSelector('#shortTalks .section-title', { timeout: 15000 }).catch(() => {});
+        await p.waitForSelector('#shortTalks .section-title', { timeout: WAIT }).catch(() => {});
         if (await p.$('#shortTalks .section-title')) assert.match(await p.textContent('#shortTalks'), /^Listen to short talks before meditation/);
       }
       assert.deepEqual(errors, []);
@@ -1341,11 +1350,11 @@ test('[copilot] v0.43: event cards (picture, two-line title, day and time, forma
       await shot(p, 'v043-rsvp-menu-' + name);
       await p.click('.rsvp-menu [data-rsvp-set="maybe"]');
       // first RSVP: the contact details sheet, once
-      await p.waitForSelector('#ctDlg[open]', { timeout: 15000 }); await shot(p, 'v043-first-rsvp-contact-' + name);
+      await p.waitForSelector('#ctDlg[open]', { timeout: WAIT }); await shot(p, 'v043-first-rsvp-contact-' + name);
       await p.click('#ctDlg button[type="submit"]');
-      await p.waitForFunction(() => /Tentative/.test(document.querySelector('#homeEvents .evc [data-rsvp-ev]')?.textContent || ''), null, { timeout: 15000 });
+      await p.waitForFunction(() => /Tentative/.test(document.querySelector('#homeEvents .evc [data-rsvp-ev]')?.textContent || ''), null, { timeout: WAIT });
       await p.click('#homeEvents .evc [data-rsvp-ev]'); await p.click('.rsvp-menu [data-rsvp-set="going"]');
-      await p.waitForFunction(() => /Going ✓/.test(document.querySelector('#homeEvents .evc [data-rsvp-ev]')?.textContent || ''), null, { timeout: 15000 });
+      await p.waitForFunction(() => /Going ✓/.test(document.querySelector('#homeEvents .evc [data-rsvp-ev]')?.textContent || ''), null, { timeout: WAIT });
       // Recent events: no RSVP button
       if (await p.$('#homeEvents .evc.past')) assert.equal(await p.$('#homeEvents .evc.past [data-rsvp-ev]'), null);
       // Commitment: 15 of target, then met
@@ -1396,7 +1405,7 @@ test('[site+copilot] v0.45: sosmn.org event cards match Copilot (RSVP from the c
   for (const [dev, name] of [[PHONE, 'phone'], [DESKTOP, 'desktop']]) {
     const { p, ctx, errors } = await page(dev);
     try {
-      await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#upcoming .evc', { timeout: 15000 });
+      await p.goto(SITE + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#upcoming .evc', { timeout: WAIT });
       const logo = await p.$eval('.org-mark img', (i) => i.getBoundingClientRect().width / i.getBoundingClientRect().height);
       assert.ok(Math.abs(logo - 153 / 96) < 0.05, 'logo keeps its shape: ' + logo);
       assert.equal(await p.$('header.site #viewBtn'), null, 'no layout button in the header');
@@ -1404,18 +1413,18 @@ test('[site+copilot] v0.45: sosmn.org event cards match Copilot (RSVP from the c
       assert.doesNotMatch(await p.textContent('#upcoming .evc-when'), /:00/);
       // RSVP from a card: sign in (local test), contact details, then the menu
       await p.click('#upcoming .evc [data-rsvp-ev]');
-      await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'site45' + name + '@example.com'); await p.click('#tBtn');
-      await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
-      if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
-      await p.waitForFunction(() => !document.querySelector('#sheet[open]'), null, { timeout: 15000 }).catch(() => {});
-      await p.waitForSelector('#upcoming .evc [data-rsvp-ev]', { timeout: 15000 });
+      await p.waitForSelector('#tEmail', { timeout: WAIT }); await p.fill('#tEmail', 'site45' + name + '@example.com'); await p.click('#tBtn');
+      await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: WAIT }).catch(() => {});
+      await agreeIfAsked(p);
+      await p.waitForFunction(() => !document.querySelector('#sheet[open]'), null, { timeout: WAIT }).catch(() => {});
+      await p.waitForSelector('#upcoming .evc [data-rsvp-ev]', { timeout: WAIT });
       await p.click('#upcoming .evc [data-rsvp-ev]'); await p.waitForSelector('.rsvp-menu');
       assert.deepEqual(await p.$$eval('.rsvp-menu button', (l) => l.map((b) => b.textContent.replace(' ✓', ''))), ['Going', 'Tentative', 'Declined']);
       await p.click('.rsvp-menu [data-rsvp-set="going"]');
-      await p.waitForFunction(() => /Going ✓/.test(document.querySelector('#upcoming .evc [data-rsvp-ev]')?.textContent || ''), null, { timeout: 15000 });
+      await p.waitForFunction(() => /Going ✓/.test(document.querySelector('#upcoming .evc [data-rsvp-ev]')?.textContent || ''), null, { timeout: WAIT });
       assert.ok(await p.$$eval('#upcoming .evc-when', (l) => l.some((x) => /\d+ going/.test(x.textContent))), 'after an RSVP: how many are going');
       assert.match(await p.textContent('#acct .acct-mark'), /✓/); if (name === 'desktop') assert.match(await p.textContent('#acct .acct-name'), /site45/);
-      await p.click('#upcoming [data-fav-ev]'); await p.waitForFunction(() => document.querySelector('#upcoming [data-fav-ev]')?.classList.contains('on'), null, { timeout: 15000 });
+      await p.click('#upcoming [data-fav-ev]'); await p.waitForFunction(() => document.querySelector('#upcoming [data-fav-ev]')?.classList.contains('on'), null, { timeout: WAIT });
       await shot(p, 'v045-site-home-' + name);
       // one theme for both: chosen in Copilot (same storage on sosmn.org), followed here
       await p.evaluate(() => localStorage.setItem('meditation-copilot:theme', JSON.stringify('dark'))); await p.reload({ waitUntil: 'networkidle' });
@@ -1423,7 +1432,7 @@ test('[site+copilot] v0.45: sosmn.org event cards match Copilot (RSVP from the c
       assert.equal(await p.$eval('body', (b) => getComputedStyle(b).backgroundColor), 'rgb(11, 16, 32)');
       await shot(p, 'v045-site-dark-' + name);
       await p.evaluate(() => localStorage.removeItem('meditation-copilot:theme')); await p.reload({ waitUntil: 'networkidle' });
-      await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForSelector('.cal-dg .evc', { timeout: 15000 });
+      await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForSelector('.cal-dg .evc', { timeout: WAIT });
       assert.doesNotMatch(await p.textContent('.cal-dg .evc-when'), /:00/);
       await shot(p, 'v045-site-calendar-' + name);
       assert.deepEqual(errors.filter((e) => !/401|Not signed in/.test(e)), []);
@@ -1434,7 +1443,7 @@ test('[site+copilot] v0.45: sosmn.org event cards match Copilot (RSVP from the c
   try {
     await signInCopilot(p, 'commit45@example.com');
     await p.evaluate(() => { MC.saveSettings({ dailyTarget: 20 }); MC.collection('schedule').add({ id: 'sit45', title: 'Early morning meditation', time: '04:30', minutes: 90, days: [0, 1, 2, 3, 4, 5, 6], remind: -1, enabled: true }); MC.emit('data'); });
-    await p.goto(SITE + '/copilot/#home'); await p.waitForFunction(() => /of\s*90/.test(document.getElementById('cmScore')?.textContent || ''), null, { timeout: 15000 });
+    await p.goto(SITE + '/copilot/#home'); await p.waitForFunction(() => /of\s*90/.test(document.getElementById('cmScore')?.textContent || ''), null, { timeout: WAIT });
     assert.match(await p.textContent('#cmGoals .cm-total'), /Total daily commitment · 90 min[\s\S]*larger of your sitting 90 min and/);
     await shot(p, 'v045-commit');
     assert.deepEqual(errors, []);
@@ -1452,7 +1461,7 @@ test('[site+copilot+admin] v0.46: event model — place line on cards (option A)
     for (const [dev, name] of [[PHONE, 'phone'], [DESKTOP, 'desktop']]) {
       const { p, ctx, errors } = await page(dev);
       try {
-        await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForSelector('.evc', { timeout: 15000 });
+        await p.goto(SITE + '/calendar/', { waitUntil: 'networkidle' }); await p.waitForSelector('.evc', { timeout: WAIT });
         const card = p.locator('.evc', { hasText: 'Talk at the library (v046)' }).first();
         assert.match(await card.locator('.evc-place').textContent(), /Columbia Heights Library/, 'the place under the time');
         assert.match(await card.locator('.ev-type').textContent(), /^Talk$/);
@@ -1462,7 +1471,7 @@ test('[site+copilot+admin] v0.46: event model — place line on cards (option A)
         assert.ok(onCenter.every((x) => !x), 'no place line for events at the center');
         assert.equal(await p.locator('.evc', { hasText: 'Home satsang (v046)' }).count(), 0, 'a Community event is not shown to visitors');
         await shot(p, 'v046-site-calendar-' + name);
-        await p.goto(SITE + '/event/?id=' + encodeURIComponent(partner.id), { waitUntil: 'networkidle' }); await p.waitForSelector('.ev-where', { timeout: 15000 });
+        await p.goto(SITE + '/event/?id=' + encodeURIComponent(partner.id), { waitUntil: 'networkidle' }); await p.waitForSelector('.ev-where', { timeout: WAIT });
         assert.match(await p.textContent('.ev-where'), /Columbia Heights Library[\s\S]*3939 Central Ave NE[\s\S]*Map/);
         await shot(p, 'v046-site-event-partner-' + name);
         assert.deepEqual(errors.filter((e) => !/401|Not signed in/.test(e)), []);
@@ -1484,7 +1493,7 @@ test('[site+copilot+admin] v0.46: event model — place line on cards (option A)
           assert.doesNotMatch(txt, /Community/, 'no Community word on the card');
           assert.equal(await card.locator('[data-comm]').getAttribute('aria-label'), 'Community program, not open to the public');
           const before = p.url(); await card.locator('[data-comm]').click();
-          await p.waitForSelector('dialog.comm-note[open]', { timeout: 5000 });
+          await p.waitForSelector('dialog.comm-note[open]', { timeout: WAIT });
           assert.match(await p.textContent('dialog.comm-note'), /For Satsangis and Initiates, not open to the public/);
           assert.equal(p.url(), before, 'the event did not open');
           await shot(p, 'v050-copilot-community-note');
@@ -1498,10 +1507,10 @@ test('[site+copilot+admin] v0.46: event model — place line on cards (option A)
     {
       const { p, ctx, errors } = await page(DESKTOP);
       try {
-        await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+        await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: WAIT });
         await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn');
-        await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
-        await p.goto(ADMIN + '/#events'); await p.waitForSelector('#newEv', { timeout: 15000 });
+        await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: WAIT }).catch(() => {});
+        await p.goto(ADMIN + '/#events'); await p.waitForSelector('#newEv', { timeout: WAIT });
         await p.click('#newEv'); await p.waitForSelector('#ef');
         assert.deepEqual(await p.$$eval('#fLoc option', (l) => l.map((o) => o.textContent)), ['Meditation Center', 'Private home', 'Partner organization', 'Other place']);
         assert.deepEqual(await p.$$eval('#fKind option', (l) => l.map((o) => o.textContent)), ['Talk', 'Symposium', 'Workshop', 'Satsang', 'Darshan', 'Celebration', 'Retreat', 'Camp', 'Cooking', 'Festival']);
@@ -1510,13 +1519,13 @@ test('[site+copilot+admin] v0.46: event model — place line on cards (option A)
         assert.equal(await p.isVisible('#fCity'), true); assert.equal(await p.isVisible('#fAddr'), false, 'no street address box for a private home');
         await p.fill('#fTitle', 'Home rule (v046)'); await p.fill('#fCity', 'Edina'); await p.selectOption('#fAccess', 'public');
         await p.click('#ef button[type="submit"]');
-        await p.waitForFunction(() => /can’t be Public/.test(document.getElementById('fErr')?.textContent || ''), null, { timeout: 5000 });
+        await p.waitForFunction(() => /can’t be Public/.test(document.getElementById('fErr')?.textContent || ''), null, { timeout: WAIT });
         await p.selectOption('#fLoc', 'partner'); assert.equal(await p.isVisible('#fAddr'), true);
         await shot(p, 'v046-admin-event-form');
         await p.click('#ef [data-close]'); await p.waitForTimeout(300);
         await p.click('#placesBtn'); await p.waitForSelector('#plForm');
         await p.fill('#plName', 'Temple hall (v046)'); await p.fill('#plAddr', '1 Test Rd, Maple Grove, MN'); await p.click('#plSave');
-        await p.waitForFunction(() => /Temple hall \(v046\)/.test(document.getElementById('plList')?.textContent || ''), null, { timeout: 10000 });
+        await p.waitForFunction(() => /Temple hall \(v046\)/.test(document.getElementById('plList')?.textContent || ''), null, { timeout: WAIT });
         await shot(p, 'v046-admin-saved-places');
         assert.deepEqual(errors, []);
       } catch (e) { await shot(p, 'FAILED-v046-admin').catch(() => {}); throw e; } finally { await ctx.close(); }
@@ -1539,9 +1548,9 @@ test('[admin] v0.47: follow-ups — Text and WhatsApp for people who said OK; Ho
   assert.ok(!(await api('PUT', '/api/me/contact', tokYes, { phone: '612-555-0147', smsOk: true })).error);
   assert.ok(!(await api('PUT', '/api/me/contact', tokNo, { phone: '612-555-0148', smsOk: false })).error);
   const signIn = async (p, email) => {
-    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: WAIT });
     await p.fill('#tEmail', email); await p.click('#tBtn');
-    await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
+    await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: WAIT }).catch(() => {});
     await p.goto(ADMIN + '/#followups'); await p.waitForSelector('.fu-row', { timeout: 20000 });
   };
   {
@@ -1588,12 +1597,12 @@ test('[srm] v0.48: sosmn.org/srm — a Host Admin signs in with Google only, see
       const { p, ctx, errors } = await page(dev);
       try {
         await p.goto(SITE + '/srm/', { waitUntil: 'networkidle' });
-        await p.waitForSelector('#srmSign', { timeout: 15000 });
-        await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'host@example.com'); await p.click('#tBtn');
-        if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
-        await p.waitForSelector('.srm-tabs', { timeout: 15000 });
+        await p.waitForSelector('#srmSign', { timeout: WAIT });
+        await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: WAIT }); await p.fill('#tEmail', 'host@example.com'); await p.click('#tBtn');
+        await agreeIfAsked(p);
+        await p.waitForSelector('.srm-tabs', { timeout: WAIT });
         await shot(p, 'v048-srm-followups-' + name);
-        await p.goto(SITE + '/srm/#seekers'); await p.waitForSelector('.srm-seeker', { timeout: 15000 });
+        await p.goto(SITE + '/srm/#seekers'); await p.waitForSelector('.srm-seeker', { timeout: WAIT });
         const names = await p.$$eval('.srm-seeker h2', (l) => l.map((x) => x.textContent));
         assert.deepEqual(names.sort(), ['Mark Test', 'Priya Test'], 'only their own seekers');
         const card = p.locator('.srm-seeker', { hasText: 'Priya Test' });
@@ -1605,11 +1614,11 @@ test('[srm] v0.48: sosmn.org/srm — a Host Admin signs in with Google only, see
         await card.locator('[data-via="email"]').click();
         if (name === 'desktop') { await card.locator('[data-anyway]').click(); }   // the phone run already contacted Priya today: a gentle check first
         await card.locator('[data-yes]').click();
-        await p.waitForFunction(() => /Last contacted today by you \(email\)/.test(document.querySelector('.srm-seeker')?.parentElement?.textContent || ''), null, { timeout: 10000 });
+        await p.waitForFunction(() => /Last contacted today by you \(email\)/.test(document.querySelector('.srm-seeker')?.parentElement?.textContent || ''), null, { timeout: WAIT });
         // a second message within a week: a gentle check first, never a block
         await card.locator('[data-via="whatsapp"]').evaluate((a) => a.addEventListener('click', (e) => e.preventDefault()));
         await card.locator('[data-via="whatsapp"]').click();
-        await p.waitForFunction(() => /about one message a week/.test(document.body.textContent), null, { timeout: 5000 });
+        await p.waitForFunction(() => /about one message a week/.test(document.body.textContent), null, { timeout: WAIT });
         assert.ok(await card.locator('[data-anyway]').count(), 'Send anyway');
         await shot(p, 'v048-srm-seekers-' + name);
         await p.goto(SITE + '/srm/#guide'); await p.waitForFunction(() => /How to reach out/.test(document.body.textContent));
@@ -1622,10 +1631,10 @@ test('[srm] v0.48: sosmn.org/srm — a Host Admin signs in with Google only, see
     {
       const { p, ctx } = await page(PHONE);
       try {
-        await p.goto(SITE + '/srm/', { waitUntil: 'networkidle' }); await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: 15000 });
+        await p.goto(SITE + '/srm/', { waitUntil: 'networkidle' }); await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: WAIT });
         await p.fill('#tEmail', 'sara@example.com'); await p.click('#tBtn');
-        if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
-        await p.waitForFunction(() => /for the center’s Host Admins/.test(document.getElementById('srmBody')?.textContent || '') && !document.getElementById('srmSign'), null, { timeout: 15000 });
+        await agreeIfAsked(p);
+        await p.waitForFunction(() => /for the center’s Host Admins/.test(document.getElementById('srmBody')?.textContent || '') && !document.getElementById('srmSign'), null, { timeout: WAIT });
         assert.equal(await p.$('.srm-tabs'), null);
       } finally { await ctx.close(); }
     }
@@ -1633,15 +1642,15 @@ test('[srm] v0.48: sosmn.org/srm — a Host Admin signs in with Google only, see
     {
       const { p, ctx, errors } = await page(DESKTOP);
       try {
-        await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+        await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: WAIT });
         await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn');
-        await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
+        await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: WAIT }).catch(() => {});
         await p.goto(ADMIN + '/#person/' + encodeURIComponent(priya.userId));
-        await p.waitForFunction(() => /Change/.test(document.getElementById('pHosts')?.textContent || ''), null, { timeout: 15000 });
+        await p.waitForFunction(() => /Change/.test(document.getElementById('pHosts')?.textContent || ''), null, { timeout: WAIT });
         assert.match(await p.textContent('#pHosts'), /host/i, 'the Host Admin is listed');
-        await p.goto(ADMIN + '/#people'); await p.waitForSelector('#pHostsBtn', { timeout: 15000 });
+        await p.goto(ADMIN + '/#people'); await p.waitForSelector('#pHostsBtn', { timeout: WAIT });
         await p.click('#pHostsBtn'); await p.waitForSelector('#pPickBar');
-        await p.waitForSelector('[data-pick]', { timeout: 10000 });
+        await p.waitForSelector('[data-pick]', { timeout: WAIT });
         assert.ok(await p.locator('#pHost option[value="host@example.com"]').count());
         await shot(p, 'v048-admin-assign-hosts');
         assert.deepEqual(errors, []);
@@ -1666,38 +1675,38 @@ test('[srm] v0.48: the Check in tab (search anyone, check in, undo, add a walk-i
     const { p, ctx, errors } = await page(PHONE);
     try {
       await p.goto(SITE + '/srm/', { waitUntil: 'networkidle' });
-      await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'host@example.com'); await p.click('#tBtn');
-      if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
-      await p.waitForSelector('.srm-tabs', { timeout: 15000 });
+      await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: WAIT }); await p.fill('#tEmail', 'host@example.com'); await p.click('#tBtn');
+      await agreeIfAsked(p);
+      await p.waitForSelector('.srm-tabs', { timeout: WAIT });
       // Check in tab: anyone
-      await p.goto(SITE + '/srm/#checkin'); await p.waitForSelector('#ciEv', { timeout: 15000 });
+      await p.goto(SITE + '/srm/#checkin'); await p.waitForSelector('#ciEv', { timeout: WAIT });
       await p.selectOption('#ciEv', ev.id);
-      await p.fill('#ciQ', 'omar'); await p.waitForSelector('#ciL .srm-ev', { timeout: 10000 });
+      await p.fill('#ciQ', 'omar'); await p.waitForSelector('#ciL .srm-ev', { timeout: WAIT });
       const row = p.locator('#ciL .srm-ev', { hasText: omar.name });
       assert.match(await row.textContent(), /om•••@example\.com/, 'only part of the email');
-      await row.locator('button').click(); await row.locator('.srm-done').waitFor({ timeout: 10000 });
-      await row.locator('[data-undo]').click(); await row.locator('button', { hasText: 'Check in' }).waitFor({ timeout: 10000 });
-      await row.locator('button', { hasText: 'Check in' }).click(); await row.locator('.srm-done').waitFor({ timeout: 10000 });
+      await row.locator('button').click(); await row.locator('.srm-done').waitFor({ timeout: WAIT });
+      await row.locator('[data-undo]').click(); await row.locator('button', { hasText: 'Check in' }).waitFor({ timeout: WAIT });
+      await row.locator('button', { hasText: 'Check in' }).click(); await row.locator('.srm-done').waitFor({ timeout: WAIT });
       await shot(p, 'v048-srm-checkin-tab');
       // a walk-in
       await p.click('.srm-add summary'); await p.fill('#ciN', 'Walk In Door'); await p.fill('#ciE', 'walkin.door.v048@example.com'); await p.click('#ciAdd');
-      await p.waitForFunction(() => /Walk In Door/.test(document.getElementById('ciL')?.textContent || '') && /Checked in/.test(document.getElementById('ciL').textContent), null, { timeout: 10000 });
+      await p.waitForFunction(() => /Walk In Door/.test(document.getElementById('ciL')?.textContent || '') && /Checked in/.test(document.getElementById('ciL').textContent), null, { timeout: WAIT });
       // seeker card: check in + history
-      await p.goto(SITE + '/srm/#seekers'); await p.waitForSelector('.srm-seeker', { timeout: 15000 });
+      await p.goto(SITE + '/srm/#seekers'); await p.waitForSelector('.srm-seeker', { timeout: WAIT });
       const card = p.locator('.srm-seeker', { hasText: mark.name });
       await card.locator('[data-hist]').click();
-      await card.locator('.srm-hist').waitFor({ timeout: 10000 });
+      await card.locator('.srm-hist').waitFor({ timeout: WAIT });
       assert.match(await card.locator('.srm-hist').textContent(), /Asked about the Sunday program/);
       await card.locator('[data-ci]').click();
       const evRow = card.locator('.srm-ev', { hasText: 'Door check-in (v048)' });
-      await evRow.locator('button').click(); await evRow.locator('.srm-done').waitFor({ timeout: 10000 });
+      await evRow.locator('button').click(); await evRow.locator('.srm-done').waitFor({ timeout: WAIT });
       // noting a contact with a note
       await card.locator('[data-via="email"]').evaluate((a) => a.addEventListener('click', (e) => e.preventDefault()));
       await card.locator('[data-via="email"]').click();
       if (await card.locator('[data-anyway]').isVisible().catch(() => false)) await card.locator('[data-anyway]').click();
       await card.locator('.srm-note').fill('Checked in at the door; very welcome');
       await card.locator('[data-yes]').click();
-      await p.waitForFunction(() => /by you \(email\)/.test(document.body.textContent), null, { timeout: 10000 });
+      await p.waitForFunction(() => /by you \(email\)/.test(document.body.textContent), null, { timeout: WAIT });
       await shot(p, 'v048-srm-seeker-card');
       assert.deepEqual(errors, []);
     } catch (e) { await shot(p, 'FAILED-v048b-srm').catch(() => {}); throw e; } finally { await ctx.close(); }
@@ -1707,16 +1716,16 @@ test('[srm] v0.48: the Check in tab (search anyone, check in, undo, add a walk-i
     {
       const { p, ctx, errors } = await page(DESKTOP);
       try {
-        await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+        await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: WAIT });
         await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn');
-        await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
-        await p.goto(ADMIN + '/#people'); await p.waitForSelector('#pDupBtn', { timeout: 15000 });
-        await p.click('#pDupBtn'); await p.waitForSelector('.dup-row', { timeout: 10000 });
+        await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: WAIT }).catch(() => {});
+        await p.goto(ADMIN + '/#people'); await p.waitForSelector('#pDupBtn', { timeout: WAIT });
+        await p.click('#pDupBtn'); await p.waitForSelector('.dup-row', { timeout: WAIT });
         const pr = p.locator('.dup-row', { hasText: 'Riya Twin' });
         assert.equal(await pr.locator('[data-keep]').count(), 2, 'a Super Admin can merge either way');
         await shot(p, 'v048-admin-duplicates');
         await pr.locator('[data-not]').click();
-        await p.waitForFunction(() => !/Riya Twin/.test(document.getElementById('dupL')?.textContent || ''), null, { timeout: 10000 });
+        await p.waitForFunction(() => !/Riya Twin/.test(document.getElementById('dupL')?.textContent || ''), null, { timeout: WAIT });
         assert.deepEqual(errors, []);
       } catch (e) { await shot(p, 'FAILED-v048b-admin').catch(() => {}); throw e; } finally { await ctx.close(); }
     }
@@ -1739,11 +1748,11 @@ test('[release] v0.49: What’s new per tool — Copilot card once after an upda
       // someone who used an earlier version
       await p.evaluate(() => localStorage.setItem('meditation-copilot:whatsnew-seen', JSON.stringify('0.40.0')));
       await p.reload({ waitUntil: 'networkidle' });
-      await p.waitForSelector('#wnCard .wn-card', { timeout: 10000 });
+      await p.waitForSelector('#wnCard .wn-card', { timeout: WAIT });
       assert.match(await p.textContent('#wnCard'), new RegExp('New in Copilot\\s*' + CP.source));
       assert.ok(await p.locator('#wnCard li').count() <= 3, 'three lines at most');
       await shot(p, 'v049-copilot-card');
-      await p.click('#wnAll'); await p.waitForSelector('#wnDlg[open] .wn-rel', { timeout: 10000 });
+      await p.click('#wnAll'); await p.waitForSelector('#wnDlg[open] .wn-rel', { timeout: WAIT });
       const rels = await p.$$eval('#wnDlg .wn-rel h3', (l) => l.map((h) => h.textContent));
       assert.ok(rels.length >= 5 && CP.test(rels[0]) && rels.some((x) => /v0\.16 – v0\.24/.test(x)), rels.join(' | '));
       assert.doesNotMatch(await p.textContent('#wnDlg'), /Host Admin|admin:|Seva Portal/, 'only Copilot');
@@ -1752,9 +1761,9 @@ test('[release] v0.49: What’s new per tool — Copilot card once after an upda
       await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(1200);
       assert.equal(await p.locator('#wnCard .wn-card').count(), 0, 'shown once');
       // Account → What's new
-      await p.goto(SITE + '/copilot/#account'); await p.waitForSelector('#cpWhatsNew', { state: 'attached', timeout: 10000 });
+      await p.goto(SITE + '/copilot/#account'); await p.waitForSelector('#cpWhatsNew', { state: 'attached', timeout: WAIT });
       await p.evaluate(() => document.getElementById('cpWhatsNew').click());
-      await p.waitForSelector('#wnDlg[open] .wn-rel', { timeout: 10000 });
+      await p.waitForSelector('#wnDlg[open] .wn-rel', { timeout: WAIT });
       assert.deepEqual(errors, []);
     } catch (e) { await shot(p, 'FAILED-v049-copilot').catch(() => {}); throw e; } finally { await ctx.close(); }
   }
@@ -1776,9 +1785,9 @@ test('[release] v0.49: What’s new per tool — Copilot card once after an upda
     const { p, ctx, errors } = await page(PHONE);
     try {
       await p.goto(SITE + '/srm/#new', { waitUntil: 'networkidle' });
-      await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: 15000 }); await p.fill('#tEmail', 'host@example.com'); await p.click('#tBtn');
-      if (await p.waitForSelector('#cPriv', { timeout: 4000 }).catch(() => null)) { await p.check('#cPriv'); await p.click('#cSave'); }
-      await p.waitForFunction((src) => /What’s new for Host Admins/.test(document.getElementById('srmNew')?.textContent || '') && new RegExp(src).test(document.getElementById('srmNew').textContent), SR.source, { timeout: 15000 });
+      await p.click('#srmSign'); await p.waitForSelector('#tEmail', { timeout: WAIT }); await p.fill('#tEmail', 'host@example.com'); await p.click('#tBtn');
+      await agreeIfAsked(p);
+      await p.waitForFunction((src) => /What’s new for Host Admins/.test(document.getElementById('srmNew')?.textContent || '') && new RegExp(src).test(document.getElementById('srmNew').textContent), SR.source, { timeout: WAIT });
       await shot(p, 'v049-srm-whats-new');
       assert.deepEqual(errors, []);
     } finally { await ctx.close(); }
@@ -1790,11 +1799,11 @@ test('[admin] v0.49: Settings → Message templates: edit, preview, reset; Follo
   const owner = (await api('POST', '/api/session', null, { provider: 'dev', email: 'owner@example.com', name: 'Arvind Owner' })).token;
   const { p, ctx, errors } = await page(DESKTOP);
   try {
-    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: 15000 });
+    await p.goto(ADMIN + '/', { waitUntil: 'networkidle' }); await p.waitForSelector('#tEmail', { timeout: WAIT });
     await p.fill('#tEmail', 'owner@example.com'); await p.click('#tBtn');
-    await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: 15000 }).catch(() => {});
-    await p.goto(ADMIN + '/#settings'); await p.waitForSelector('a[href="#templates"]', { timeout: 15000 });
-    await p.click('a[href="#templates"]'); await p.waitForSelector('.tpl[data-k="first_rsvp"]', { timeout: 15000 });
+    await p.waitForFunction(() => !document.getElementById('tEmail'), null, { timeout: WAIT }).catch(() => {});
+    await p.goto(ADMIN + '/#settings'); await p.waitForSelector('a[href="#templates"]', { timeout: WAIT });
+    await p.click('a[href="#templates"]'); await p.waitForSelector('.tpl[data-k="first_rsvp"]', { timeout: WAIT });
     assert.equal(await p.locator('.tpl').count(), 10, 'ten templates');
     const c = p.locator('.tpl[data-k="first_rsvp"]');
     assert.match(await c.locator('[data-f="body"]').inputValue(), /about 5 minutes early[\s\S]*https:\/\/sosmn\.org\/about\//);
@@ -1803,12 +1812,12 @@ test('[admin] v0.49: Settings → Message templates: edit, preview, reset; Follo
     assert.match(await c.locator('.tpl-prev').textContent(), /Subject: See you on \w+day, \w+ \d+, Priya/);
     await shot(p, 'v049-admin-templates');
     await c.locator('[data-save]').click();
-    await p.waitForFunction(() => /edited/.test(document.querySelector('.tpl[data-k="first_rsvp"] .sec-head')?.textContent || ''), null, { timeout: 10000 });
+    await p.waitForFunction(() => /edited/.test(document.querySelector('.tpl[data-k="first_rsvp"] .sec-head')?.textContent || ''), null, { timeout: WAIT });
     assert.equal((await api('GET', '/api/srm/templates', owner)).templates.first_rsvp.subject, 'See you on {program date}, {first name}');
     await p.locator('.tpl[data-k="first_rsvp"] [data-reset]').click();
-    await p.waitForFunction(() => /starting text/.test(document.querySelector('.tpl[data-k="first_rsvp"] .sec-head')?.textContent || ''), null, { timeout: 10000 });
+    await p.waitForFunction(() => /starting text/.test(document.querySelector('.tpl[data-k="first_rsvp"] .sec-head')?.textContent || ''), null, { timeout: WAIT });
     // Follow-ups: Text and WhatsApp carry the short version
-    await p.goto(ADMIN + '/#followups'); await p.waitForSelector('.fu-row', { timeout: 15000 });
+    await p.goto(ADMIN + '/#followups'); await p.waitForSelector('.fu-row', { timeout: WAIT });
     const sms = await p.$$eval('.fu-row [data-act="sms"]', (l) => l.map((a) => decodeURIComponent(a.getAttribute('href'))));
     for (const h of sms) assert.ok(h.length < 700 && /SOS Minneapolis Meditation Center$/.test(h), h);
     assert.deepEqual(errors, []);

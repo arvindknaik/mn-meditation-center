@@ -1,12 +1,12 @@
-# Test report — v0.50.1-b1 — ✅ passed
+# Test report — v0.51-b0 — ❌ FAILED
 
-Dec 24, 2026, 5:55 PM · commit a7584c8 · suites: unit, api, e2e
+Dec 25, 2026, 10:02 AM · commit 20df145 · suites: unit, api, e2e
 
 | Suite | Passed | Failed | Time |
 |---|---|---|---|
-| unit | 41 | 0 | 5 s |
-| api | 44 | 0 | 65 s |
-| e2e | 55 | 0 | 176 s |
+| unit | 41 | 0 | 6 s |
+| api | 44 | 0 | 147 s |
+| e2e | 53 | 2 | 963 s |
 
 | Feature | Passed | Failed |
 |---|---|---|
@@ -20,7 +20,7 @@ Dec 24, 2026, 5:55 PM · commit a7584c8 · suites: unit, api, e2e
 | library | 16 | 0 |
 | newsletter | 3 | 0 |
 | other | 4 | 0 |
-| people | 5 | 0 |
+| people | 4 | 1 |
 | pictures | 1 | 0 |
 | privacy | 1 | 0 |
 | public | 2 | 0 |
@@ -28,14 +28,24 @@ Dec 24, 2026, 5:55 PM · commit a7584c8 · suites: unit, api, e2e
 | session | 2 | 0 |
 | seva | 2 | 0 |
 | site | 14 | 0 |
-| smile | 10 | 0 |
+| smile | 9 | 1 |
 | srm | 13 | 0 |
 | start | 1 | 0 |
 | test-as | 1 | 0 |
 | timer | 2 | 0 |
 | visitors | 2 | 0 |
 
+## Failures
+- **[smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar** (e2e)
 
+  ```
+  page.click: Timeout 30000ms exceeded.&#10;Call log:&#10;[2m  - waiting for locator('#tmFind')[22m&#10;[2m    - locator resolved to <button id="tmFind" type="button" class="btn btn-ghost btn-sm">Find</button>[22m&#10;[2m  - attempting click action[22m&#10;[2m    2 × waiting for element to be visible, enabled and stable[22m&#10;[2m      - element is visible, enabled and stable[22m&#10;[2m      - scrolling into view if needed[22m&#10;[2m      - done scrolling[22m&#10;[2m      - <label for="cPhone" class="field">…</label> from <dialog open="" id="sheet" class="sheet">…</dialog> subtree intercepts pointer events[22m&#10;[2m    - retrying click action[22m&#10;[2m    - waiting 20ms[22m&#10;[2m    2 × waiting for element to be visible, enabled and stable[22m&#10;[2m      - element is visible, enabled and stable[22m&#10;[2m      - scrolling into view if needed[22m&#10;[2m      - done scrolling[22m&#10;[2m      - <label for="cPhone" class="field">…</label> from <dialog open="" id="sheet" class="sheet">…</dialog> subtree intercepts pointer events[22m&#10;[2m    - retrying click action[22m&#10;[2m      - waiting 100ms[22m&#10;[2m    - waiting for element to be visible, enabled and stable[22m&#10;[2m    - element is visible, enabled and stable[22m&#10;[2m    - scrolling into view if needed[22m&#10;[2m    - done scrolling[22m&#10;[2m    - <label for="cPhone" class="field">…</label> from <dialog open="" id="sheet" class="sheet">…</dialog> subtree intercepts pointer events[22m&#10;[2m  - retrying click action[22m&#10;[2m    - waiting 500ms[22m&#10;[2m    - waiting for element to be visible, enabled and stable[22m&#10;[2m  - element was detached from the DOM, retrying[22m&#10;[2m    - locator resolved to <button id="tmFind" type="button" class="btn btn-ghost btn-sm">Find</button>[22m&#10;[2m  - attempting click action[22m&#10;[2m    2 × waiting for element to be visible, enabled and stable[22m&#10;[2m      - element is visible, enabled and stable[22m&#10;[2m      - scrolling into view if needed[22m&#10;[2m      - done scrolling[22m&#10;[2m      - <label for="cPhone" class="field">…</label> from <dialog open="" id="sheet" class="sheet">…</dialog> subtree intercepts pointer events[22m&#10;[2m    - retrying click action[22m&#10;[2m    - waiting 20ms[22m&#10;[2m    2 × waiting for element to be visible, enabled and stable[22m&#10;[2m      - element is visible, enabled and stable[22m&#10;[2m      - scrolling into view if needed[22m&#10;[2m      - done scrolling[22m&#10;[2m      - <label for="cPhone" class="field">…</label> from <dialog open="" id="sheet" class="sheet">…</dialog> subtree intercepts pointer events[22m&#10;[2m    - retrying click action[22m&#10;[2m      - waiting 100ms[22m&#10;[2m    43 × waiting for element to be visible, enabled and stable[22m&#10;[2m       - element is visible, enabled and stable[22m&#10;[2m       - scrolling into view if needed[22m&#10;[2m       - done scrolling[22m&#10;[2m       - <label for="cPhone" class="field">…</label> from <dialog open="" id="sheet" class="sheet">…</dialog> subtree intercepts pointer events[22m&#10;[2m     - retrying click action[22m&#10;[2m       - waiting 500ms[22m
+  ```
+- **[people] admin adds someone by email and puts them on a team; they sign in at /welcome, confirm their details and accept the seva role** (e2e)
+
+  ```
+  page.waitForFunction: Timeout 15000ms exceeded.
+  ```
 
 <details><summary>All tests</summary>
 
@@ -133,7 +143,7 @@ Dec 24, 2026, 5:55 PM · commit a7584c8 · suites: unit, api, e2e
 - ✅ [newsletter] comms team: make drafts, write a note, publish; readers see it on sosmn.org and in Copilot (e2e)
 - ✅ [checkin] an admin checks in walk-ins (no RSVP) days after the event: found by search, or added by email (e2e)
 - ✅ [copilot] v0.32: recent events show "✓ Checked in" for a check-in made by an admin, even when the app opens with an expired events session (e2e)
-- ✅ [smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar (e2e)
+- ❌ [smile] v0.34: the coordinator writes a milestone and sets a level; a teacher ticks it on a phone; the parent sees a progress bar (e2e)
 - ✅ [admin] v0.33: a person opened from People goes back to People (not Journey) (e2e)
 - ✅ [copilot] v0.37: Today: counts and date in the header, thinner quote with "I read it" on top, the commitment card; stats on the Timer (e2e)
 - ✅ [timer] v0.39: meditation instructions before the timer, as slides or read aloud (e2e)
@@ -149,7 +159,7 @@ Dec 24, 2026, 5:55 PM · commit a7584c8 · suites: unit, api, e2e
 - ✅ [copilot] an initiate begins the 10,000-hour journey (target year, recommended daily time) (e2e)
 - ✅ [site] after checking in: a private note for the center, and ☆ favourites (e2e)
 - ✅ [seva] Seva Coordinator sets up a team in admin; the team coordinator ticks trainings in the portal (e2e)
-- ✅ [people] admin adds someone by email and puts them on a team; they sign in at /welcome, confirm their details and accept the seva role (e2e)
+- ❌ [people] admin adds someone by email and puts them on a team; they sign in at /welcome, confirm their details and accept the seva role (e2e)
 - ✅ [session] admin: "You’ll be signed out in 10 min" with Stay signed in; activity keeps the session open (e2e)
 - ✅ [smile] v0.32: a parent sets up the family and registers a child at sosmn.org/smile; the SMiLE Coordinator approves in admin (e2e)
 - ✅ [site] v0.35: no Seva tab; sos.org shown as text, not links; the 1-on-1 button; a letter-size flyer is shown whole on Home (e2e)
@@ -182,4 +192,4 @@ Dec 24, 2026, 5:55 PM · commit a7584c8 · suites: unit, api, e2e
 
 </details>
 
-Screenshots: reports/artifacts/ (121 files, kept on this computer).
+Screenshots: reports/artifacts/ (124 files, kept on this computer).
