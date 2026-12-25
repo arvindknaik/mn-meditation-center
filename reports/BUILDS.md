@@ -4,6 +4,7 @@ Newest first. Each build passed all tests before it was numbered.
 
 | Build | Date | Commit | Tests | Changes |
 |---|---|---|---|---|
+| v0.51-b1 | 2026-12-25 | 3ab8d54 | 140/140 | v0.51 safety release: privacy notice v3, SMiLE registration closed, opt-in texts, seva folder links for team members only; browser tests wait longer on slow computers |
 | v0.50.1-b1 | 2026-12-24 | a7584c8 | 140/140 | Holiday greeting |
 | v0.50-b1 | 2026-12-24 | 76d89f2 | 139/139 | v0.50: one-page landscape check-in poster, steadier sync on iPhone, one-tap sign-in, talks play inside Copilot, Community icon on event cards. |
 | v0.49-b1 | 2026-12-24 | d014357 | 137/137 | v0.49 What's new per tool (Copilot sheet and once-after-update card, sosmn.org and SRM lists), follow-up templates editable in admin with new follow-ups (first-time note, welcome back, keep it up, three reminders), the Host Admin as a seeker's mentor, and SRM portal polish. |
